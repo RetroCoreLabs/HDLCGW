@@ -6,6 +6,20 @@ ordered from JLCPCB 2026-11-25). Built in FreeCAD 1.1.3. Version 1, 2026-11-25.
 
 ![Enclosure with the board inside](enclosure-isometric.png)
 
+<!-- contents: written by src/tools/gen_toc.py, do not edit by hand -->
+**Contents**
+
+- [Files](#files)
+- [Size and coordinates](#size-and-coordinates)
+- [Hardware](#hardware)
+- [Printing](#printing)
+  - [Bambu Studio project HDLCGateway_Print.3mf](#bambu-studio-project-hdlcgateway_print3mf)
+- [Assembly](#assembly)
+- [Not verified yet - measure the real parts, then edit Params](#not-verified-yet---measure-the-real-parts-then-edit-params)
+- [Not in version 1](#not-in-version-1)
+
+<!-- /contents -->
+
 ## Files
 
 | File | What it is | Use it for |

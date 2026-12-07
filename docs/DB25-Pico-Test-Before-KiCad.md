@@ -8,6 +8,13 @@ ones before it.
 Every fact below says where it comes from. **Not verified** means nobody has measured it yet,
 and this test is how we find out.
 
+**Order of testing (agreed 2026-12-07).** First the real ND against the Pico (phase A), then the
+same ND against the ESP32-S2 mini with the HDLCGW firmware (phase B). Same cable, same line
+modules, same plug wiring in both; only the four logic wires move (section 3). Anything that
+differs between A and B is then the ESP or its firmware. Whatever A settles (swapped pairs,
+straps, clock rate, edges, how the ND side was set up) is the starting point for B. The
+MEGALINK test with busy (section 10) comes after both.
+
 <!-- contents: written by src/tools/gen_toc.py, do not edit by hand -->
 **Contents**
 
@@ -15,9 +22,14 @@ and this test is how we find out.
   - [Look-up table: the numbers used in this test](#look-up-table-the-numbers-used-in-this-test)
 - [2. What you need](#2-what-you-need)
 - [3. The wiring](#3-the-wiring)
+  - [3.1 With two MAX3490E chips](#31-with-two-max3490e-chips)
+  - [3.2 With four MAX485 modules and the level shifter (what is wired now)](#32-with-four-max485-modules-and-the-level-shifter-what-is-wired-now)
+  - [3.3 The four logic wires, phase A and phase B](#33-the-four-logic-wires-phase-a-and-phase-b)
 - [4. Checks before anything is powered](#4-checks-before-anything-is-powered)
 - [5. Test 1 - the Pico on its own, then through the chips (no ND)](#5-test-1---the-pico-on-its-own-then-through-the-chips-no-nd)
 - [6. Test 2 - against the real ND](#6-test-2---against-the-real-nd)
+  - [6.0 Before the first connection: know the card, then only listen](#60-before-the-first-connection-know-the-card-then-only-listen)
+  - [6.1 The run](#61-the-run)
 - [7. Test 3 - measure the clock edge (settles assumption A4)](#7-test-3---measure-the-clock-edge-settles-assumption-a4)
 - [8. Results to fill in](#8-results-to-fill-in)
 - [9. Done means: ready for the KiCad layout](#9-done-means-ready-for-the-kicad-layout)
@@ -118,7 +130,14 @@ whenever you mean the number on the breakout. Mixing the two is how this went wr
   HdlcGatewayTest) to talk to the Pico.
 - For step 7: a logic analyser or a two-channel scope.
 
+**What is wired on the bench now** (reported by Ronny on 2026-12-07, not inspected): four 5 V
+MAX485 modules and a TXS0108E level shifter, with the flipped cable - the set-up drawn in
+`HDLC-Breadboard-Wiring.svg`, not the MAX3490E chips listed above. Both are described in
+section 3. Do not mix them.
+
 ## 3. The wiring
+
+### 3.1 With two MAX3490E chips
 
 Pico pins from `src/sync.cpp` in RC422Dev: **GP14 = data out, GP15 = clock out, GP16 = data in,
 GP17 = clock in**. The receive program needs the clock on the pin right after the data pin, so
@@ -160,6 +179,38 @@ Leave them as wire links you can pull out, and run step 6 with and without them.
 Nothing else on the plug is connected in this HDLC test: real pins 1, 7, 9, 12, 13, 19, 20, 21,
 25 (printed 13, 7, 5, 2, 1, 20, 19, 18, 14). For the MEGALINK test with busy, see section 10.
 
+### 3.2 With four MAX485 modules and the level shifter (what is wired now)
+
+**From the drawing, not verified on the bench** (nothing has been beeped yet). Taken from
+`HDLC-Breadboard-Wiring.svg`, which gives the printed numbers; the real numbers
+come from the table in section 1. That A is the plus wire on these modules is an assumption
+(A2 in the drawing).
+
+| Module | Logic side | Line A: real (printed) | Line B: real (printed) | DE and /RE |
+|---|---|---|---|---|
+| M1 data into the ND | DI from the Pico data out | 16 (23) | 4 (10) | 5 V (always sending) |
+| M2 clock into the ND | DI from the Pico clock out | 18 (21) | 6 (8) | 5 V (always sending) |
+| M3 data out of the ND | RO to the Pico data in | 14 (25) | 2 (12) | GND (always listening) |
+| M4 clock out of the ND | RO to the Pico clock in | 15 (24) | 3 (11) | GND (always listening) |
+
+- The four logic wires go through the TXS0108E: the 3.3 V side (VCCA, and OE) to the board,
+  the 5 V side (VCCB) to the modules. Which channels are used is assumption A3 in the drawing.
+- Modules and VCCB take 5 V (Pico VBUS). One ground for the plug (real 8), modules, level
+  shifter and board.
+- The 120 ohm termination jumper on each module is not decided. Write down how it was set.
+
+### 3.3 The four logic wires, phase A and phase B
+
+| Signal | Pico (phase A) | ESP32-S2 mini (phase B) |
+|---|---|---|
+| Data out, to the ND | GP14 | GPIO 11 |
+| Clock out, to the ND | GP15 | GPIO 7 |
+| Data in, from the ND | GP16 | GPIO 9 |
+| Clock in, from the ND | GP17 | GPIO 12 |
+
+In phase B the level shifter's 3.3 V side and the modules' 5 V come from the S2 mini. Which S2
+mini pin gives the 5 V is **not verified**: measure it before connecting.
+
 ## 4. Checks before anything is powered
 
 Everything unplugged, meter in beep mode. Write the answers in section 8.
@@ -172,8 +223,11 @@ Everything unplugged, meter in beep mode. Write the answers in section 8.
 3. **No shorts inside a pair**: 14-2, 16-4, 3-15, 18-6 must NOT beep with each other.
 4. **Each wire lands on its chip pin**: every row of the table in section 3, chip pin against
    plug pin.
-5. **Power**: 3V3 to GND is not a short, each chip's pin 1 reads 3V3 and pin 4 reads GND.
-   Nothing on the board may carry 5 V into a Pico pin (the Pico pins take 3.3 V only).
+5. **Power**: 3V3 to GND is not a short. With MAX3490E chips, each chip's pin 1 reads 3V3 and
+   pin 4 reads GND. With MAX485 modules, 5 V to GND is not a short, each module's VCC reads
+   5 V, the level shifter reads 3.3 V on VCCA and 5 V on VCCB.
+   Nothing may carry 5 V into a Pico or ESP pin (they take 3.3 V only): measure the two receive
+   signals on the board side of the level shifter.
 
 ## 5. Test 1 - the Pico on its own, then through the chips (no ND)
 
@@ -192,8 +246,9 @@ This proves the Pico, the chips and the wiring before an ND is involved.
    hdlc-loopback --port COM18 --rates 307200 --seconds 30
    ```
    (use your Pico's COM port). The traffic test is documented for one board looped back; that it
-   runs the same way on the Pico alone is **not verified** - if it refuses, use the Pico's own
-   `loopback` console command instead. Expected: `PASS`, exit code 0, and in `STAT`: sent = received,
+   runs the same way on the Pico alone is **not verified**. The Pico's `LOOPBACK` command is not a
+   substitute: it sends RECEIVED bytes back out (`src/console.cpp` in RC422Dev), so it does not
+   test a loop plug. Expected: `PASS`, exit code 0, and in `STAT`: sent = received,
    bad CRC 0, odd bits 0, aborted 0.
 4. Repeat with 626-byte and 4105-byte frames (`--size 626`, `--size 4105`). 4105 bytes is the
    largest frame the gateways accept.
@@ -202,6 +257,33 @@ If this fails: check section 4 again, then swap one pair at a time. A passing lo
 the plug wiring and both chips work. It does not prove the clock edge against a real ND.
 
 ## 6. Test 2 - against the real ND
+
+### 6.0 Before the first connection: know the card, then only listen
+
+1. **Which card is behind the socket?** The ND has both a 3015 (HDLC) and a 3023 (MEGALINK)
+   (reported 2026-12-07); which back-panel socket belongs to which is not known. Follow the
+   internal cable. A MEGALINK must have no straps.
+2. **Ground first:** after check 4.2 has shown which breakout terminal really is real pin 8,
+   measure the voltage between the ND's ground and the bench ground, DC and AC, before joining
+   them. Write it down.
+3. **Listen only:** disconnect the two sending modules (M1 and M2, or the Y and Z pins of U1 and
+   U2) from the plug and take all straps out. Nothing of ours then drives the ND.
+4. With a logic analyser on the two receive outputs (RO) - on the 5 V set-up these are 5 V
+   signals, so the analyser's inputs must be rated for 5 V (analyser model not known yet) - capture what the ND sends: is there a
+   clock, at what rate, does it run all the time, and which edge does the data change on. Set
+   `BAUD` from the measured rate; do not assume 307200. On the 5 V set-up, look at both sides
+   of the level shifter and check that the edges are still clean.
+   **The clock on RO is inverted:** the clock receiver (M4, or U2) has A on real 15 (clock
+   minus) and B on real 3 (clock plus). Flip the edge seen on RO before writing "data changes on
+   the rising / falling edge of pin 3". The data receiver is not inverted.
+5. Only then connect the sending side and go on below. Straps back in only for a 3015, and only
+   as the second run.
+
+What the Pico does on its sending side: the clock STOPS between frames and rests high; each
+frame is flag, data, flag, then four bytes of 0xFF (reported by the RC422Dev session; the resting
+level was read in `src/sdlc.pio`). Whether the ND card accepts a stopped clock is not known.
+
+### 6.1 The run
 
 1. Power the ND off. Plug the cable (or the straight plug) into the HDLC socket. Power on.
 2. Pico in pane A, log level up (`LOG` on the Pico if your build has it), frame list open.
@@ -240,8 +322,9 @@ Where the setting is:
   - Transmit: `src/external/libxmsg/src/libhdlc/esp32s2/spi_tx_task.c` line 249, `dev.mode = 0`.
     Data changes on the falling edge of GPIO 7 and is steady on the rising edge. Mode 1 swaps
     that.
-- Pico (RC422Dev): reads on the rising edge of GP17 (section 3 note). Where the transmit edge
-  is set in RC422Dev is **not checked**.
+- Pico (RC422Dev): reads on the rising edge of GP17 (section 3 note). Transmit: data changes
+  with the falling edge of GP15 and is steady on the rising edge (`sync_tx_with_count` in
+  `src/sdlc.pio`, read 2026-12-07; not checked with a scope). Same as the ESP32-S2.
 
 **The rule: "works" must mean "works with margin".** If we read on the same edge on which the
 data changes, we read exactly while the data switches. That can pass at 307200 on a short
@@ -256,12 +339,17 @@ the middle of each bit. So:
 (data plus) and real pin 3 (clock plus), ground on 8. Through the flipped cable that is printed
 25, printed 11 and printed 6. Look at which clock edge the data changes on. The data must be
 steady at the edge we read. Write down: "data changes on the rising / falling edge of pin 3".
-Also measure the clock rate on pin 3 (expected 307200 Hz if the ND clock is set to that;
+If you probe the receive outputs (RO) instead of the plug, the clock is inverted there (6.0
+step 4). Also measure the clock rate on pin 3 (expected 307200 Hz if the ND clock is set to that;
 **not verified**).
 
 ## 8. Results to fill in
 
-| Check | Result | Date |
+One copy of this table for phase A (Pico) and one for phase B (ESP32-S2). With each result
+note the firmware version, rate, frame size, how long it ran and the `STAT` counters, and keep a
+capture of the first frames from the ND.
+
+| Check (phase A, Pico) | Result | Date |
 |---|---|---|
 | 4.1 real 1 / 14 / 25 at the ND end beep with printed | | |
 | 4.2 real 8 (ground) beeps with printed | | |
@@ -270,6 +358,10 @@ Also measure the clock rate on pin 3 (expected 307200 Hz if the ND clock is set 
 | 4.5 power checks | | |
 | 5.3 loop plug, 30 s at 307200, default size | sent / received / bad | |
 | 5.4 loop plug, 626 and 4105 bytes | | |
+| 6.0 which card and socket | | |
+| 6.0 voltage between ND ground and bench ground, DC / AC | | |
+| 6.0 listen only: clock rate, continuous or not, data edge | | |
+| 6.0 level shifter edges clean on both sides | | |
 | 6 ND: how the ND side was set up | | |
 | 6 ND, straps IN: frames seen / good / bad | | |
 | 6 ND, straps OUT: frames seen / good / bad | | |

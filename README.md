@@ -3,9 +3,11 @@
 One small board that connects a Norsk Data machine's synchronous HDLC line to the modern world,
 and the two firmwares that run on it.
 
-The board is a WEMOS / LOLIN S2 Mini (ESP32-S2) with two MAX3490E RS-422 line drivers (data and
-clock). It has a male DB-25 that plugs straight into the HDLC socket on the back of the ND machine
-(the 3015 HDLC card or the 3023 MEGALINK card). The line runs at 307200 bit/s.
+The board is a carrier for a WEMOS / LOLIN S2 Mini (ESP32-S2) or S3 Mini (ESP32-S3) with three
+MAX3490E RS-422 line drivers (data, clock and busy; the busy driver reaches the plug through a DIP
+switch). It has a male DB-25 that plugs straight into the HDLC socket on the back of the ND machine
+(the 3015 HDLC card or the 3023 MEGALINK card). The line runs at 307200 bit/s. The ordered boards
+are the 25 November 2026 design; the first design (S2 Mini, two chips) is the one in `kicad/`.
 
 ## What is in this repository
 
@@ -13,7 +15,7 @@ clock). It has a male DB-25 that plugs straight into the HDLC socket on the back
 |---|---|
 | [`src/HDLCGW/`](src/HDLCGW/README.md) | **HDLCGW firmware.** Passes HDLC line frames between the ND machine and a PC, over USB or WiFi/TCP. The PC does the protocol work. |
 | [`src/XMSGGW/`](src/XMSGGW/README.md) | **XMSGGW firmware.** The board becomes an XMSG node of its own (node 101, called D101 on the bench). Telnet users log in to it and reach SINTRAN systems; SINTRAN users reach it with `CONNECT-TO`. |
-| [`kicad/`](kicad/README.md) | **The board drawing** in KiCad 9: the schematic, the S2 Mini symbol and footprint, the wiring with the real ND pin numbers, and what is known and still open ([todo](kicad/todo.md)). There is no PCB layout yet. |
+| [`kicad/`](kicad/README.md) | **The first board drawing** (10 to 12 Nov 2026) in KiCad 9: the schematic, the S2 Mini symbol and footprint, the wiring with the real ND pin numbers, and what is known and still open ([todo](kicad/todo.md)). Superseded by the carrier board of 25 Nov; that KiCad project is not in this repository, see the interactive BOM below. |
 | [`docs/`](docs/README.md) | Datasheets (ESP32-S2, MAX3483-MAX3491), the [cable measurements](docs/HDLC-Cable-Measurements.md), the [3015 vs MEGALINK 3023](docs/HDLC-3015-vs-MEGALINK-3023.md) comparison, and the wiring drawings for the [PCB](docs/HDLC-PCB-ESP32-Wiring.svg) and the [old breadboard](docs/HDLC-Breadboard-Wiring.svg). |
 | [`docs/ibom/`](https://retrocorelabs.github.io/HDLCGW/docs/ibom/HDLCGateway-ibom.html) | **Interactive BOM** of the HDLCGateway carrier board (S2 or S3 Mini, three MAX3490E, DIP-switch link modes), [live on the docs site](https://retrocorelabs.github.io/HDLCGW/docs/ibom/HDLCGateway-ibom.html): every part with its LCSC number and position, nets highlighted on click. |
 | [`enclosure/`](enclosure/README.md) | **3D-printed enclosure** (base + lid) for the HDLCGateway carrier board, made in FreeCAD: the parametric model and rebuild macro, STL/STEP for printing, a printable dummy of the assembled board for a fit test, and a Bambu Studio project with the plates and print orientation set. Version 1; heights of the real parts still to be measured. |

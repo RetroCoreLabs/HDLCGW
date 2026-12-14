@@ -3,6 +3,20 @@
 Written 2026-11-10 so a new person (or a new LLM session) can carry on without the old chat.
 Each line says whether it was **verified** (and how) or is an **assumption / guess**.
 
+> **This is the FIRST design, not the board that was ordered (checked 2026-12-14).** It is the S2
+> mini board with two MAX3490E chips, test points TP1 to TP7, two LEDs, a firmware button and no
+> busy signal. It was drawn 2026-11-10 to 2026-11-12 and its schematic is the only KiCad file in this
+> repository. The next design, the **HDLCGateway carrier board** of 2026-11-25, replaced it: S2 or
+> S3 mini, three MAX3490E (data, clock, busy), a 3.3 V regulator for the chips fed from the module's
+> USB 5 V, a 5-way DIP switch for the straps and a 4-way DIP switch for the MEGALINK busy lines, a
+> horizontal DB-25 plug, no test points, no LEDs, no button. Its KiCad project is kept on Ronny's
+> disk and is not in this repository. What is in the repository about it:
+> [the interactive BOM](../docs/ibom/HDLCGateway-ibom.html) (25 Nov 2026, "of the ordered board" in
+> commit 00634e3) and the [S2/S3 brief with its validation](../docs/S2-S3-Dual-Target-Brief.md).
+> Everything below that says "two chips", "no busy", "TP", "LED" or "button" is about the first
+> design only. Whether the BOM is exactly the board that went to JLCPCB was not checked against the
+> order itself.
+
 <!-- contents: written by src/tools/gen_toc.py, do not edit by hand -->
 **Contents**
 

@@ -10,7 +10,7 @@ Reference material for the HDLCGW board. Back to the [repository front page](../
 | [HDLC-History.md](HDLC-History.md) | Where HDLC came from, and how it differs from LAPB and PPP. |
 | [HDLC-Cable-Measurements.md](HDLC-Cable-Measurements.md) | The measurement sheet and the measured DB-25 pinout of the ND HDLC socket. |
 | [HDLC-3015-vs-MEGALINK-3023.md](HDLC-3015-vs-MEGALINK-3023.md) | What differs between the two ND line cards the board plugs into (3015 HDLC and 3023 MEGALINK). |
-| [HDLC-PCB-ESP32-Wiring.svg](HDLC-PCB-ESP32-Wiring.svg) | Wiring of the PCB: S2 Mini, the two MAX3490E drivers and the DB-25, with the real ND pin numbers. |
+| [HDLC-PCB-ESP32-Wiring.svg](HDLC-PCB-ESP32-Wiring.svg) | Wiring of the FIRST PCB design (10 to 12 Nov 2026): S2 Mini, the two MAX3490E drivers and the DB-25, with the real ND pin numbers. The ordered carrier board of 25 Nov has a third driver (busy) and DIP switches; see the interactive BOM. |
 | [HDLC-Breadboard-Wiring.svg](HDLC-Breadboard-Wiring.svg) | Wiring of the old breadboard, with the numbers as printed on that board. |
 
 The schematic itself is in [`../kicad/`](../kicad/README.md).

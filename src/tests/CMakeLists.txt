@@ -1,0 +1,44 @@
+# PC unit tests for the firmware's own code (XMSGGW and HDLCGW), no board needed.
+#
+# The firmware .cpp files are compiled here UNCHANGED. Where they call the chip (Arduino,
+# NVS, FreeRTOS, mbedtls), the headers in stubs/ stand in, and stubs/stubs.cpp supplies the
+# behaviour; each stand-in follows the real one's rules (see the comment at its top).
+#
+# Build and run (from this folder):
+#   cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build --output-on-failure
+cmake_minimum_required(VERSION 3.16)
+project(firmware_tests LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_C_STANDARD 11)
+enable_testing()
+
+# libxmsg (libhdlc, auth, console, xrout ...) from the submodule the firmware itself uses.
+set(XMSG_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(XMSG_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(XMSG_WITH_TCP OFF CACHE BOOL "" FORCE)
+add_subdirectory(../external/libxmsg/src libxmsg)
+
+set(FW ${CMAKE_CURRENT_SOURCE_DIR}/../XMSGGW)
+
+# What the firmware files need from the chip.
+add_library(chip_stubs STATIC stubs/stubs.cpp)
+target_include_directories(chip_stubs PUBLIC stubs)
+target_link_libraries(chip_stubs PUBLIC xmsg::xmsg)
+
+# Output of console_out_* goes to a buffer the tests can read.
+add_library(console_out_stub STATIC stubs/console_out_stub.cpp)
+target_include_directories(console_out_stub PUBLIC ${FW} stubs)
+target_link_libraries(console_out_stub PUBLIC chip_stubs)
+
+function(fw_test name)
+    add_executable(test_${name} test_${name}.cpp ${ARGN})
+    target_include_directories(test_${name} PRIVATE ${FW} stubs
+        ${CMAKE_CURRENT_SOURCE_DIR}/../external/libxmsg/extras/tests)
+    target_link_libraries(test_${name} PRIVATE chip_stubs console_out_stub)
+    add_test(NAME ${name} COMMAND test_${name})
+    set_tests_properties(${name} PROPERTIES PASS_REGULAR_EXPRESSION "TB_RESULT: PASS")
+endfunction()
+
+fw_test(settings ${FW}/settings.cpp)
+fw_test(users ${FW}/settings.cpp ${FW}/users.cpp)

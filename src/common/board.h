@@ -160,6 +160,45 @@ uint32_t board_rate(void);
  */
 int board_set_rate(uint32_t rate);
 
+/**
+ * @brief Restart the chip into the ROM download mode, as if RST were pressed
+ *        with 0 held, so a new firmware can be written over USB with no button
+ *        (Ronny, 2026-12-17). Does not return. The board then shows as
+ *        303A:0002; after the write it needs RST (or a power cycle) to run.
+ *        Callers say goodbye to their users first.
+ */
+void board_restart_into_download(void);
+
+/** @brief Default time zone: Norway, CET with summer time (POSIX TZ string). */
+#define BOARD_TZ_DEFAULT "CET-1CEST,M3.5.0,M10.5.0/3"
+/** @brief Room for a stored time zone, with the end character. */
+#define BOARD_TZ_SIZE 64u
+
+/**
+ * @brief The time zone both firmwares use for the date and time they show,
+ *        a POSIX TZ string. Stored once, shared like the WiFi network and the
+ *        line speed (Ronny, 2026-12-17); CET when none is stored.
+ * @param[out] out  Receives the string, never empty.
+ * @param[in]  cap  Size of out; BOARD_TZ_SIZE is enough.
+ */
+void board_timezone(char *out, size_t cap);
+
+/**
+ * @brief Store the time zone and use it now. NULL or "" goes back to the default.
+ * @param[in] tz  POSIX TZ string, shorter than BOARD_TZ_SIZE.
+ * @return 0, or -1 when it is too long or could not be stored.
+ */
+int board_set_timezone(const char *tz);
+
+/** @brief Make the stored time zone the one the C library's local time uses. */
+void board_apply_timezone(void);
+
+/**
+ * @brief Ask an NTP server for the time, once, with the stored time zone. Call
+ *        it when WiFi has joined; the board has no clock of its own.
+ */
+void board_time_start(void);
+
 /* ------------------------------------------------- missing settings
  *
  * Ronny, 2026-11-12: a setting the firmware needs and does not have is asked
@@ -259,6 +298,16 @@ unsigned board_dma_least(void);
  * @param[in] print  Where the lines go.
  */
 void board_print_hardware(void (*print)(const char *text));
+
+/**
+ * @brief Print only the memory lines of board_print_hardware(): internal RAM
+ *        (free, least ever free, largest block), RAM by kind, the DMA margin
+ *        and PSRAM. Short enough to sit in a telnet INFO next to the restart
+ *        reason, so a board reached over WiFi can be watched without the USB
+ *        cable (Ronny, 2026-12-17).
+ * @param[in] print  Where the lines go.
+ */
+void board_print_memory(void (*print)(const char *text));
 
 /**
  * @brief The same hardware facts as HELLO key=value lines, each ending '\n':

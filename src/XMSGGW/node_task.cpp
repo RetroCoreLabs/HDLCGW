@@ -437,6 +437,16 @@ void node_task_run(void *params)
             file_job_pass_all(s_np, now);   /* starts and stops the FTP and console file jobs (file_job.h) */
             (void)xmsg_node_tick(s_np, now);
         }
+        else
+        {
+            /* No node number stored: there is no XMSG node, but the telnet
+             * and USB consoles must still answer, or a board that was just
+             * erased has no way to be given its number over WiFi (README:
+             * an admin telnet login is asked for it). The services that need
+             * the node see a NULL node and say the link is not ready
+             * (gw_console.cpp). Ronny, 2026-12-17. */
+            gw_console_pass(NULL, millis());
+        }
         update_status();
         if (n == 0)
         {

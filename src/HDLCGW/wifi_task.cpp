@@ -717,6 +717,9 @@ static void run_station(uint32_t now)
         snprintf(text, sizeof(text), "ip=%s rssi=%d", WiFi.localIP().toString().c_str(),
                  (int)WiFi.RSSI());
         console_out_event(CONTROL_FRAME_EVENT_WIFI_UP, text);
+        /* The clock from NTP, in the time zone shared with XMSGGW (TZ command;
+         * CET unless changed). Made once (board_time_start). Ronny, 2026-12-17. */
+        board_time_start();
         if (!g_mdns_started && MDNS.begin(HOSTNAME))
         {
             MDNS.addService("hdlc", "tcp", g_live.port);

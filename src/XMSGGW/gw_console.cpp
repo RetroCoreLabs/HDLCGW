@@ -14,8 +14,11 @@
 #include <string.h>
 #include <strings.h>
 
+#include <time.h>
+
 #include <Arduino.h>
 #include <esp_heap_caps.h>
+#include <esp_timer.h>
 
 #include <libxmsg/console/console.h>
 #include <libxmsg/console/console_tad.h>
@@ -71,7 +74,7 @@ static telnet_line s_tel[TELNET_TASK_USERS];
 static place_state s_place[PLACES];
 static bool s_ask_node[PLACES];   /* tel_logged_in asked this place for the node number */
 static AuthUser *s_users = NULL;           /* USERS_MAX, PSRAM: USERS and DELUSER */
-static char s_banner[64];
+static char s_banner[192];
 static bool s_ok = false;
 
 static XroutWalk *s_walk = NULL;           /* LIST, PSRAM */
@@ -171,6 +174,10 @@ static int svc_open(void *ctx, int place, const char *system, uint16_t number,
     if (place < 0 || place >= PLACES)
     {
         return XMSG_EINVAL;
+    }
+    if (s_node == NULL)
+    {
+        return XMSG_ESTATE;   /* no node number stored: no link to open a session on */
     }
     if (term_open_to(place, system, number, tad_user) != 0)
     {
@@ -352,6 +359,30 @@ static void svc_link_info(void *ctx, TermLinkInfo *li)
     li->uptime_s = millis() / 1000u;
 }
 
+/* board_print_restart() and board_print_memory() hand their text to a function
+ * with no context pointer, so INFO collects it here. INFO runs in the node
+ * task only (console.h), one at a time, so one static place is enough. */
+static char *s_info_buf = NULL;
+static size_t s_info_cap = 0;
+static size_t s_info_used = 0;
+
+/** @brief Append one line to the text INFO is building; what does not fit is dropped. */
+static void info_collect(const char *text)
+{
+    size_t n;
+    if (s_info_buf == NULL || s_info_used + 1u >= s_info_cap)
+    {
+        return;
+    }
+    n = strlen(text);
+    if (n > s_info_cap - s_info_used - 1u)
+    {
+        return;   /* a whole line or none: never half of one */
+    }
+    memcpy(&s_info_buf[s_info_used], text, n + 1u);
+    s_info_used += n;
+}
+
 static int svc_info_more(void *ctx, char *buf, size_t cap)
 {
     (void)ctx;
@@ -378,7 +409,24 @@ static int svc_info_more(void *ctx, char *buf, size_t cap)
                      XMSGGW_VERSION, __DATE__, __TIME__, on, (unsigned long)f.sessions,
                      (unsigned long)f.refused, (unsigned long)f.logins, (unsigned long)f.bad_logins,
                      (unsigned long)f.listings, (unsigned long)f.files);
-    return (n < 0) ? 0 : ((size_t)n >= cap ? (int)cap - 1 : n);
+    if (n < 0)
+    {
+        return 0;
+    }
+    if ((size_t)n >= cap)
+    {
+        return (int)cap - 1;
+    }
+    /* Why the board last started, how long it has run, and the RAM on the chip:
+     * what is needed to watch a board that is reached over WiFi only (Ronny,
+     * 2026-12-17). The USB INFO prints the same through the same two functions. */
+    s_info_buf = buf;
+    s_info_cap = cap;
+    s_info_used = (size_t)n;
+    board_print_restart(info_collect);
+    board_print_memory(info_collect);
+    s_info_buf = NULL;
+    return (int)s_info_used;
 }
 
 /**
@@ -408,8 +456,63 @@ static int svc_who_more(void *ctx, char *buf, size_t cap)
 
 /* --------------------------------------------- XMSGGW's own commands */
 
-static bool s_restart = false;       /* RESTART asked; done once the text is out */
-static uint32_t s_restart_at = 0;
+/* RESTART asked; the clients are told and closed at s_bye_at, the board restarts at
+ * s_restart_at, later, so the closing handshake has gone out. volatile: set by the
+ * USB task (RESET) as well as by the node task. */
+static volatile bool s_restart = false;
+static volatile bool s_bye_done = false;
+static volatile bool s_download = false;   /* restart into the ROM download mode, not the program */
+static volatile uint32_t s_bye_at = 0;
+static volatile uint32_t s_restart_at = 0;
+
+/** Time for the reply text to reach the user, then for the close to reach the client. */
+#define RESTART_BYE_MS 500u
+#define RESTART_AFTER_BYE_MS 800u
+
+void gw_console_restart(void)
+{
+    uint32_t now = millis();
+    if (!s_ok)
+    {
+        ESP.restart();   /* no console to say goodbye with */
+    }
+    if (s_restart)
+    {
+        return;   /* already on its way */
+    }
+    s_bye_done = false;
+    s_bye_at = now + RESTART_BYE_MS;
+    s_restart_at = now + RESTART_BYE_MS + RESTART_AFTER_BYE_MS;
+    s_restart = true;
+}
+
+void gw_console_restart_download(void)
+{
+    if (!s_ok)
+    {
+        board_restart_into_download();   /* no console to say goodbye with */
+    }
+    s_download = true;
+    gw_console_restart();
+}
+
+/**
+ * @brief Tell every telnet user the board is restarting and close their
+ *        connection: the telnet task flushes what is queued and stops the
+ *        socket (telnet_task.cpp conn_pass), which sends the FIN.
+ */
+static void restart_goodbye(void)
+{
+    static const char bye[] = "\r\nXMSGGW: restarting now. Connection closed.\r\n";
+    for (int i = 0; i < TELNET_TASK_USERS; i++)
+    {
+        if (telnet_conn_get_state(i) == TELNET_CONN_OPEN)
+        {
+            (void)telnet_conn_write(i, (const uint8_t *)bye, (int)sizeof bye - 1);
+            telnet_conn_close(i);
+        }
+    }
+}
 
 /**
  * @brief Whether the command word of a line is `word` (case ignored).
@@ -593,8 +696,7 @@ static int svc_command(void *ctx, int place, const char *line, AuthLevel level, 
         console_out_log(CONTROL_FRAME_LOG_INFO, "Console place %d: %s", place, line);
         if (board_firmware_switch(out, cap) == 0)
         {
-            s_restart = true;
-            s_restart_at = millis() + 500u;   /* time for the text to reach the user */
+            gw_console_restart();
         }
         return 1;
     }
@@ -646,8 +748,7 @@ static int svc_command(void *ctx, int place, const char *line, AuthLevel level, 
         return 1;
     }
     (void)snprintf(out, cap, "restarting; every session ends\r\n");
-    s_restart = true;
-    s_restart_at = millis() + 500u;   /* time for the text to reach the user */
+    gw_console_restart();
     return 1;
 }
 
@@ -830,6 +931,55 @@ static void tel_describe(void *ctx, char *buf, size_t cap)
 }
 
 /** @brief New and lost telnet connections, and their typed bytes. */
+/**
+ * @brief Rebuild the welcome text every second, so a new connection is told
+ *        the date and time and how long the board has run (Ronny, 2026-12-17).
+ *        The console core keeps only the pointer to s_banner (cfg.banner), so
+ *        the text is rewritten in place. The date comes from the clock the NTP
+ *        client sets once WiFi has joined (telnet_task.cpp); until then the
+ *        clock reads 1970, which is told as "not set" - a year before 2024 is
+ *        the sign, since no board of this build existed earlier.
+ * @param[in] force  Rebuild even when the second has not changed.
+ */
+static void banner_refresh(bool force)
+{
+    static uint32_t last_s = 0xFFFFFFFFu;
+    uint32_t up = (uint32_t)(esp_timer_get_time() / 1000000LL);
+    char when[40];
+    char node[24];
+    time_t t;
+
+    if (!force && up == last_s)
+    {
+        return;
+    }
+    last_s = up;
+    t = time(NULL);
+    if (t > (time_t)1704067200)   /* 2024-01-01 00:00:00 UTC */
+    {
+        struct tm tmv;
+        localtime_r(&t, &tmv);
+        (void)strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &tmv);
+    }
+    else
+    {
+        (void)snprintf(when, sizeof when, "not set (no time from NTP yet)");
+    }
+    if (settings_node() != 0u)
+    {
+        (void)snprintf(node, sizeof node, "node %u", (unsigned)settings_node());
+    }
+    else
+    {
+        (void)snprintf(node, sizeof node, "no node number");
+    }
+    (void)snprintf(s_banner, sizeof s_banner,
+                   "\r\nWelcome to XMSGGW %s, %s\r\nTime: %s\r\nUp: %lu d %02lu:%02lu:%02lu\r\n",
+                   XMSGGW_VERSION, node, when, (unsigned long)(up / 86400u),
+                   (unsigned long)((up / 3600u) % 24u), (unsigned long)((up / 60u) % 60u),
+                   (unsigned long)(up % 60u));
+}
+
 static void telnet_pass(uint32_t now)
 {
     for (int i = 0; i < TELNET_TASK_USERS; i++)
@@ -1010,8 +1160,7 @@ int gw_console_init(void)
     cfg.mode = CONSOLE_MODE_PROMPT;
     cfg.prompt = "XMSG> ";   /* Ronny, 2026-11-12; was "XMSGGW> " */
     node_task_get_status(&st);
-    (void)snprintf(s_banner, sizeof s_banner, "\r\nXMSGGW %s, node %u\r\n", XMSGGW_VERSION,
-                   (unsigned)settings_node());
+    banner_refresh(true);
     cfg.banner = s_banner;
     /* "<user>@xmsggw" when it fits 16 characters, else the name alone
      * (Ronny, 2026-11-10; not "@d101": D101 is shown as the system). */
@@ -1117,6 +1266,7 @@ void gw_console_pass(XmsgNode *node, uint32_t now)
     }
     s_node = node;
     s_now = now;
+    banner_refresh(false);
     telnet_pass(now);
     usb_pass(now);
     tad_pass(now);
@@ -1124,9 +1274,18 @@ void gw_console_pass(XmsgNode *node, uint32_t now)
     file_console_pass(node, &s_host, now);
     job_pass();
     console_host_poll(&s_host, now);
+    if (s_restart && !s_bye_done && (int32_t)(now - s_bye_at) >= 0)
+    {
+        s_bye_done = true;
+        restart_goodbye();
+    }
     if (s_restart && (int32_t)(now - s_restart_at) >= 0)
     {
         console_out_flush();
+        if (s_download)
+        {
+            board_restart_into_download();
+        }
         ESP.restart();
     }
 }

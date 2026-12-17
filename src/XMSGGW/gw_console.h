@@ -58,4 +58,21 @@ void gw_console_pass(XmsgNode *node, uint32_t now);
  */
 bool gw_console_walk_busy(void);
 
+/**
+ * @brief Restart the board politely: after the reply has reached its user,
+ *        every telnet client is told "restarting" and its connection is closed
+ *        (so its telnet program says "connection closed" and not "reset by
+ *        peer"), and about a second later the board restarts. May be called
+ *        from any task. Used by RESTART, RESET and FIRMWARE SWITCH.
+ *        Before gw_console_init() has succeeded the board restarts at once.
+ */
+void gw_console_restart(void);
+
+/**
+ * @brief Like gw_console_restart(), but the board restarts into the ROM
+ *        download mode (USB 303A:0002) so a new program can be written with no
+ *        button pressed. DOWNLOAD command, admin only.
+ */
+void gw_console_restart_download(void);
+
 #endif /* GW_CONSOLE_H */

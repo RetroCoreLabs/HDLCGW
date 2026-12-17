@@ -50,6 +50,8 @@
 static void handle_help(const char *args);
 static void handle_send(const char *args);
 static void handle_baud(const char *args);
+static void handle_tz(const char *args);
+static void handle_download(const char *args);
 static void handle_blink(const char *args);
 static void handle_loopback(const char *args);
 static void handle_debug(const char *args);
@@ -80,6 +82,8 @@ static const command COMMANDS[] =
     { "HELP",      "HELP [WIFI] - All commands, or only the WiFi and TCP ones", handle_help },
     { "SEND",      "SEND <hex bytes> - Send raw bytes, no framing",          handle_send },
     { "BAUD",      "BAUD <value>|MAX|DEFAULT - Set the transmit clock (stored, shared with XMSGGW)", handle_baud },
+    { "DOWNLOAD",  "DOWNLOAD - Restart into the ROM download mode (USB 303A:0002) to write a new firmware with no button", handle_download },
+    { "TZ",        "TZ [<posix zone>|DEFAULT] - Time zone for the date and time (stored, shared with XMSGGW; default CET)", handle_tz },
     { "BLINK",     "BLINK VERYSLOW|SLOW|FAST|VERYFAST|ON|OFF - The board's own LED, to tell boards apart", handle_blink },
     { "LOOPBACK",  "LOOPBACK ON|OFF - Enable or disable loopback mode",      handle_loopback },
     { "DEBUG",     "DEBUG [HDLC|ECHO ON|OFF] - Frame decoding / line data on this console", handle_debug },
@@ -439,6 +443,58 @@ static void handle_blink(const char *args)
 }
 
 /**
+ * @brief DOWNLOAD command: restart into the ROM download mode, so a new firmware can be
+ *        written over USB without holding 0 and pressing RST. It needs RST afterwards to run.
+ * @param[in] args  Unused.
+ */
+static void handle_download(const char *args)
+{
+    (void)args;
+    console_out_println("Restarting into the download mode; the board then shows as USB 303A:0002.");
+    console_out_flush();
+    board_restart_into_download();
+}
+
+/**
+ * @brief TZ command: show, set or reset the time zone both firmwares use for the date and
+ *        time. A POSIX TZ string, for example CET-1CEST,M3.5.0,M10.5.0/3 (the default).
+ *        Stored, so it survives RESET and is the same in XMSGGW.
+ * @param[in] args  The zone, DEFAULT, or NULL / empty to show.
+ */
+static void handle_tz(const char *args)
+{
+    char tz[BOARD_TZ_SIZE];
+
+    if (args != NULL && *args != '\0')
+    {
+        const char *use = (strcasecmp(args, "DEFAULT") == 0) ? "" : args;
+        if (board_set_timezone(use) != 0)
+        {
+            console_out_printf("The zone could not be stored (at most %u characters).\r\n",
+                               (unsigned)(BOARD_TZ_SIZE - 1u));
+            return;
+        }
+    }
+    board_timezone(tz, sizeof tz);
+    console_out_printf("Time zone: %s\r\n", tz);
+}
+
+/** @brief The BAUD options, in words: what each form does and the limits. */
+static void baud_help(void)
+{
+    console_out_println("BAUD sets the clock this board SENDS on the line. The receive side follows");
+    console_out_println("whatever clock the far end sends, so it needs no setting.");
+    console_out_println("  BAUD            show the rate now");
+    console_out_printf("  BAUD <bit/s>    any whole number from %u to %u, for example BAUD 307200\r\n",
+                       (unsigned)MIN_BIT_RATE, (unsigned)MAX_BIT_RATE);
+    console_out_printf("  BAUD MAX        %u, the most the chip's clock divider gives\r\n",
+                       (unsigned)MAX_BIT_RATE);
+    console_out_printf("  BAUD DEFAULT    %u\r\n", (unsigned)DEFAULT_BIT_RATE);
+    console_out_println("  BAUD HELP       this text");
+    console_out_println("The design rate is 307200. The rate is stored and used by HDLCGW and XMSGGW alike.");
+}
+
+/**
  * @brief BAUD command. Sets the TRANSMIT clock only; the receiver follows
  *        whatever clock the far end sends.
  * @param[in] args  Rest of the line, or NULL.
@@ -448,6 +504,12 @@ static void handle_baud(const char *args)
     if (args == NULL || *args == '\0')
     {
         console_out_printf("Current baud rate: %u\r\n", (unsigned)spi_tx_task_bit_rate());
+        console_out_println("BAUD HELP lists the options.");
+        return;
+    }
+    if (strcasecmp(args, "HELP") == 0 || strcmp(args, "?") == 0)
+    {
+        baud_help();
         return;
     }
 
@@ -474,6 +536,7 @@ static void handle_baud(const char *args)
     if (end == args || *end != '\0')
     {
         console_out_println("Invalid baud rate selection!");
+        baud_help();
         return;
     }
     if (set_bit_rate((uint32_t)value))

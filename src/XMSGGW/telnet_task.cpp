@@ -384,6 +384,10 @@ static void run_wifi(uint32_t now)
         (void)snprintf(text, sizeof text, "ip=%s rssi=%d", WiFi.localIP().toString().c_str(),
                        s_stats.rssi);
         console_out_event(CONTROL_FRAME_EVENT_WIFI_UP, text);
+        /* The board has no clock of its own: ask an NTP server once WiFi is up
+         * (Ronny, 2026-12-17). The time zone is the stored one, shared with
+         * HDLCGW, CET unless changed with TZ (board_time_start, common/board.cpp). */
+        board_time_start();
         s_server.begin();
         s_server.setNoDelay(true);
         s_server_running = true;

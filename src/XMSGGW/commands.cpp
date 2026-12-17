@@ -25,6 +25,7 @@
 
 #include "console_out.h"
 #include "console_task.h"
+#include "gw_console.h"
 #include "node_task.h"
 #include "names.h"
 #include "settings.h"
@@ -40,12 +41,14 @@
 
 static void handle_help(const char *args);
 static void handle_baud(const char *args);
+static void handle_tz(const char *args);
 static void handle_clock(const char *args);
 static void handle_task(const char *args);
 static void handle_info(const char *args);
 static void handle_stat(const char *args);
 static void handle_log(const char *args);
 static void handle_reset(const char *args);
+static void handle_download(const char *args);
 static void handle_firmware(const char *args);
 static void handle_inspect(const char *args);
 static void handle_exit(const char *args);
@@ -77,6 +80,8 @@ static const command COMMANDS[] =
     { "ALIAS",   "ALIAS [<name> <system number>|DEL <name>] - Extra system names CONNECT knows",
       handle_alias },
     { "BAUD",    "BAUD <bit/s>|MAX|DEFAULT - Line speed (stored, shared with HDLCGW)", handle_baud },
+    { "TZ",      "TZ [<posix zone>|DEFAULT] - Time zone for the date and time (stored, shared with "
+                 "HDLCGW; default CET)",                                         handle_tz },
     { "CLOCK",   "CLOCK ON|OFF - Run or stop the line clock",                   handle_clock },
     { "INSPECT", "INSPECT [BAD [0..3]] - The last frame, or one of the 4 newest bad frames, in hex",
       handle_inspect },
@@ -85,6 +90,8 @@ static const command COMMANDS[] =
     { "TASK",    "TASK - The running tasks and their free stack",               handle_task },
     { "INFO",    "INFO - Build, chip and memory",                               handle_info },
     { "RESET",   "RESET - Restart the gateway; every session ends",             handle_reset },
+    { "DOWNLOAD", "DOWNLOAD - Restart into the ROM download mode (USB 303A:0002) to write a new "
+                  "firmware with no button; needs RST afterwards to run",       handle_download },
     { "FIRMWARE", "FIRMWARE [SWITCH] - Show both firmware slots, or restart into HDLCGW",
       handle_firmware },
     { "EXIT",    "EXIT - Leave the text console, back to control frames",       handle_exit },
@@ -128,9 +135,48 @@ static bool set_bit_rate(uint32_t rate)
 }
 
 /**
+ * @brief TZ command: show, set or reset the time zone both firmwares use for the date and
+ *        time. A POSIX TZ string, for example CET-1CEST,M3.5.0,M10.5.0/3 (the default) or
+ *        GMT0BST,M3.5.0/1,M10.5.0. Stored, so it survives RESET and is the same in HDLCGW.
+ * @param[in] args  The zone, DEFAULT, or NULL / empty to show.
+ */
+static void handle_tz(const char *args)
+{
+    char tz[BOARD_TZ_SIZE];
+
+    if (args != NULL && *args != '\0')
+    {
+        const char *use = (strcasecmp(args, "DEFAULT") == 0) ? "" : args;
+        if (board_set_timezone(use) != 0)
+        {
+            console_out_printf("The zone could not be stored (at most %u characters).\r\n",
+                               (unsigned)(BOARD_TZ_SIZE - 1u));
+            return;
+        }
+    }
+    board_timezone(tz, sizeof tz);
+    console_out_printf("Time zone: %s\r\n", tz);
+}
+
+/** @brief The BAUD options, in words: what each form does and the limits. */
+static void baud_help(void)
+{
+    console_out_println("BAUD sets the clock this board SENDS on the line. The receive side follows");
+    console_out_println("whatever clock the far end sends, so it needs no setting.");
+    console_out_println("  BAUD            show the rate now");
+    console_out_printf("  BAUD <bit/s>    any whole number from %u to %u, for example BAUD 307200\r\n",
+                       (unsigned)MIN_BIT_RATE, (unsigned)MAX_BIT_RATE);
+    console_out_printf("  BAUD MAX        %u, the most the chip's clock divider gives\r\n",
+                       (unsigned)MAX_BIT_RATE);
+    console_out_printf("  BAUD DEFAULT    %u\r\n", (unsigned)DEFAULT_BIT_RATE);
+    console_out_println("  BAUD HELP       this text");
+    console_out_println("The design rate is 307200. The rate is stored and used by HDLCGW and XMSGGW alike.");
+}
+
+/**
  * @brief BAUD command. Sets the TRANSMIT clock only; the receiver follows
  *        whatever clock the far end sends. Stored, so it survives RESET.
- * @param[in] args  Rate, MAX, DEFAULT, or NULL to show.
+ * @param[in] args  Rate, MAX, DEFAULT, HELP, or NULL to show.
  */
 static void handle_baud(const char *args)
 {
@@ -139,6 +185,12 @@ static void handle_baud(const char *args)
     if (args == NULL || *args == '\0')
     {
         console_out_printf("Current baud rate: %u\r\n", (unsigned)spi_tx_task_bit_rate());
+        console_out_println("BAUD HELP lists the options.");
+        return;
+    }
+    if (strcasecmp(args, "HELP") == 0 || strcmp(args, "?") == 0)
+    {
+        baud_help();
         return;
     }
     if (strcasecmp(args, "MAX") == 0)
@@ -155,7 +207,8 @@ static void handle_baud(const char *args)
         unsigned long value = strtoul(args, &end, 10);
         if (end == args || *end != '\0')
         {
-            console_out_println("Usage: BAUD <value>|MAX|DEFAULT");
+            console_out_println("Not a number, MAX, DEFAULT or HELP.");
+            baud_help();
             return;
         }
         rate = (uint32_t)value;
@@ -347,7 +400,21 @@ static void handle_firmware(const char *args)
     }
     console_out_printf("%s", text);
     console_out_flush();
-    ESP.restart();
+    gw_console_restart();   /* telnet users are told and closed first, then the board restarts */
+}
+
+/**
+ * @brief DOWNLOAD command (admin on telnet): restart into the ROM download mode, so a new
+ *        firmware can be written over USB without holding 0 and pressing RST. Telnet users are
+ *        told and closed first (gw_console_restart_download).
+ * @param[in] args  Unused.
+ */
+static void handle_download(const char *args)
+{
+    (void)args;
+    console_out_println("Restarting into the download mode; the board then shows as USB 303A:0002.");
+    console_out_flush();
+    gw_console_restart_download();
 }
 
 static void handle_reset(const char *args)
@@ -355,7 +422,7 @@ static void handle_reset(const char *args)
     (void)args;
     console_out_println("Resetting...");
     console_out_flush();
-    ESP.restart();
+    gw_console_restart();   /* telnet users are told and closed first, then the board restarts */
 }
 
 /**

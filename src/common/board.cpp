@@ -30,6 +30,7 @@
 #include <esp_system.h>
 #include <esp_timer.h>
 #include <esp_rom_sys.h>
+#include <esp32-hal-tinyusb.h>   /* usb_persist_restart() for board_restart_into_download() */
 #include <stdlib.h>
 
 /* The shared NVS namespace. Keys: "ssid", "pass", "rate"; "fw1"/"fw2" and
@@ -743,6 +744,89 @@ int board_set_rate(uint32_t rate)
     return (written == sizeof rate) ? 0 : -1;
 }
 
+void board_restart_into_download(void)
+{
+    /* The core's own call (esp32-hal-tinyusb.c, core 3.3.12): it registers a
+     * shutdown handler that sets RTC_CNTL_FORCE_DOWNLOAD_BOOT and restarts, so
+     * the chip comes up in the ROM download mode on USB (303A:0002) with no
+     * button pressed. The same call the core makes for the 1200-baud touch. */
+    usb_persist_restart(RESTART_BOOTLOADER);
+}
+
+/* -------------------------------------------------------- time zone and NTP */
+
+void board_timezone(char *out, size_t cap)
+{
+    Preferences p;
+    size_t n = 0;
+
+    if (out == NULL || cap == 0u)
+    {
+        return;
+    }
+    out[0] = '\0';
+    if (p.begin(NAMESPACE, true))
+    {
+        n = p.getString("tz", out, cap);
+        p.end();
+    }
+    if (n == 0u || out[0] == '\0')
+    {
+        (void)snprintf(out, cap, "%s", BOARD_TZ_DEFAULT);
+    }
+}
+
+int board_set_timezone(const char *tz)
+{
+    Preferences p;
+    bool ok = false;
+
+    if (tz != NULL && strlen(tz) >= BOARD_TZ_SIZE)
+    {
+        return -1;
+    }
+    if (p.begin(NAMESPACE, false))
+    {
+        if (tz == NULL || tz[0] == '\0')
+        {
+            (void)p.remove("tz");   /* back to the default */
+            ok = true;
+        }
+        else
+        {
+            ok = (p.putString("tz", tz) == strlen(tz));
+        }
+        p.end();
+    }
+    if (ok)
+    {
+        board_apply_timezone();
+    }
+    return ok ? 0 : -1;
+}
+
+void board_apply_timezone(void)
+{
+    char tz[BOARD_TZ_SIZE];
+    board_timezone(tz, sizeof tz);
+    setenv("TZ", tz, 1);   /* newlib's local time reads this */
+    tzset();
+}
+
+void board_time_start(void)
+{
+    static bool started = false;
+    char tz[BOARD_TZ_SIZE];
+
+    if (started)
+    {
+        return;   /* the core's SNTP client keeps asking by itself; a second call only restarts it */
+    }
+    started = true;
+    board_timezone(tz, sizeof tz);
+    configTzTime(tz, "pool.ntp.org", "time.google.com");
+}
+
 /* ------------------------------------------------- missing settings */
 
 
@@ -1132,6 +1216,32 @@ void board_print_hardware(void (*print)(const char *text))
                    (mode < sizeof MODE / sizeof MODE[0]) ? MODE[mode] : "unknown mode");
     print(text);
 
+    board_print_memory(print);
+
+    chip_ids ids;
+    read_chip_ids(&ids);
+    (void)snprintf(text, sizeof text,
+                   "Chip IDs: package %u, eFuse block %u.%u, built-in flash %u, built-in PSRAM %u, "
+                   "unique ID %s\r\n",
+                   ids.pkg, ids.blk_major, ids.blk_minor, ids.emb_flash,
+                   ids.emb_psram, ids.uid);
+    print(text);
+    (void)snprintf(text, sizeof text,
+                   "Flash chip ID: %06lX (maker %02lX); USB eFuses: off %u, download off %u, pins swapped %u, "
+                   "external PHY %u; VDD_SPI force %u, tieh %u, xpd %u\r\n",
+                   (unsigned long)ids.flash_id, (unsigned long)(ids.flash_id >> 16), ids.dis_usb,
+                   ids.dis_usb_dl, ids.usb_exchg, ids.usb_ext_phy, ids.vdd_force, ids.vdd_tieh, ids.vdd_xpd);
+    print(text);
+}
+
+void board_print_memory(void (*print)(const char *text))
+{
+    char text[200];
+
+    if (print == NULL)
+    {
+        return;
+    }
     (void)snprintf(text, sizeof text, "Internal RAM: %u free (least %u), largest block %u, heap size %u\r\n",
                    (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                    (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
@@ -1163,21 +1273,6 @@ void board_print_hardware(void (*print)(const char *text))
     (void)snprintf(text, sizeof text, "PSRAM: %u bytes, %u free, largest block %u\r\n",
                    (unsigned)ESP.getPsramSize(), (unsigned)ESP.getFreePsram(),
                    (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
-    print(text);
-
-    chip_ids ids;
-    read_chip_ids(&ids);
-    (void)snprintf(text, sizeof text,
-                   "Chip IDs: package %u, eFuse block %u.%u, built-in flash %u, built-in PSRAM %u, "
-                   "unique ID %s\r\n",
-                   ids.pkg, ids.blk_major, ids.blk_minor, ids.emb_flash,
-                   ids.emb_psram, ids.uid);
-    print(text);
-    (void)snprintf(text, sizeof text,
-                   "Flash chip ID: %06lX (maker %02lX); USB eFuses: off %u, download off %u, pins swapped %u, "
-                   "external PHY %u; VDD_SPI force %u, tieh %u, xpd %u\r\n",
-                   (unsigned long)ids.flash_id, (unsigned long)(ids.flash_id >> 16), ids.dis_usb,
-                   ids.dis_usb_dl, ids.usb_exchg, ids.usb_ext_phy, ids.vdd_force, ids.vdd_tieh, ids.vdd_xpd);
     print(text);
 }
 

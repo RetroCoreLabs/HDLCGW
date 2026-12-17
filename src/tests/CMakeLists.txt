@@ -42,3 +42,4 @@ endfunction()
 
 fw_test(settings ${FW}/settings.cpp)
 fw_test(users ${FW}/settings.cpp ${FW}/users.cpp)
+fw_test(sintran_accounts ${FW}/sintran_accounts.cpp)

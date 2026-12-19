@@ -1,0 +1,45 @@
+/* Stand-ins for the firmware's other tasks and the board file, shared by the PC tests of the
+ * files that call them (commands, gw_console). Each answers from the variables below, which a
+ * test sets, and records what it was asked. */
+#ifndef FW_STUBS_H
+#define FW_STUBS_H
+#include <stddef.h>
+#include <stdint.h>
+#include "console_task.h"
+#include "node_task.h"
+#include "telnet_task.h"
+#include "../common/board.h"
+
+extern uint32_t g_line_rate;
+extern bool g_clock_on;
+extern uint32_t g_set_rate_calls;
+extern int g_board_rate_rc;
+extern uint32_t g_board_rate;
+extern char g_tz[BOARD_TZ_SIZE];
+extern node_status g_node;
+extern telnet_task_stats g_tel;
+extern char g_ssid[BOARD_SSID_SIZE];
+extern char g_pass[BOARD_PASS_SIZE];
+extern int g_restarts, g_restarts_download;
+extern int g_start, g_stop, g_reach, g_reconnect;
+extern int g_node_store_rc;
+extern bool g_wifi_setup_ok;
+extern uint8_t g_console_out_log_level;
+extern console_mode g_console_mode;
+extern int g_cores_stored;
+extern int g_cores_active;
+
+extern int g_job_runs;   /* commands the console handed to the job runner */
+
+/* Scripted telnet connections (the telnet task's side the console talks to). */
+#define FW_TEL_RX 512
+#define FW_TEL_TX 8192
+void fw_tel_open(int i);                                  /* a client connects: state NEW */
+void fw_tel_type(int i, const char *text);                /* the client types */
+const char *fw_tel_screen(int i);                         /* everything written to the client */
+void fw_tel_clear(int i);
+bool fw_tel_closed(int i);                                /* the console asked to close it */
+void fw_tel_hangup(int i);                                /* the client leaves: state GONE */
+telnet_conn_state fw_tel_state(int i);
+
+#endif

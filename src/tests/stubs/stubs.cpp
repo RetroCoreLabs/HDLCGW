@@ -274,3 +274,5 @@ extern "C" UBaseType_t uxTaskGetSystemState(TaskStatus_t *out, UBaseType_t cap,
     *total = 14000;
     return n;
 }
+
+extern "C" int64_t esp_timer_get_time(void) { return (int64_t)millis() * 1000; }

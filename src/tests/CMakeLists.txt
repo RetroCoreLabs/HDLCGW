@@ -28,6 +28,11 @@ target_link_libraries(chip_stubs PUBLIC xmsg::xmsg)
 
 # Output of console_out_* goes to a buffer the tests can read.
 add_library(console_out_stub STATIC stubs/console_out_stub.cpp)
+
+# The other tasks and the board file as scripted stand-ins (commands, gw_console tests).
+add_library(fw_stubs STATIC stubs/fw_stubs.cpp)
+target_include_directories(fw_stubs PUBLIC ${FW} ${CMAKE_CURRENT_SOURCE_DIR}/../common stubs)
+target_link_libraries(fw_stubs PUBLIC chip_stubs console_out_stub)
 target_include_directories(console_out_stub PUBLIC ${FW} stubs)
 target_link_libraries(console_out_stub PUBLIC chip_stubs)
 
@@ -57,3 +62,6 @@ fw_test(names ${FW}/names.cpp)
 fw_test(cores)
 fw_test(term ${FW}/term.cpp ${FW}/settings.cpp ${FW}/names.cpp)
 fw_test(commands ${FW}/commands.cpp ${FW}/settings.cpp ${FW}/term.cpp ${FW}/names.cpp)
+fw_test(gwc ${FW}/gw_console.cpp ${FW}/settings.cpp ${FW}/users.cpp ${FW}/term.cpp ${FW}/names.cpp ${FW}/commands.cpp ${FW}/sintran_accounts.cpp)
+target_link_libraries(test_commands PRIVATE fw_stubs)
+target_link_libraries(test_gwc PRIVATE fw_stubs)

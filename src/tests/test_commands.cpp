@@ -27,105 +27,19 @@
 #include "libhdlc/esp32s2/spi_tx_task.h"
 #include "Preferences.h"
 #include "freertos/semphr.h"
+#include "fw_stubs.h"
 #include "test_util.h"
 
 const char *stub_console_text(void);
 void stub_console_clear(void);
 
 /* ---------------------------------------------------------------- stand-ins */
-
-static uint32_t g_line_rate = 38400;
-static bool g_clock_on = true;
-static uint32_t g_set_rate_calls = 0;
-static int g_board_rate_rc = 0;       /* what board_set_rate answers */
-static uint32_t g_board_rate = 0;
-static char g_tz[BOARD_TZ_SIZE] = "";
-static node_status g_node;
-static telnet_task_stats g_tel;
-static char g_ssid[BOARD_SSID_SIZE] = "";
-static char g_pass[BOARD_PASS_SIZE] = "";
-static int g_restarts = 0, g_restarts_download = 0;
-static int g_start = 0, g_stop = 0, g_reach = 0, g_reconnect = 0;
-static int g_node_store_rc = 0;
-static bool g_wifi_setup_ok = true;
-
-uint8_t g_console_out_log_level = 3;
-console_mode g_console_mode = CONSOLE_DEBUG;
-
+/* The line tasks, board file and telnet/USB counters are in stubs/fw_stubs.cpp (shared with the
+ * gw_console test). These four belong to files this test does not build. */
 bool gw_console_walk_busy(void) { return false; }
 void gw_console_restart(void) { g_restarts++; }
 void gw_console_restart_download(void) { g_restarts_download++; }
-void console_out_flush(void) {}
-
-void spi_tx_task_set_bit_rate(uint32_t r) { g_line_rate = r; g_set_rate_calls++; }
-uint32_t spi_tx_task_bit_rate(void) { return g_line_rate; }
-void spi_tx_task_set_clock_enabled(bool e) { g_clock_on = e; }
-bool spi_tx_task_clock_enabled(void) { return g_clock_on; }
-void spi_rx_task_get_stats(spi_rx_task_stats *o) { memset(o, 0, sizeof *o); o->bytes = 77; }
-
-void node_task_get_status(node_status *o) { *o = g_node; }
-void node_task_request_start(void) { g_start++; }
-void node_task_request_stop(void) { g_stop++; }
-void node_task_request_reach(void) { g_reach++; }
-const uint8_t *node_task_last_frame(int *len, bool *ok) { *len = 0; *ok = false; return NULL; }
-const uint8_t *node_task_last_bad_frame(int, int *len) { *len = 0; return NULL; }
-
-void telnet_task_get_stats(telnet_task_stats *o) { *o = g_tel; }
-void telnet_task_reconnect(void) { g_reconnect++; }
-uint32_t usb_tx_task_dropped(void) { return 5; }
 uint32_t users_last_hash_ms(void) { return 1234; }
-uint32_t console_task_usb_rx_bytes(void) { return 11; }
-uint32_t console_task_usb_rx_dropped(void) { return 22; }
-uint32_t console_task_host_dropped(void) { return 33; }
-uint32_t console_task_host_overlong(void) { return 44; }
-bool console_task_wifi_setup(void) { return g_wifi_setup_ok; }
-
-static int g_cores_stored = CORES_FLOAT;      /* what is stored */
-static int g_cores_active = CORES_FLOAT;      /* what this run's tasks were made with */
-int board_cores(void) { return g_cores_stored; }
-int board_cores_active(void) { return g_cores_active; }
-int board_set_cores(int m)
-{
-    if (m != -1 && (m < 0 || m >= CORES_MODES)) return -1;
-    g_cores_stored = (m == -1) ? BOARD_CORES_DEFAULT : m;
-    return 0;
-}
-
-int board_set_rate(uint32_t r) { g_board_rate = r; return g_board_rate_rc; }
-void board_timezone(char *out, size_t cap)
-{
-    snprintf(out, cap, "%s", g_tz[0] ? g_tz : "CET-1CEST,M3.5.0,M10.5.0/3");
-}
-int board_set_timezone(const char *tz)
-{
-    if (strlen(tz) >= BOARD_TZ_SIZE) return -1;   /* board.h: shorter than BOARD_TZ_SIZE */
-    snprintf(g_tz, sizeof g_tz, "%s", tz);
-    return 0;
-}
-int board_wifi(char *ssid, char *pass)
-{
-    snprintf(ssid, BOARD_SSID_SIZE, "%s", g_ssid);
-    snprintf(pass, BOARD_PASS_SIZE, "%s", g_pass);
-    return g_ssid[0] ? 0 : -1;
-}
-int board_set_wifi_ssid(const char *s)
-{
-    if (strlen(s) < 1 || strlen(s) > 32) return -1;
-    snprintf(g_ssid, sizeof g_ssid, "%s", s);
-    return 0;
-}
-int board_set_wifi_pass(const char *p)
-{
-    if (strlen(p) > 64) return -1;
-    snprintf(g_pass, sizeof g_pass, "%s", p);
-    return 0;
-}
-void board_wifi_scan(void (*print)(const char *)) { print("SCAN-LIST\r\n"); }
-void board_wifi_show(void (*print)(const char *)) { print("SHOW-WIFI\r\n"); }
-void board_print_restart(void (*print)(const char *)) { print("restart-info\r\n"); }
-void board_print_hardware(void (*print)(const char *)) { print("hardware-info\r\n"); }
-void board_firmware_report(char *out, size_t cap) { snprintf(out, cap, "slots-report\r\n"); }
-int board_firmware_switch(char *out, size_t cap) { snprintf(out, cap, "switching\r\n"); return 0; }
 
 /* ---------------------------------------------------------------- helpers */
 

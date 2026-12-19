@@ -1,0 +1,231 @@
+/* See fw_stubs.h. */
+#include "fw_stubs.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include <Arduino.h>
+
+#include "console_out.h"
+#include "file_console.h"
+#include "ftp_server.h"
+#include "libhdlc/esp32s2/spi_rx_task.h"
+#include "libhdlc/esp32s2/spi_tx_task.h"
+
+
+
+uint32_t g_line_rate = 38400;
+bool g_clock_on = true;
+uint32_t g_set_rate_calls = 0;
+int g_board_rate_rc = 0;       /* what board_set_rate answers */
+uint32_t g_board_rate = 0;
+char g_tz[BOARD_TZ_SIZE] = "";
+node_status g_node;
+telnet_task_stats g_tel;
+char g_ssid[BOARD_SSID_SIZE] = "";
+char g_pass[BOARD_PASS_SIZE] = "";
+int g_restarts = 0, g_restarts_download = 0;
+int g_start = 0, g_stop = 0, g_reach = 0, g_reconnect = 0;
+int g_node_store_rc = 0;
+bool g_wifi_setup_ok = true;
+
+uint8_t g_console_out_log_level = 3;
+console_mode g_console_mode = CONSOLE_DEBUG;
+
+void console_out_flush(void) {}
+
+void spi_tx_task_set_bit_rate(uint32_t r) { g_line_rate = r; g_set_rate_calls++; }
+uint32_t spi_tx_task_bit_rate(void) { return g_line_rate; }
+void spi_tx_task_set_clock_enabled(bool e) { g_clock_on = e; }
+bool spi_tx_task_clock_enabled(void) { return g_clock_on; }
+void spi_rx_task_get_stats(spi_rx_task_stats *o) { memset(o, 0, sizeof *o); o->bytes = 77; }
+
+void node_task_get_status(node_status *o) { *o = g_node; }
+void node_task_request_start(void) { g_start++; }
+void node_task_request_stop(void) { g_stop++; }
+void node_task_request_reach(void) { g_reach++; }
+const uint8_t *node_task_last_frame(int *len, bool *ok) { *len = 0; *ok = false; return NULL; }
+const uint8_t *node_task_last_bad_frame(int, int *len) { *len = 0; return NULL; }
+
+void telnet_task_get_stats(telnet_task_stats *o) { *o = g_tel; }
+void telnet_task_reconnect(void) { g_reconnect++; }
+uint32_t usb_tx_task_dropped(void) { return 5; }
+uint32_t console_task_usb_rx_bytes(void) { return 11; }
+uint32_t console_task_usb_rx_dropped(void) { return 22; }
+uint32_t console_task_host_dropped(void) { return 33; }
+uint32_t console_task_host_overlong(void) { return 44; }
+bool console_task_wifi_setup(void) { return g_wifi_setup_ok; }
+
+int g_cores_stored = CORES_FLOAT;      /* what is stored */
+int g_cores_active = CORES_FLOAT;      /* what this run's tasks were made with */
+int board_cores(void) { return g_cores_stored; }
+int board_cores_active(void) { return g_cores_active; }
+int board_set_cores(int m)
+{
+    if (m != -1 && (m < 0 || m >= CORES_MODES)) return -1;
+    g_cores_stored = (m == -1) ? BOARD_CORES_DEFAULT : m;
+    return 0;
+}
+
+int board_set_rate(uint32_t r) { g_board_rate = r; return g_board_rate_rc; }
+void board_timezone(char *out, size_t cap)
+{
+    snprintf(out, cap, "%s", g_tz[0] ? g_tz : "CET-1CEST,M3.5.0,M10.5.0/3");
+}
+int board_set_timezone(const char *tz)
+{
+    if (strlen(tz) >= BOARD_TZ_SIZE) return -1;   /* board.h: shorter than BOARD_TZ_SIZE */
+    snprintf(g_tz, sizeof g_tz, "%s", tz);
+    return 0;
+}
+int board_wifi(char *ssid, char *pass)
+{
+    snprintf(ssid, BOARD_SSID_SIZE, "%s", g_ssid);
+    snprintf(pass, BOARD_PASS_SIZE, "%s", g_pass);
+    return g_ssid[0] ? 0 : -1;
+}
+int board_set_wifi_ssid(const char *s)
+{
+    if (strlen(s) < 1 || strlen(s) > 32) return -1;
+    snprintf(g_ssid, sizeof g_ssid, "%s", s);
+    return 0;
+}
+int board_set_wifi_pass(const char *p)
+{
+    if (strlen(p) > 64) return -1;
+    snprintf(g_pass, sizeof g_pass, "%s", p);
+    return 0;
+}
+void board_wifi_scan(void (*print)(const char *)) { print("SCAN-LIST\r\n"); }
+void board_wifi_show(void (*print)(const char *)) { print("SHOW-WIFI\r\n"); }
+void board_print_restart(void (*print)(const char *)) { print("restart-info\r\n"); }
+void board_print_hardware(void (*print)(const char *)) { print("hardware-info\r\n"); }
+void board_firmware_report(char *out, size_t cap) { snprintf(out, cap, "slots-report\r\n"); }
+int board_firmware_switch(char *out, size_t cap) { snprintf(out, cap, "switching\r\n"); return 0; }
+
+
+/* ---- the USB text console and its job runner (console_task.h) ---- */
+bool console_task_usb_take_open(void) { return false; }
+int console_task_usb_read(uint8_t *, int) { return 0; }
+void console_task_usb_closed(void) {}
+bool console_task_usb_take_lost(void) { return false; }
+
+/* The job runner: the real one runs the line in the console task and hands the text back to the
+ * node task. Here the line runs (the REAL commands_process) when the node task first asks for
+ * the result, which is "a little later" as on the board. */
+extern const char *stub_console_text(void);
+extern void stub_console_clear(void);
+void commands_process(char *line);
+static enum { JB_IDLE, JB_POSTED, JB_DONE } s_job = JB_IDLE;
+static char s_job_line[160];
+static char s_job_out[4096];
+static int s_job_place = -1;
+static bool s_job_cancelled = false;
+int g_job_runs = 0;
+
+bool console_task_job_post(int place, const char *line)
+{
+    if (s_job != JB_IDLE || line == NULL) return false;
+    snprintf(s_job_line, sizeof s_job_line, "%s", line);
+    s_job_place = place;
+    s_job_cancelled = false;
+    s_job = JB_POSTED;
+    return true;
+}
+const char *console_task_job_result(int *place)
+{
+    if (s_job == JB_POSTED)
+    {
+        stub_console_clear();
+        commands_process(s_job_line);
+        snprintf(s_job_out, sizeof s_job_out, "%s", stub_console_text());
+        g_job_runs++;
+        s_job = JB_DONE;
+    }
+    if (s_job != JB_DONE) return NULL;
+    if (s_job_cancelled) { s_job = JB_IDLE; return NULL; }
+    *place = s_job_place;
+    return s_job_out;
+}
+void console_task_job_release(void) { s_job = JB_IDLE; }
+void console_task_job_cancel(int place)
+{
+    if (s_job != JB_IDLE && s_job_place == place) s_job_cancelled = true;
+}
+bool board_ask_active(void) { return false; }
+void board_print_memory(void (*print)(const char *)) { print("memory-info\r\n"); }
+void board_restart_into_download(void) {}
+int board_parse_node(const char *text, uint16_t *node)
+{
+    /* NOT the board's parser (common/board.cpp is not built here): enough for the commands that
+     * call it to run. Numbers 1..65535 only. */
+    unsigned long v = 0;
+    if (text[0] == '\0') return -2;
+    for (size_t i = 0; text[i]; i++)
+    {
+        if (text[i] < '0' || text[i] > '9') return -2;
+        v = v * 10 + (unsigned long)(text[i] - '0');
+        if (v > 99999) v = 99999;
+    }
+    if (v < 1 || v > 65535) return -1;
+    *node = (uint16_t)v;
+    return 0;
+}
+void ftp_server_get_stats(ftp_server_stats *o) { memset(o, 0, sizeof *o); }
+int file_console_init(file_console_resolve, uint16_t) { return 0; }
+int file_console_command(int, const char *, const char *, char *, size_t) { return 0; }
+void file_console_cancel(int) {}
+void file_console_pass(XmsgNode *, ConsoleHost *, uint32_t) {}
+const ConsoleCommandInfo FILE_CONSOLE_COMMANDS[FILE_CONSOLE_COMMAND_COUNT] = {
+    { "LIST-FILES", AUTH_LEVEL_USER, "list files", "LIST-FILES stand-in" },
+    { "FILE-STAT",  AUTH_LEVEL_USER, "file status", "FILE-STAT stand-in" },
+    { "COPY-TERM",  AUTH_LEVEL_USER, "copy", "COPY-TERM stand-in" },
+};
+
+/* ---- scripted telnet connections ---- */
+static struct
+{
+    telnet_conn_state state;
+    uint8_t rx[FW_TEL_RX];
+    int rx_len;
+    char tx[FW_TEL_TX];
+    int tx_len;
+    bool closed;
+} s_tc[TELNET_TASK_USERS];
+
+void fw_tel_open(int i) { memset(&s_tc[i], 0, sizeof s_tc[i]); s_tc[i].state = TELNET_CONN_NEW; }
+void fw_tel_type(int i, const char *t)
+{
+    size_t n = strlen(t);
+    if (s_tc[i].rx_len + (int)n <= FW_TEL_RX) { memcpy(&s_tc[i].rx[s_tc[i].rx_len], t, n); s_tc[i].rx_len += (int)n; }
+}
+const char *fw_tel_screen(int i) { s_tc[i].tx[s_tc[i].tx_len] = '\0'; return s_tc[i].tx; }
+void fw_tel_clear(int i) { s_tc[i].tx_len = 0; s_tc[i].tx[0] = '\0'; }
+bool fw_tel_closed(int i) { return s_tc[i].closed; }
+void fw_tel_hangup(int i) { s_tc[i].state = TELNET_CONN_GONE; }
+telnet_conn_state fw_tel_state(int i) { return s_tc[i].state; }
+
+telnet_conn_state telnet_conn_get_state(int i) { return s_tc[i].state; }
+void telnet_conn_opened(int i, char *peer, size_t cap)
+{
+    s_tc[i].state = TELNET_CONN_OPEN;
+    if (peer != NULL && cap > 0) snprintf(peer, cap, "192.168.1.%d:5000%d", 20 + i, i);
+}
+int telnet_conn_read(int i, uint8_t *out, int max)
+{
+    int n = (s_tc[i].rx_len < max) ? s_tc[i].rx_len : max;
+    memcpy(out, s_tc[i].rx, (size_t)n);
+    memmove(s_tc[i].rx, &s_tc[i].rx[n], (size_t)(s_tc[i].rx_len - n));
+    s_tc[i].rx_len -= n;
+    return n;
+}
+int telnet_conn_write(int i, const uint8_t *b, int len)
+{
+    int room = FW_TEL_TX - 1 - s_tc[i].tx_len;
+    int n = (len < room) ? len : room;
+    memcpy(&s_tc[i].tx[s_tc[i].tx_len], b, (size_t)n);
+    s_tc[i].tx_len += n;
+    return n;
+}
+void telnet_conn_close(int i) { s_tc[i].closed = true; s_tc[i].state = TELNET_CONN_GONE; }
+void telnet_conn_release(int i) { s_tc[i].state = TELNET_CONN_FREE; }

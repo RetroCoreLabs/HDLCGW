@@ -10,6 +10,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <time.h>
+#ifdef _WIN32
+/* MinGW has no localtime_r; the firmware uses it (POSIX). */
+static inline struct tm *localtime_r(const time_t *t, struct tm *out)
+{
+    return (localtime_s(out, t) == 0) ? out : NULL;
+}
+#endif
+
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
@@ -28,6 +37,8 @@ void stub_set_millis(unsigned long now);
 struct EspClass
 {
     const char *getSdkVersion() { return "stub-idf"; }
+    int restarts = 0;                          /* a test reads this: how often ESP.restart() ran */
+    void restart() { restarts++; }             /* the real one does not return; a test goes on */
 };
 extern EspClass ESP;
 #endif

@@ -54,6 +54,16 @@ void vTaskDelay(TickType_t t);
 struct StubTask { TaskFunction_t fn; char name[32]; uint32_t stack; UBaseType_t prio; int core; int made; };
 extern StubTask stub_last_task;
 
+/* ---- software timers (HDLCGW's BLINK): a timer is made and remembered, the test calls it ---- */
+typedef struct StubTimer *TimerHandle_t;
+typedef void (*TimerCallbackFunction_t)(TimerHandle_t);
+struct StubTimer { TimerCallbackFunction_t fn; TickType_t period; bool running; const char *name; };
+TimerHandle_t xTimerCreate(const char *name, TickType_t period, UBaseType_t auto_reload, void *id,
+                           TimerCallbackFunction_t fn);
+BaseType_t xTimerStart(TimerHandle_t t, TickType_t wait);
+BaseType_t xTimerStop(TimerHandle_t t, TickType_t wait);
+BaseType_t xTimerChangePeriod(TimerHandle_t t, TickType_t period, TickType_t wait);
+
 /* ---- WiFi ---- */
 #define WIFI_OFF 0
 #define WIFI_MODE_STA 1

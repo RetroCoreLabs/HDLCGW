@@ -72,3 +72,23 @@ target_include_directories(board_idf_stubs PUBLIC stubs)
 target_link_libraries(board_idf_stubs PUBLIC chip_stubs)
 fw_test(board ${CMAKE_CURRENT_SOURCE_DIR}/../common/board.cpp)
 target_link_libraries(test_board PRIVATE board_idf_stubs)
+
+# HDLCGW's own files. Same stand-ins, but HDLCGW's headers (its console_out.h, console_task.h ...
+# are not XMSGGW's, though the names are the same), so these tests get their own include order.
+set(HD ${CMAKE_CURRENT_SOURCE_DIR}/../HDLCGW)
+add_library(hd_console_out_stub STATIC stubs/console_out_stub.cpp)
+target_include_directories(hd_console_out_stub PUBLIC ${HD} stubs)
+target_link_libraries(hd_console_out_stub PUBLIC chip_stubs)
+function(hd_test name)
+    add_executable(test_${name} test_${name}.cpp ${ARGN})
+    target_include_directories(test_${name} PRIVATE ${HD} ${CMAKE_CURRENT_SOURCE_DIR}/../common stubs
+        ${CMAKE_CURRENT_SOURCE_DIR}/../external/libxmsg/extras/tests)
+    target_link_libraries(test_${name} PRIVATE hd_console_out_stub board_idf_stubs chip_stubs)
+    add_test(NAME ${name} COMMAND test_${name})
+    set_tests_properties(${name} PROPERTIES PASS_REGULAR_EXPRESSION "TB_RESULT: PASS")
+endfunction()
+add_library(hd_stubs STATIC stubs/hd_stubs.cpp)
+target_include_directories(hd_stubs PUBLIC ${HD} ${CMAKE_CURRENT_SOURCE_DIR}/../common stubs)
+target_link_libraries(hd_stubs PUBLIC board_idf_stubs hd_console_out_stub xmsg::xmsg)
+hd_test(hd_commands ${HD}/commands.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/board.cpp)
+target_link_libraries(test_hd_commands PRIVATE hd_stubs)

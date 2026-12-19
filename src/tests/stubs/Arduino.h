@@ -42,6 +42,8 @@ struct EspClass
     uint32_t getFlashChipSize() { return 4u * 1024u * 1024u; }
     uint32_t getFlashChipSpeed() { return 80000000u; }
     uint32_t getHeapSize() { return 300000u; }
+    uint32_t getFreeHeap() { return 123456u; }
+    uint32_t getMinFreeHeap() { return 100000u; }
     uint32_t getPsramSize() { return 2u * 1024u * 1024u; }
     uint32_t getFreePsram() { return 2000000u; }
     int restarts = 0;                          /* a test reads this: how often ESP.restart() ran */

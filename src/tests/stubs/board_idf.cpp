@@ -164,3 +164,17 @@ int setenv(const char *name, const char *value, int)
     return 0;
 }
 void configTzTime(const char *tz, const char *, const char *) { snprintf(stub_ntp_tz, sizeof stub_ntp_tz, "%s", tz); }
+
+/* ---- software timers ---- */
+TimerHandle_t xTimerCreate(const char *name, TickType_t period, UBaseType_t, void *, TimerCallbackFunction_t fn)
+{
+    StubTimer *t = new StubTimer();
+    t->fn = fn;
+    t->period = period;
+    t->running = false;
+    t->name = name;
+    return t;
+}
+BaseType_t xTimerStart(TimerHandle_t t, TickType_t) { t->running = true; return pdPASS; }
+BaseType_t xTimerStop(TimerHandle_t t, TickType_t) { t->running = false; return pdPASS; }
+BaseType_t xTimerChangePeriod(TimerHandle_t t, TickType_t period, TickType_t) { t->period = period; return pdPASS; }

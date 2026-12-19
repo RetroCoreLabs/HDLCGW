@@ -418,6 +418,19 @@ static void info_stat_task(void)
     CHECK(has(t, "received 12 good frames"));
     CHECK(has(t, "receive: bytes 77"));
     CHECK(has(t, "USB: in 11 bytes, core dropped 22, host frames not control 33, too long 44; out dropped 5"));
+    g_node.passes = 1000;
+    g_node.up_us = 2000000;
+    g_node.busy_us = 680000;                          /* 34.0% of the time */
+    g_node.sect_avg_us[NODE_SECT_TICK] = 120;
+    g_node.sect_max_us[NODE_SECT_TICK] = 4500;
+    g_node.sect_avg_us[NODE_SECT_STATUS] = 90;
+    t = say("STAT");
+    CHECK(has(t, "Node task: 1000 passes, busy 34.0% of its time"));
+    CHECK(has(t, "tick     120 / 4500"));
+    CHECK(has(t, "status   90 / 0"));
+    CHECK(has(t, "decode   0 / 0"));
+    g_node.up_us = 0;                                 /* just started: no division by zero */
+    CHECK(has(say("STAT"), "busy 0.0%"));
     g_node.up = false;
     g_node.ready = false;
     g_node.peer_node = -1;

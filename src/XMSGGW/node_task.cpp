@@ -56,6 +56,15 @@ static bool s_want_resync = false;
 static uint32_t s_resyncs = 0;
 
 static node_status s_status;
+
+/* Time spent per part of one pass, kept by the node task alone (microseconds). Why: the task
+ * showed about 34% CPU with nothing to do (TASK command, 2026-12-19) and nobody knew where it
+ * went; STAT now shows it per part. */
+static uint64_t s_sect_sum[NODE_SECTS];
+static uint32_t s_sect_max[NODE_SECTS];
+static uint32_t s_passes = 0;
+static uint32_t s_start_us = 0;
+static uint64_t s_busy_sum = 0;
 static uint32_t s_frames_in = 0;
 static uint32_t s_frames_out = 0;
 static uint32_t s_bytes_in = 0;
@@ -344,6 +353,14 @@ const uint8_t *node_task_last_bad_frame(int index, int *len)
 /** @brief Copy the numbers the console shows. */
 static void update_status(void)
 {
+    s_status.passes = s_passes;
+    s_status.busy_us = (uint32_t)s_busy_sum;
+    s_status.up_us = (uint32_t)micros() - s_start_us;
+    for (int k = 0; k < NODE_SECTS; k++)
+    {
+        s_status.sect_avg_us[k] = (s_passes > 0u) ? (uint32_t)(s_sect_sum[k] / s_passes) : 0u;
+        s_status.sect_max_us[k] = s_sect_max[k];
+    }
     s_status.frames_in = s_frames_in;
     s_status.frames_out = s_frames_out;
     s_status.bytes_in = s_bytes_in;
@@ -354,7 +371,14 @@ static void update_status(void)
     s_status.odd_bits = s_dec.stats.odd_bits;
     s_status.too_long = s_dec.stats.too_long;
     s_status.aborts = s_dec.stats.aborts;
-    s_status.stack_free = (uint32_t)uxTaskGetStackHighWaterMark(NULL);
+    /* uxTaskGetStackHighWaterMark() counts the unused stack byte by byte from the bottom, so one
+     * call costs time in proportion to the free stack. STAT showed this part of the pass at 274 us
+     * on average with nothing to do (2026-12-19); the stack figure only needs to be a few times a
+     * second, not on every pass. */
+    if ((s_passes & 0xFFu) == 0u)
+    {
+        s_status.stack_free = (uint32_t)uxTaskGetStackHighWaterMark(NULL);
+    }
     s_status.resyncs_asked = s_resyncs;
     if (s_node_ok)
     {
@@ -368,6 +392,20 @@ static void update_status(void)
         s_status.resyncs_done = s_np->stats.resyncs;
         s_status.reach_in = s_np->stats.reach_in;
     }
+}
+
+/** @brief Add the time since *mark to a part's totals, and move *mark to now. */
+static inline void lap(uint32_t *mark, node_section k)
+{
+    uint32_t t = (uint32_t)micros();
+    uint32_t d = t - *mark;
+    s_sect_sum[k] += d;
+    s_busy_sum += d;
+    if (d > s_sect_max[k])
+    {
+        s_sect_max[k] = d;
+    }
+    *mark = t;
 }
 
 void node_task_run(void *params)
@@ -389,13 +427,16 @@ void node_task_run(void *params)
      * admin, one PBKDF2 run (about 0.5 s), too long for setup(). */
     (void)gw_console_init();
 
+    s_start_us = (uint32_t)micros();
     while (true)
     {
+        uint32_t mark = (uint32_t)micros();
         int n = ring_buffer_read_block(&g_rx_buffer, block, (int)sizeof block);
         for (int i = 0; i < n; i++)
         {
             hdlc_decoder_feed(&s_dec, block[i], &LINE_SINK);
         }
+        lap(&mark, NODE_SECT_DECODE);
         if (s_node_ok)
         {
             uint32_t now = millis();
@@ -431,11 +472,17 @@ void node_task_run(void *params)
                                     (long)peer);
                 }
             }
+            lap(&mark, NODE_SECT_DECODE);   /* the link requests above belong to this part */
             term_pass(s_np, now);
+            lap(&mark, NODE_SECT_TERM);
             names_pass(s_np, now);
+            lap(&mark, NODE_SECT_NAMES);
             gw_console_pass(s_np, now);
+            lap(&mark, NODE_SECT_CONSOLE);
             file_job_pass_all(s_np, now);   /* starts and stops the FTP and console file jobs (file_job.h) */
+            lap(&mark, NODE_SECT_FILES);
             (void)xmsg_node_tick(s_np, now);
+            lap(&mark, NODE_SECT_TICK);
         }
         else
         {
@@ -446,8 +493,11 @@ void node_task_run(void *params)
              * the node see a NULL node and say the link is not ready
              * (gw_console.cpp). Ronny, 2026-12-17. */
             gw_console_pass(NULL, millis());
+            lap(&mark, NODE_SECT_CONSOLE);
         }
         update_status();
+        lap(&mark, NODE_SECT_STATUS);
+        s_passes++;
         if (n == 0)
         {
             vTaskDelay(1);

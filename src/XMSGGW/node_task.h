@@ -24,6 +24,19 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/** The parts of one node-task pass that are timed (STAT shows each one's time). */
+typedef enum
+{
+    NODE_SECT_DECODE = 0,   /**< line bytes through the HDLC decoder into libxmsg */
+    NODE_SECT_TERM,         /**< term_pass: terminal sessions */
+    NODE_SECT_NAMES,        /**< names_pass: the host's name table */
+    NODE_SECT_CONSOLE,      /**< gw_console_pass: telnet and SINTRAN consoles */
+    NODE_SECT_FILES,        /**< file_job_pass_all: FTP and console file jobs */
+    NODE_SECT_TICK,         /**< xmsg_node_tick: LAPB and XMSG timers, frames out */
+    NODE_SECT_STATUS,       /**< update_status: the numbers the console shows */
+    NODE_SECTS
+} node_section;
+
 /** What the console shows. Copied by the node task, never written by others. */
 typedef struct
 {
@@ -51,6 +64,11 @@ typedef struct
     uint32_t reach_in;        /**< reachability requests the peer sent us (its restarts) */
     size_t node_bytes;        /**< sizeof(XmsgNode), static RAM the node takes */
     uint32_t stack_free;      /**< least stack this task has had free, bytes */
+    uint32_t passes;          /**< loop passes since the task started */
+    uint32_t busy_us;         /**< microseconds spent in the timed parts, since the start */
+    uint32_t up_us;           /**< microseconds since the task started (busy_us / up_us = CPU) */
+    uint32_t sect_avg_us[NODE_SECTS]; /**< average microseconds one pass spends in each part */
+    uint32_t sect_max_us[NODE_SECTS]; /**< the longest one pass has spent in each part */
 } node_status;
 
 /**

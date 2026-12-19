@@ -343,6 +343,21 @@ static void handle_stat(const char *args)
                        (unsigned)console_task_host_dropped(),
                        (unsigned)console_task_host_overlong(), (unsigned)usb_tx_task_dropped());
     console_out_printf("Node task: least stack free %u bytes\r\n", (unsigned)st.stack_free);
+    /* Where the node task's time goes: average and longest microseconds one pass spends in each
+     * part, and the share of the time it is busy (a pass that finds nothing to do sleeps 1 tick). */
+    {
+        static const char *const SECT[NODE_SECTS] = { "decode", "term", "names", "console",
+                                                     "files", "tick", "status" };
+        console_out_printf("Node task: %u passes, busy %u.%u%% of its time; us per pass avg/max:\r\n",
+                           (unsigned)st.passes,
+                           (unsigned)((st.up_us > 0u) ? (uint32_t)((uint64_t)st.busy_us * 100u / st.up_us) : 0u),
+                           (unsigned)((st.up_us > 0u) ? (uint32_t)((uint64_t)st.busy_us * 1000u / st.up_us % 10u) : 0u));
+        for (int k = 0; k < NODE_SECTS; k++)
+        {
+            console_out_printf("  %-8s %u / %u\r\n", SECT[k], (unsigned)st.sect_avg_us[k],
+                               (unsigned)st.sect_max_us[k]);
+        }
+    }
 }
 
 /**

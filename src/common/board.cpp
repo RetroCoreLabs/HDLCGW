@@ -14,6 +14,7 @@
 
 #include <Arduino.h>
 #include <Preferences.h>
+#include <soc/soc_caps.h>   /* SOC_CPU_CORES_NUM, for board_task_create */
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include <esp_app_desc.h>
@@ -420,7 +421,7 @@ void board_start(board_firmware me, const char *version)
     record_slot(version);
     migrate_settings();
     refresh_wifi_cfg();
-    (void)xTaskCreate(wifi_led_task, "WiFi LED", 2048, NULL, 1, NULL);
+    (void)board_task_create(wifi_led_task, "WiFi LED", 2048, NULL, 1, CORE_ROLE_NETWORK);
 
     delay(2); /* let the pull-up lift the pin before the first read */
     if (S->slot >= 0 && button_held())
@@ -742,6 +743,67 @@ int board_set_rate(uint32_t rate)
         p.end();
     }
     return (written == sizeof rate) ? 0 : -1;
+}
+
+/* ------------------------------------------------------------ task cores */
+
+static int s_cores_active = -1;   /* the setting the tasks of this run were made with; -1 = none yet */
+
+int board_cores(void)
+{
+    Preferences p;
+    int mode = BOARD_CORES_DEFAULT;
+    if (p.begin(NAMESPACE, true))
+    {
+        uint8_t v = p.getUChar("cores", (uint8_t)BOARD_CORES_DEFAULT);
+        p.end();
+        if (v < CORES_MODES)
+        {
+            mode = (int)v;
+        }   /* a value outside the list (a newer firmware's?) is ignored: the default */
+    }
+    return mode;
+}
+
+int board_cores_active(void)
+{
+    return (s_cores_active >= 0) ? s_cores_active : board_cores();
+}
+
+int board_set_cores(int mode)
+{
+    Preferences p;
+    bool ok = false;
+    if (mode != -1 && (mode < 0 || mode >= CORES_MODES))
+    {
+        return -1;
+    }
+    if (p.begin(NAMESPACE, false))
+    {
+        if (mode == -1)
+        {
+            (void)p.remove("cores");   /* back to the default */
+            ok = true;
+        }
+        else
+        {
+            ok = (p.putUChar("cores", (uint8_t)mode) == 1u);
+        }
+        p.end();
+    }
+    return ok ? 0 : -1;
+}
+
+int board_task_create(void (*fn)(void *), const char *name, uint32_t stack, void *arg,
+                      unsigned prio, int role)
+{
+    if (s_cores_active < 0)
+    {
+        s_cores_active = board_cores();   /* read once: every task of this run uses the same */
+    }
+    int core = cores_pick(s_cores_active, role, (int)SOC_CPU_CORES_NUM);
+    return (int)xTaskCreatePinnedToCore(fn, name, stack, arg, (UBaseType_t)prio, NULL,
+                                        (core == CORE_ANY) ? tskNO_AFFINITY : (BaseType_t)core);
 }
 
 void board_restart_into_download(void)

@@ -107,18 +107,18 @@ void setup(void)
      * the line must be decoded before the 4 KB receive ring fills, and a
      * slow USB host must never delay LAPB. Its 8 KB stack is a first guess;
      * STAT and TASK show what it has used. */
-    xTaskCreate(spi_rx_task_run, "SPI rx", 2048, NULL, 24, NULL);
-    xTaskCreate(spi_tx_task_run, "SPI tx", 2048, NULL, 8, NULL);
+    board_task_create(spi_rx_task_run, "SPI rx", 2048, NULL, 24, CORE_ROLE_LINE_RX);
+    board_task_create(spi_tx_task_run, "SPI tx", 2048, NULL, 8, CORE_ROLE_LINE_TX);
     /* 6144: TASK showed about 1.9 KB used of 12288 after start, the default-admin
      * PBKDF2 and a refused FTP login (2026-11-23, docs/MEMORY-MAP.md); not yet
      * measured under a CONNECT-TO session or a file transfer, hence the wide margin. */
-    xTaskCreate(node_task_run, "Node", 6144, NULL, 4, NULL);   /* + the console (gw_console.h): PBKDF2, the command line */
-    xTaskCreate(console_task_run, "Console", 4096, NULL, 2, NULL);
-    xTaskCreate(usb_tx_task_run, "USB tx", 2048, NULL, 1, NULL);
+    board_task_create(node_task_run, "Node", 6144, NULL, 4, CORE_ROLE_NODE);   /* + the console (gw_console.h): PBKDF2, the command line */
+    board_task_create(console_task_run, "Console", 4096, NULL, 2, CORE_ROLE_CONSOLE);
+    board_task_create(usb_tx_task_run, "USB tx", 2048, NULL, 1, CORE_ROLE_USB_TX);
     /* WiFi and telnet at the lowest level, as HDLCGW's WiFi task: a slow
      * network must never cost line bytes. 6 KB is a first guess; TASK shows
      * what it uses. */
-    xTaskCreate(telnet_task_run, "Telnet", 6144, NULL, 1, NULL);
+    board_task_create(telnet_task_run, "Telnet", 6144, NULL, 1, CORE_ROLE_NETWORK);
 }
 
 /** @brief Arduino main loop. Everything runs in the tasks; this only sleeps. */

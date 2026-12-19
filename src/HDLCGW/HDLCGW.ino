@@ -136,20 +136,20 @@ void setup(void)
      * 5 percent of frames were never seen and 0.3 percent arrived bad
      * (BUGS.md T3, 2026-11-09). The task takes 5 to 7 percent of the CPU
      * and sleeps 1 ms between passes, so it cannot starve the radio. */
-    xTaskCreate(spi_rx_task_run, "SPI rx", 2048, NULL, 24, NULL);
-    xTaskCreate(spi_tx_task_run, "SPI tx", 2048, NULL, 8, NULL);
-    xTaskCreate(console_task_run, "Console", 4096, NULL, 2, NULL);
+    board_task_create(spi_rx_task_run, "SPI rx", 2048, NULL, 24, CORE_ROLE_LINE_RX);
+    board_task_create(spi_tx_task_run, "SPI tx", 2048, NULL, 8, CORE_ROLE_LINE_TX);
+    board_task_create(console_task_run, "Console", 4096, NULL, 2, CORE_ROLE_CONSOLE);
     /* Below console_task: the USB write it does can spin while the host is
      * slow, and that must never take time from the line or the console.
      * Tested at the console's priority 2026-11-09 (BUGS.md B4): USB TX then
      * kept up with 10-byte frames at 983000, but the line RX ring overflowed
      * by 1.4 MB a minute and 10195 frames arrived bad, so it went back to 1. */
-    xTaskCreate(usb_tx_task_run, "USB tx", 2048, NULL, 1, NULL);
+    board_task_create(usb_tx_task_run, "USB tx", 2048, NULL, 1, CORE_ROLE_USB_TX);
     /* The radio and the sockets: same level as USB output, below the line and
      * the console; a slow network must never cost line bytes. */
     /* 4096: TASK showed at most about 1.9 KB used of 8192 (2026-11-23,
      * docs/MEMORY-MAP.md). Check TASK after any change to the WiFi task. */
-    xTaskCreate(wifi_task_run, "WiFi", 4096, NULL, 1, NULL);
+    board_task_create(wifi_task_run, "WiFi", 4096, NULL, 1, CORE_ROLE_NETWORK);
 }
 
 /**

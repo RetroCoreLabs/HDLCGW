@@ -31,6 +31,7 @@
 #include "settings.h"
 #include "telnet_task.h"
 #include "usb_tx_task.h"
+#include "users.h"
 #include "../common/board.h"
 
 /* Same limits as HDLCGW: 983000 is the most the SPI clock divider gives
@@ -60,6 +61,7 @@ static void handle_wifi(const char *args);
 static void handle_ttyp(const char *args);
 static void handle_parity(const char *args);
 static void handle_alias(const char *args);
+static void handle_cores(const char *args);
 
 /* Help text: "USAGE - what it does". The console core shows the part after
  * " - " in plain HELP and the whole text in HELP <command> (commands_shared_info). */
@@ -83,6 +85,8 @@ static const command COMMANDS[] =
     { "TZ",      "TZ [<posix zone>|DEFAULT] - Time zone for the date and time (stored, shared with "
                  "HDLCGW; default CET)",                                         handle_tz },
     { "CLOCK",   "CLOCK ON|OFF - Run or stop the line clock",                   handle_clock },
+    { "CORES",   "CORES [FLOAT|LINE1|LINE0|DEFAULT] - Which CPU core the tasks run on (two-core chips; after RESET)",
+      handle_cores },
     { "INSPECT", "INSPECT [BAD [0..3]] - The last frame, or one of the 4 newest bad frames, in hex",
       handle_inspect },
     { "LOG",     "LOG [0..5] - How much the gateway logs: 0 off, 1 errors ... 5 everything",
@@ -246,6 +250,36 @@ static void handle_clock(const char *args)
 }
 
 /**
+ * @brief CORES command: show or store where the tasks are made on a chip with two cores
+ *        (cores.h says what each setting does). A task's core is chosen when it is made, so a
+ *        new setting is used after RESET.
+ * @param[in] args  FLOAT, LINE1, LINE0, DEFAULT, or NULL to show.
+ */
+static void handle_cores(const char *args)
+{
+    if (args != NULL && *args != '\0')
+    {
+        int mode = (strcasecmp(args, "DEFAULT") == 0) ? -1 : cores_parse(args);
+        if (mode == -1 && strcasecmp(args, "DEFAULT") != 0)
+        {
+            console_out_println("Usage: CORES [FLOAT|LINE1|LINE0|DEFAULT]");
+            return;
+        }
+        if (board_set_cores(mode) != 0)
+        {
+            console_out_println("Could not store the core setting.");
+            return;
+        }
+    }
+    console_out_printf("Core setting %s, tasks of this run made with %s; this chip has %d core(s)%s.\r\n",
+                       cores_name(board_cores()), cores_name(board_cores_active()),
+                       (int)SOC_CPU_CORES_NUM,
+                       (board_cores() != board_cores_active()) ? "; RESET to use the new setting" : "");
+    console_out_println("FLOAT: FreeRTOS chooses. LINE1: line and node on core 1, the rest and WiFi on core 0.");
+    console_out_println("LINE0: line and node on core 0, the rest on core 1. One-core chips ignore it.");
+}
+
+/**
  * @brief TASK command: every FreeRTOS task with its least free stack.
  * @param[in] args  Unused.
  */
@@ -343,6 +377,10 @@ static void handle_stat(const char *args)
                        (unsigned)console_task_host_dropped(),
                        (unsigned)console_task_host_overlong(), (unsigned)usb_tx_task_dropped());
     console_out_printf("Node task: least stack free %u bytes\r\n", (unsigned)st.stack_free);
+    /* A login runs the password hash in the node task: while it runs the line is not served.
+     * USERS_ITERATIONS rounds; the time of the last one is shown (0 = none yet). */
+    console_out_printf("Password hash (%u rounds): last run %u ms, in the node task\r\n",
+                       (unsigned)USERS_ITERATIONS, (unsigned)users_last_hash_ms());
     /* Where the node task's time goes: average and longest microseconds one pass spends in each
      * part, and the share of the time it is busy (a pass that finds nothing to do sleeps 1 tick). */
     {

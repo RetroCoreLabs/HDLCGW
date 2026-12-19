@@ -20,6 +20,11 @@ void delay(unsigned long ms);
 void stub_set_millis(unsigned long now);
 
 /* The ESP object: only what the firmware files call. */
+/* The chip: a test may define SOC_CPU_CORES_NUM before including to pick 1 or 2 cores. */
+#ifndef SOC_CPU_CORES_NUM
+#define SOC_CPU_CORES_NUM 2
+#endif
+
 struct EspClass
 {
     const char *getSdkVersion() { return "stub-idf"; }

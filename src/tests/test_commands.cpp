@@ -21,6 +21,7 @@
 #include "telnet_task.h"
 #include "term.h"
 #include "usb_tx_task.h"
+#include "users.h"
 #include "../common/board.h"
 #include "libhdlc/esp32s2/spi_rx_task.h"
 #include "libhdlc/esp32s2/spi_tx_task.h"
@@ -72,11 +73,23 @@ const uint8_t *node_task_last_bad_frame(int, int *len) { *len = 0; return NULL; 
 void telnet_task_get_stats(telnet_task_stats *o) { *o = g_tel; }
 void telnet_task_reconnect(void) { g_reconnect++; }
 uint32_t usb_tx_task_dropped(void) { return 5; }
+uint32_t users_last_hash_ms(void) { return 1234; }
 uint32_t console_task_usb_rx_bytes(void) { return 11; }
 uint32_t console_task_usb_rx_dropped(void) { return 22; }
 uint32_t console_task_host_dropped(void) { return 33; }
 uint32_t console_task_host_overlong(void) { return 44; }
 bool console_task_wifi_setup(void) { return g_wifi_setup_ok; }
+
+static int g_cores_stored = CORES_FLOAT;      /* what is stored */
+static int g_cores_active = CORES_FLOAT;      /* what this run's tasks were made with */
+int board_cores(void) { return g_cores_stored; }
+int board_cores_active(void) { return g_cores_active; }
+int board_set_cores(int m)
+{
+    if (m != -1 && (m < 0 || m >= CORES_MODES)) return -1;
+    g_cores_stored = (m == -1) ? BOARD_CORES_DEFAULT : m;
+    return 0;
+}
 
 int board_set_rate(uint32_t r) { g_board_rate = r; return g_board_rate_rc; }
 void board_timezone(char *out, size_t cap)
@@ -232,6 +245,34 @@ static void clock_cmd(void)
     CHECK(g_clock_on);
     CHECK(has(say("CLOCK MAYBE"), "Usage: CLOCK ON|OFF"));
     CHECK(g_clock_on);
+}
+
+static void cores_cmd(void)
+{
+    g_cores_stored = CORES_FLOAT;
+    g_cores_active = CORES_FLOAT;
+    const char *t = say("CORES");
+    CHECK(has(t, "Core setting FLOAT, tasks of this run made with FLOAT; this chip has 2 core(s)."));
+    CHECK(!has(t, "RESET to use"));
+    t = say("CORES line1");
+    CHECK_EQ(g_cores_stored, CORES_LINE1);
+    CHECK(has(t, "Core setting LINE1, tasks of this run made with FLOAT"));
+    CHECK(has(t, "RESET to use the new setting"));               /* stored, not yet in use */
+    CHECK(has(say("CORES LINE0"), "Core setting LINE0"));
+    CHECK_EQ(g_cores_stored, CORES_LINE0);
+    CHECK(has(say("CORES DEFAULT"), "Core setting FLOAT"));
+    CHECK_EQ(g_cores_stored, BOARD_CORES_DEFAULT);
+    g_cores_stored = CORES_LINE1;
+    const char *bad[] = { "CORES 1", "CORES BOTH", "CORES LINE", "CORES LINE2", "CORES LINE1 X" };
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++)
+    {
+        CHECK(has(say(bad[i]), "Usage: CORES [FLOAT|LINE1|LINE0|DEFAULT]"));
+        CHECK_EQ(g_cores_stored, CORES_LINE1);                  /* a refusal changes nothing */
+    }
+    g_cores_active = g_cores_stored;
+    CHECK(!has(say("CORES"), "RESET to use"));                  /* equal: no hint */
+    g_cores_stored = CORES_FLOAT;
+    g_cores_active = CORES_FLOAT;
 }
 
 static void log_cmd(void)
@@ -417,6 +458,7 @@ static void info_stat_task(void)
     CHECK(has(t, "Line 307200 bit/s, clock "));
     CHECK(has(t, "received 12 good frames"));
     CHECK(has(t, "receive: bytes 77"));
+    CHECK(has(t, "Password hash (2000 rounds): last run 1234 ms"));
     CHECK(has(t, "USB: in 11 bytes, core dropped 22, host frames not control 33, too long 44; out dropped 5"));
     g_node.passes = 1000;
     g_node.up_us = 2000000;
@@ -616,6 +658,7 @@ int main(void)
     baud();
     tz();
     clock_cmd();
+    cores_cmd();
     log_cmd();
     node_cmd();
     link_reach_cmds();

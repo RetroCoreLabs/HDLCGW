@@ -37,6 +37,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "cores.h"
+
 /** Firmware select button: to GND, internal pull-up, so pressed reads low (kicad/README.md). */
 #define BOARD_PIN_BUTTON 5
 
@@ -159,6 +161,32 @@ uint32_t board_rate(void);
  * @return 0 or -1.
  */
 int board_set_rate(uint32_t rate);
+
+/**
+ * @brief The stored core setting (cores.h): where the tasks are made on a chip with two cores.
+ *        Read once; the tasks are made with the value that was read, so a change (below) takes
+ *        effect after RESET.
+ * @return CORES_FLOAT, CORES_LINE1 or CORES_LINE0; BOARD_CORES_DEFAULT when none is stored.
+ */
+int board_cores(void);
+
+/** @brief The setting the tasks were made with in this run (board_cores() at the first task). */
+int board_cores_active(void);
+
+/**
+ * @brief Store the core setting.
+ * @param[in] mode  CORES_FLOAT, CORES_LINE1, CORES_LINE0, or -1 to go back to the default.
+ * @return 0, or -1 for a bad value or when it could not be stored.
+ */
+int board_set_cores(int mode);
+
+/**
+ * @brief Make a task on the core the setting gives its role (cores.h). Use this in place of
+ *        xTaskCreate in both firmwares.
+ * @return pdPASS or pdFAIL, as xTaskCreate.
+ */
+int board_task_create(void (*fn)(void *), const char *name, uint32_t stack, void *arg,
+                      unsigned prio, int role);
 
 /**
  * @brief Restart the chip into the ROM download mode, as if RST were pressed

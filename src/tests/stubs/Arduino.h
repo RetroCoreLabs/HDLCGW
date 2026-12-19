@@ -18,4 +18,11 @@ void delay(unsigned long ms);
 
 /** Test control: set the value millis() returns. */
 void stub_set_millis(unsigned long now);
+
+/* The ESP object: only what the firmware files call. */
+struct EspClass
+{
+    const char *getSdkVersion() { return "stub-idf"; }
+};
+extern EspClass ESP;
 #endif

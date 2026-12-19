@@ -257,3 +257,20 @@ bool stub_heap_guards_ok(void)
     return true;
 }
 }
+
+/* ---- ESP object and the task list (TASK command) ---- */
+EspClass ESP;
+
+extern "C" UBaseType_t uxTaskGetNumberOfTasks(void) { return 2; }
+extern "C" UBaseType_t uxTaskGetSystemState(TaskStatus_t *out, UBaseType_t cap,
+                                            configRUN_TIME_COUNTER_TYPE *total)
+{
+    static const TaskStatus_t T[2] = {
+        { "Node", 1, 4, 1200, 7, 5000 },
+        { "IDLE", 0, 0, 800, 1, 9000 },
+    };
+    UBaseType_t n = cap < 2 ? cap : 2;
+    for (UBaseType_t i = 0; i < n; i++) out[i] = T[i];
+    *total = 14000;
+    return n;
+}

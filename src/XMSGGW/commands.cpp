@@ -1106,6 +1106,22 @@ void commands_process(char *line)
     {
         return;
     }
+    /* strtok(line, " ") cuts only ONE space, so "WIFI  SHOW" or "CLOCK   OFF" would reach the
+     * handler as " SHOW" and fail to match. commands_shared_check() ignores those spaces
+     * (first_word), so the handler must too: a line the check approved has to do what it says.
+     * Found by the PC test, 2026-12-19. Only LEADING spaces go: a trailing space can be part of
+     * a WiFi name or password ("WIFI PASS abc "), so it is kept. */
+    if (args != NULL)
+    {
+        while (*args == ' ')
+        {
+            args++;
+        }
+        if (*args == '\0')
+        {
+            args = NULL;
+        }
+    }
     for (int i = 0; i < NUM_COMMANDS; i++)
     {
         if (strcasecmp(name, COMMANDS[i].name) == 0)

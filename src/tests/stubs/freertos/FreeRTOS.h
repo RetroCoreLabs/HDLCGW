@@ -13,4 +13,25 @@ typedef struct { int unused; } portMUX_TYPE;
 #define pdPASS 1
 #define portMAX_DELAY 0xFFFFFFFFu
 #define pdMS_TO_TICKS(ms) ((TickType_t)(ms))
+/* Task listing (the TASK command). stubs.cpp answers with a fixed list of two tasks. */
+typedef unsigned UBaseType_t;
+typedef uint32_t configRUN_TIME_COUNTER_TYPE;
+typedef struct
+{
+    const char *pcTaskName;
+    int eCurrentState;
+    UBaseType_t uxCurrentPriority;
+    uint32_t usStackHighWaterMark;
+    UBaseType_t xTaskNumber;
+    configRUN_TIME_COUNTER_TYPE ulRunTimeCounter;
+} TaskStatus_t;
+#define tskKERNEL_VERSION_NUMBER "V0.0-stub"
+#ifdef __cplusplus
+extern "C" {
+#endif
+UBaseType_t uxTaskGetNumberOfTasks(void);
+UBaseType_t uxTaskGetSystemState(TaskStatus_t *out, UBaseType_t cap, configRUN_TIME_COUNTER_TYPE *total);
+#ifdef __cplusplus
+}
+#endif
 #endif

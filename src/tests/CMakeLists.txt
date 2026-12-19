@@ -31,11 +31,21 @@ add_library(console_out_stub STATIC stubs/console_out_stub.cpp)
 target_include_directories(console_out_stub PUBLIC ${FW} stubs)
 target_link_libraries(console_out_stub PUBLIC chip_stubs)
 
+# libxmsg's own two-node test wire (in-memory byte queues between two real nodes). A test can
+# put the firmware's code on one node and a simulated host on the other.
+set(XTESTS ${CMAKE_CURRENT_SOURCE_DIR}/../external/libxmsg/extras/tests)
+add_library(xmsg_testpair STATIC ${XTESTS}/pair/test_pair.c)
+target_include_directories(xmsg_testpair PUBLIC ${XTESTS})
+target_link_libraries(xmsg_testpair PUBLIC xmsg::xmsg)
+if(WIN32)
+    target_link_libraries(xmsg_testpair PUBLIC ws2_32)
+endif()
+
 function(fw_test name)
     add_executable(test_${name} test_${name}.cpp ${ARGN})
     target_include_directories(test_${name} PRIVATE ${FW} stubs
         ${CMAKE_CURRENT_SOURCE_DIR}/../external/libxmsg/extras/tests)
-    target_link_libraries(test_${name} PRIVATE chip_stubs console_out_stub)
+    target_link_libraries(test_${name} PRIVATE chip_stubs console_out_stub xmsg_testpair)
     add_test(NAME ${name} COMMAND test_${name})
     set_tests_properties(${name} PROPERTIES PASS_REGULAR_EXPRESSION "TB_RESULT: PASS")
 endfunction()
@@ -43,3 +53,4 @@ endfunction()
 fw_test(settings ${FW}/settings.cpp)
 fw_test(users ${FW}/settings.cpp ${FW}/users.cpp)
 fw_test(sintran_accounts ${FW}/sintran_accounts.cpp)
+fw_test(names ${FW}/names.cpp)

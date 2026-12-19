@@ -51,6 +51,7 @@ static void handle_help(const char *args);
 static void handle_send(const char *args);
 static void handle_baud(const char *args);
 static void handle_tz(const char *args);
+static void handle_cores(const char *args);
 static void handle_download(const char *args);
 static void handle_blink(const char *args);
 static void handle_loopback(const char *args);
@@ -101,6 +102,7 @@ static const command COMMANDS[] =
     { "EXIT",      "Exit debug mode, back to forwarding frames",             handle_exit },
     { "PACKETGEN", "Switch to packet generation mode",                       handle_packet_gen },
     { "CLOCK",     "CLOCK ON|OFF - Run or stop the transmit clock (HDLCGW)",  handle_clock },
+    { "CORES",     "CORES [FLOAT|LINE1|LINE0|DEFAULT] - Which CPU core the tasks run on (two-core chips; after RESET)", handle_cores },
     { "RXDMA",     "Dump the receive DMA ring (HDLCGW)",                      handle_rxdma },
     { "WIFI",      "WIFI SSID <n>|PASS <p>|ON|OFF|CONNECT|STATUS|SCAN|SETUP|SHOW|CLEAR", handle_wifi },
     { "TCP",       "TCP SERVER [port]|CLIENT <host> <port>|OFF (frames over TCP)", handle_tcp },
@@ -453,6 +455,36 @@ static void handle_download(const char *args)
     console_out_println("Restarting into the download mode; the board then shows as USB 303A:0002.");
     console_out_flush();
     board_restart_into_download();
+}
+
+/**
+ * @brief CORES command: show or store where the tasks are made on a chip with two cores
+ *        (../common/cores.h says what each setting does). A task's core is chosen when it is
+ *        made, so a new setting is used after RESET. The same command as XMSGGW's.
+ * @param[in] args  FLOAT, LINE1, LINE0, DEFAULT, or NULL to show.
+ */
+static void handle_cores(const char *args)
+{
+    if (args != NULL && *args != '\0')
+    {
+        int mode = (strcasecmp(args, "DEFAULT") == 0) ? -1 : cores_parse(args);
+        if (mode == -1 && strcasecmp(args, "DEFAULT") != 0)
+        {
+            console_out_println("Usage: CORES [FLOAT|LINE1|LINE0|DEFAULT]");
+            return;
+        }
+        if (board_set_cores(mode) != 0)
+        {
+            console_out_println("Could not store the core setting.");
+            return;
+        }
+    }
+    console_out_printf("Core setting %s, tasks of this run made with %s; this chip has %d core(s)%s.\r\n",
+                       cores_name(board_cores()), cores_name(board_cores_active()),
+                       (int)SOC_CPU_CORES_NUM,
+                       (board_cores() != board_cores_active()) ? "; RESET to use the new setting" : "");
+    console_out_println("FLOAT: FreeRTOS chooses. LINE1: line on core 1, the rest and WiFi on core 0.");
+    console_out_println("LINE0: line on core 0, the rest on core 1. One-core chips ignore it.");
 }
 
 /**
@@ -1370,6 +1402,20 @@ void commands_process(char *line)
     if (name == NULL)
     {
         return;
+    }
+    /* strtok(line, " ") cuts only ONE space, so "CLOCK   OFF" would reach the handler as " OFF"
+     * and fail to match (the PC test of XMSGGW's twin of this function found it, 2026-12-19).
+     * Only LEADING spaces go: a trailing space can be part of a WiFi name or password. */
+    if (args != NULL)
+    {
+        while (*args == ' ')
+        {
+            args++;
+        }
+        if (*args == '\0')
+        {
+            args = NULL;
+        }
     }
 
     for (int i = 0; i < NUM_COMMANDS; i++)

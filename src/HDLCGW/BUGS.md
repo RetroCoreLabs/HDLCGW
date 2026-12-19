@@ -3,13 +3,14 @@
 Every defect that is known and not fixed at its root is listed here by name, with what was
 measured. A defect leaves this file only when the cause is fixed and a bench run shows it gone.
 
-Two open defects: [B1](#b1---a-second-s2-mini-com20-drops-off-usb-under-traffic) (2026-11-14) and [B3](#b3---xmsggw-the-file-command-slot-stayed-busy-after-the-telnet-session-left-not-reproduced) (2026-11-24, not reproduced). One known capacity limit, L1 below, kept by Ronny's
+Three open defects: [B5](#b5---xmsggw-a-login-with-an-unknown-user-name-stops-the-node-task-for-6-seconds) (2026-12-19), [B1](#b1---a-second-s2-mini-com20-drops-off-usb-under-traffic) (2026-11-14) and [B3](#b3---xmsggw-the-file-command-slot-stayed-busy-after-the-telnet-session-left-not-reproduced) (2026-11-24, not reproduced). One known capacity limit, L1 below, kept by Ronny's
 decision: this phase of the design stops at 307200 bit/s (983000 needs the BUSY signal of the
 PCB 3023 MegaLink, not in this phase), and a dropped COMPLETE frame is resent by the host.
 
 <!-- contents: written by src/tools/gen_toc.py, do not edit by hand -->
 **Contents**
 
+- [B5 - XMSGGW: a login with an unknown user name stops the node task for 6 seconds](#b5---xmsggw-a-login-with-an-unknown-user-name-stops-the-node-task-for-6-seconds)
 - [B3 - XMSGGW: the file-command slot stayed busy after the telnet session left (not reproduced)](#b3---xmsggw-the-file-command-slot-stayed-busy-after-the-telnet-session-left-not-reproduced)
 - [B4 - XMSGGW file reads stop at a page the file does not have (SINTRAN error 18)](#b4---xmsggw-file-reads-stop-at-a-page-the-file-does-not-have-sintran-error-18)
 - [B2 - WiFi stops sending under WIRELESS traffic (first seen as two boards over WiFi)](#b2---wifi-stops-sending-under-wireless-traffic-first-seen-as-two-boards-over-wifi)
@@ -20,6 +21,36 @@ PCB 3023 MegaLink, not in this phase), and a dropped COMPLETE frame is resent by
   - [T3 - bad frames off the line during TCP traffic (CLOSED 12:35)](#t3---bad-frames-off-the-line-during-tcp-traffic-closed-1235)
 
 <!-- /contents -->
+
+## B5 - XMSGGW: a login with an unknown user name stops the node task for 6 seconds
+
+**Open.** Found 2026-12-19 on the bench board (S2, no ND linked), while measuring the node task.
+
+**Measured:** one telnet login with the unknown name `nosuchuser` and a wrong password. `STAT`
+afterwards showed the longest console part of one node-task pass as 6 028 502 us (before the
+attempt: about 2 ms). The board answered "Login incorrect" and kept running.
+
+**Cause, read in the code (not yet shown by removing it):** `auth_user_verify_get`
+(libxmsg `auth/auth_user.c`) answers an unknown name by hashing the password against a dummy
+record so an unknown name takes as long as a known one. The dummy record uses
+`AUTH_DEFAULT_ITERATIONS` = 100 000 rounds (`auth/auth_user.h`). The gateway's real users are
+stored with `USERS_ITERATIONS` = 2000 rounds (`XMSGGW/users.h`). That is 50 times more work:
+6 028 ms / 50 = about 120 ms for 2000 rounds, which fits. The hash runs in the node task, so
+nothing else in that task runs meanwhile; with an ND linked the line protocol would stall for
+those 6 s. A wrong password for a REAL user takes about 0.12 s, an unknown name 6 s: the
+difference also tells an attacker which names exist, which is the opposite of what the dummy
+record is for.
+
+**Not fixed here because:** the fix is in libxmsg (the dummy record must use the iteration count
+the store really uses, which needs a way for the store to say it) and libxmsg changes go to its
+root repository, then the references move. Both need a push, which this session was told not to
+do. The PC test of the console (`src/tests/test_gwc.cpp`) cannot show it: the host's hash speed
+is not the board's.
+
+**To close:** use the store's iteration count for the dummy record, run the login on the board
+with an unknown name and read `STAT`: the console part must be about as long as for a known
+user with a wrong password. A second, separate point for Ronny: even 0.12 s in the node task is
+long for a line with a window of a few frames; the hash could run in its own task.
 
 ## B3 - XMSGGW: the file-command slot stayed busy after the telnet session left (not reproduced)
 

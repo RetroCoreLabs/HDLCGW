@@ -26,8 +26,10 @@ only a guess, and what the firmware can do about it today. Every line is marked 
 - **One telnet login attempt blocked the node task for 6.0 s in a single pass** (the longest
   console pass went from 1.8 ms to 6 028 502 us after one wrong-name login). The password
   hash runs in the node task (`USERS_ITERATIONS` = 2000 rounds). With an ND linked, a login
-  would hold LAPB for that time. The cause of the 6 s (hash speed, or a delay) is not yet
-  separated: `STAT` now shows "Password hash: last run N ms". NOT yet read on the board.
+  would hold LAPB for that time. **Cause (read in the code, not yet shown by removing it):** an
+  unknown user name is hashed against a dummy record of 100 000 rounds, real users have 2000
+  (50 times less; 6 s / 50 = 0.12 s fits). Written up as B5 in `src/HDLCGW/BUGS.md`; the fix is
+  in libxmsg and waits for a push.
 
 ## The setting
 

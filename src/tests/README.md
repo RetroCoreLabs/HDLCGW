@@ -1,0 +1,32 @@
+# PC tests of the firmware
+
+The firmware's own `.cpp` files are compiled here, unchanged, and run on the PC. Where they call
+the chip (Arduino, NVS, FreeRTOS, WiFi, ESP-IDF, mbedtls) a stand-in in `stubs/` answers; each
+stand-in says at its top which real rules it follows. The libxmsg code (nodes, console, auth,
+name table) is the real one, and two real nodes can talk over an in-memory wire.
+
+Build and run, with w64devkit on the path (gcc, CMake, Ninja):
+
+    cmake -S . -B build -G Ninja
+    cmake --build build
+    ctest --test-dir build --output-on-failure
+
+| Test | Real file(s) under test | What is checked |
+|---|---|---|
+| `settings`, `users`, `sintran_accounts` | `XMSGGW/settings.cpp`, `users.cpp`, `sintran_accounts.cpp` | NVS settings, the login list, SINTRAN accounts |
+| `names` | `XMSGGW/names.cpp` | the name table walk against a real host node |
+| `term` | `XMSGGW/term.cpp` | terminal sessions against a simulated SINTRAN host |
+| `commands` | `XMSGGW/commands.cpp` | the text commands (BAUD, TZ, CORES, WIFI, TERM ...), who may run what |
+| `gwc` | `XMSGGW/gw_console.cpp` | telnet console: welcome, login, forced password, node question, rights, WHO, EXIT, restart |
+| `board` | `common/board.cpp` | parsers, settings in NVS, firmware slots, the WiFi and node questions, scan retries |
+| `cores` | `common/cores.h` | which core each task gets for each setting |
+| `hd_commands` | `HDLCGW/commands.cpp` + `common/board.cpp` | HDLCGW's text commands |
+
+Not covered, because the host PC cannot show it: timing on the board (the 6 s login block is
+B5 in `HDLCGW/BUGS.md`), anything with two cores, the line driver, WiFi radio behaviour.
+Not yet tested: the other HDLCGW files (`console_task.cpp`, `wifi_task.cpp`, `usb_tx_task.cpp`,
+`console_out.cpp`) and the XMSGGW tasks (`node_task.cpp`, `telnet_task.cpp`, `ftp_server.cpp`,
+`file_console.cpp`, `file_job.cpp`).
+
+A test is only worth having if it can fail: each suite was checked by changing the firmware
+file (or one expectation), seeing the test fail, and putting it back.

@@ -195,6 +195,10 @@ sensitive. `HELP` prints this list on the board.
 | `TASK` | Each FreeRTOS task: state, priority, stack high water, CPU time |
 | `BAUD <rate>\|MAX\|DEFAULT` | Set the transmit clock, 9600..983000 bit/s (default 38400). No argument shows it |
 | `CLOCK ON\|OFF` | Run or stop the transmit clock; frames wait in the buffer meanwhile |
+| `BAUD HELP` | What each form of `BAUD` does and the limits |
+| `TZ [<posix zone>\|DEFAULT]` | Time zone (stored, shared with XMSGGW; default CET with summer time) |
+| `CORES [FLOAT\|LINE1\|LINE0\|DEFAULT]` | Which CPU core each task is made on, two-core chips only (stored, used after `RESET`). Not measured on an S3: [docs/S3-CORES.md](../../docs/S3-CORES.md) |
+| `DOWNLOAD` | Restart into the ROM download mode (USB 303A:0002), to write a new firmware with no button |
 | `F <hex bytes>` | Send an HDLC frame, checksum added. `F` alone sends a built-in 24-byte test frame |
 | `SEND <hex bytes>` | Send raw bytes, no framing |
 | `. [count]` | Send the bytes 0..count-1 |

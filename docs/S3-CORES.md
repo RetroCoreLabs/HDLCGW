@@ -1,0 +1,68 @@
+# Which task runs on which core (ESP32-S3 plan)
+
+Written 2026-12-20. The S3 has two cores, the S2 has one. This page says what is known, what is
+only a guess, and what the firmware can do about it today. Every line is marked **checked**
+(read in the code or the SDK files, or measured on the S2 board) or **GUESS, NOT VALIDATED**.
+
+## What is checked
+
+- **S3 build setup (checked in the Arduino core 3.3.12 sdkconfig):** the WiFi task, the lwIP
+  task, the timer task and the IDF main task are fixed on core 0. The Arduino `loop()` task and
+  the event task run on core 1. The S2 build is single-core (`CONFIG_FREERTOS_UNICORE=y`).
+- **Our tasks** were made with `xTaskCreate`, which lets FreeRTOS pick a core. On the S3 they
+  would move between both cores.
+- **The line data path is already safe between cores (checked in the code):** the receive ring
+  uses a mutex (`ring_buffer.c`), the SPI rings use C11 atomics (`spsc_ring.h`).
+- **There is no S3 line driver yet (checked 2026-12-19):** building XMSGGW for the S3 (USB-OTG
+  mode, CDC on boot) compiles every file but the link fails: `spi_rx_task`, `spi_tx_task` and
+  `line_log` exist only under `CONFIG_IDF_TARGET_ESP32S2` in libhdlc. The S3 cannot run the
+  firmware before that port is done. See `S2-S3-Dual-Target-Brief.md`.
+
+## What the S2 board measured (2026-12-19, no ND connected)
+
+- Node task idle: busy **37%** of its time. The cause was one call per pass (the stack-size
+  check, 274 us of every 1 ms pass). Now read once in 256 passes: busy **12%**. `STAT` shows the
+  time each part of a pass takes.
+- **One telnet login attempt blocked the node task for 6.0 s in a single pass** (the longest
+  console pass went from 1.8 ms to 6 028 502 us after one wrong-name login). The password
+  hash runs in the node task (`USERS_ITERATIONS` = 2000 rounds). With an ND linked, a login
+  would hold LAPB for that time. The cause of the 6 s (hash speed, or a delay) is not yet
+  separated: `STAT` now shows "Password hash: last run N ms". NOT yet read on the board.
+
+## The setting
+
+`CORES FLOAT|LINE1|LINE0|DEFAULT` (stored; used when the tasks are made, so after `RESET`).
+`BOARD_CORES_DEFAULT` sets the compile-time default (today FLOAT, the old behaviour).
+
+- **FLOAT**: FreeRTOS chooses.
+- **LINE1**: line (SPI rx, SPI tx) and the node on core 1; console, USB output, WiFi/telnet on
+  core 0 with the WiFi driver. For WiFi in use.
+- **LINE0**: line and node on core 0, the rest on core 1. For WiFi off.
+
+One-core chips put everything on core 0 whatever is stored. The rule is in `src/common/cores.h`
+and has a PC test (`src/tests/test_cores.cpp`). Changing a running task's core was not tried.
+
+## Why LINE1 is the proposal (GUESS, NOT VALIDATED)
+
+The S2 showed line receive gaps up to 3.3 ms (`STAT`, "longest gap") while WiFi was joined and
+idle. The WiFi interrupts are on core 0. Keeping the line off core 0 should remove that. Nobody
+has measured it on an S3. The same page of the brief (section 8) proposes the same split.
+
+## Risks found by reading the code (GUESS, NOT VALIDATED until measured on two cores)
+
+- Several places set plain fields and then a `volatile` flag that another task watches
+  (`term_open` and `want_connect`). A `volatile` flag does not order the plain stores before it;
+  on two cores that needs a release/acquire pair. On the S2 the same pattern is also a
+  compiler-ordering risk, but a preemption between the two stores is needed to see it.
+- `node_task_get_status` copies a struct the node task writes without a lock: a reader can see a
+  half-updated copy (counters from two passes). Harmless for display.
+- The password hash and any long console command run in the node task; the 6 s above is the
+  larger problem and is not about cores.
+
+## How to settle it when S3 boards and the S3 line driver exist
+
+1. Build with `BOARD_CORES_DEFAULT` FLOAT, LINE1 and LINE0 in turn (or `CORES` + `RESET`).
+2. For each: WiFi joined with a telnet user typing, and WiFi off. Read `STAT` (line gaps, bad
+   frames, ring overflow) while an ND link runs at 307200 bit/s.
+3. Keep the setting with the fewest bad frames and the lowest longest gap; write the numbers
+   here.

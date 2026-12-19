@@ -37,6 +37,13 @@ void stub_set_millis(unsigned long now);
 struct EspClass
 {
     const char *getSdkVersion() { return "stub-idf"; }
+    const char *getChipModel() { return "ESP32-S2-stub"; }
+    uint32_t getCpuFreqMHz() { return 240; }
+    uint32_t getFlashChipSize() { return 4u * 1024u * 1024u; }
+    uint32_t getFlashChipSpeed() { return 80000000u; }
+    uint32_t getHeapSize() { return 300000u; }
+    uint32_t getPsramSize() { return 2u * 1024u * 1024u; }
+    uint32_t getFreePsram() { return 2000000u; }
     int restarts = 0;                          /* a test reads this: how often ESP.restart() ran */
     void restart() { restarts++; }             /* the real one does not return; a test goes on */
 };

@@ -102,8 +102,8 @@ extern "C" int mbedtls_pkcs5_pbkdf2_hmac_ext(mbedtls_md_type_t md_alg, const uns
 namespace {
 struct Value
 {
-    char type;   /* 'u' = uint16, 'c' = uint8, 's' = string */
-    uint16_t u;
+    char type;   /* 'u' = uint16, 'c' = uint8, 'l' = uint32, 's' = string, 'b' = bytes */
+    uint32_t u;
     std::string s;
 };
 typedef std::map<std::string, Value> Space;
@@ -184,6 +184,47 @@ size_t Preferences::putUChar(const char *key, uint8_t v)
     x.u = v;
     g_nvs[_ns][key] = x;
     return 1;
+}
+
+uint32_t Preferences::getULong(const char *key, uint32_t d)
+{
+    if (!_started || key == nullptr) return d;
+    Space &sp = g_nvs[_ns];
+    Space::iterator it = sp.find(key);
+    return (it != sp.end() && it->second.type == 'l') ? it->second.u : d;
+}
+
+size_t Preferences::putULong(const char *key, uint32_t v)
+{
+    if (!_started || key == nullptr || _readOnly || strlen(key) > 15) return 0;
+    Value x;
+    x.type = 'l';
+    x.u = v;
+    g_nvs[_ns][key] = x;
+    return 4;
+}
+
+/* A blob: nvs_get_blob returns the stored length, 0 when missing, the wrong type, or too long
+ * for the buffer. */
+size_t Preferences::getBytes(const char *key, void *buf, size_t maxLen)
+{
+    if (!_started || key == nullptr || buf == nullptr) return 0;
+    Space &sp = g_nvs[_ns];
+    Space::iterator it = sp.find(key);
+    if (it == sp.end() || it->second.type != 'b' || it->second.s.size() > maxLen) return 0;
+    memcpy(buf, it->second.s.data(), it->second.s.size());
+    return it->second.s.size();
+}
+
+size_t Preferences::putBytes(const char *key, const void *value, size_t len)
+{
+    if (!_started || key == nullptr || value == nullptr || _readOnly || strlen(key) > 15) return 0;
+    Value x;
+    x.type = 'b';
+    x.u = 0;
+    x.s.assign((const char *)value, len);
+    g_nvs[_ns][key] = x;
+    return len;
 }
 
 bool Preferences::getBool(const char *key, bool d) { return getUChar(key, d ? 1 : 0) == 1; }

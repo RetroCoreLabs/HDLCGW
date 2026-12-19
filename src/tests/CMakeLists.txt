@@ -65,3 +65,10 @@ fw_test(commands ${FW}/commands.cpp ${FW}/settings.cpp ${FW}/term.cpp ${FW}/name
 fw_test(gwc ${FW}/gw_console.cpp ${FW}/settings.cpp ${FW}/users.cpp ${FW}/term.cpp ${FW}/names.cpp ${FW}/commands.cpp ${FW}/sintran_accounts.cpp)
 target_link_libraries(test_commands PRIVATE fw_stubs)
 target_link_libraries(test_gwc PRIVATE fw_stubs)
+
+# common/board.cpp, the real file, on the PC (ESP32 and IDF calls are stand-ins: stubs/board_idf.*)
+add_library(board_idf_stubs STATIC stubs/board_idf.cpp)
+target_include_directories(board_idf_stubs PUBLIC stubs)
+target_link_libraries(board_idf_stubs PUBLIC chip_stubs)
+fw_test(board ${CMAKE_CURRENT_SOURCE_DIR}/../common/board.cpp)
+target_link_libraries(test_board PRIVATE board_idf_stubs)

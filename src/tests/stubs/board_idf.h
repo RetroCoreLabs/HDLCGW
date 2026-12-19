@@ -1,0 +1,198 @@
+/* Stand-ins for the ESP32 and ESP-IDF headers common/board.cpp includes, for the PC tests only.
+ * Only what board.cpp calls. Where a call needs an answer, stubs/board_idf.cpp gives one a
+ * test can set (WiFi scan results, the state of the firmware slots, the reset cause). */
+#ifndef STUB_BOARD_IDF_H
+#define STUB_BOARD_IDF_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string>
+#include "Arduino.h"
+#include "freertos/FreeRTOS.h"
+#include "esp_heap_caps.h"
+#include "Preferences.h"
+
+/* ---- Arduino pins ---- */
+#define LED_BUILTIN 15
+#define OUTPUT 1
+#define INPUT_PULLUP 2
+#define HIGH 1
+#define LOW 0
+void pinMode(int pin, int mode);
+void digitalWrite(int pin, int level);
+int digitalRead(int pin);
+/** Test control: what the pins last got, and what a read returns. */
+extern int stub_pin_level[64];
+extern int stub_pin_input[64];
+
+/* ---- Arduino String (only what board.cpp does with one) ---- */
+class String
+{
+public:
+    String() {}
+    String(const char *s) : v(s) {}
+    const char *c_str() const { return v.c_str(); }
+    size_t length() const { return v.size(); }
+    std::string v;
+};
+
+/* ---- errors ---- */
+typedef int esp_err_t;
+#define ESP_OK 0
+#define ESP_FAIL (-1)
+const char *esp_err_to_name(esp_err_t e);
+
+/* ---- tasks ---- */
+typedef void *TaskHandle_t;
+typedef void (*TaskFunction_t)(void *);
+#define tskNO_AFFINITY 0x7FFFFFFF
+BaseType_t xTaskCreatePinnedToCore(TaskFunction_t fn, const char *name, uint32_t stack, void *arg,
+                                   UBaseType_t prio, TaskHandle_t *out, BaseType_t core);
+void vTaskDelay(TickType_t t);
+/** Test control: the last task made. */
+struct StubTask { TaskFunction_t fn; char name[32]; uint32_t stack; UBaseType_t prio; int core; int made; };
+extern StubTask stub_last_task;
+
+/* ---- WiFi ---- */
+#define WIFI_OFF 0
+#define WIFI_MODE_STA 1
+#define WL_CONNECTED 3
+#define WL_DISCONNECTED 6
+#define WIFI_SCAN_FAILED (-2)
+#define WIFI_SCAN_RUNNING (-1)
+#define WIFI_AUTH_OPEN 0
+#define WIFI_AUTH_WPA2_PSK 3
+#define WIFI_IF_STA 0
+#define WIFI_PROTOCOL_11B 1
+typedef struct { struct { uint8_t ssid[33]; uint8_t password[65]; } sta; } wifi_config_t;
+esp_err_t esp_wifi_get_config(int ifx, wifi_config_t *cfg);
+esp_err_t esp_wifi_set_protocol(int ifx, uint8_t proto);
+
+/** What a test sets for a scan. */
+struct StubNetwork { const char *ssid; int rssi; int channel; int auth; };
+struct StubWifi
+{
+    int mode = 1;                 /* WIFI_MODE_STA */
+    int status_value = WL_DISCONNECTED;
+    int enable_sta_ok = 1;
+    int scan_start_fail_first = 0;/* this many starts answer WIFI_SCAN_FAILED first (radio busy) */
+    int scan_polls_to_finish = 0; /* scanComplete() answers WIFI_SCAN_RUNNING this many times first */
+    bool scan_dies = false;       /* scanComplete() answers WIFI_SCAN_FAILED: the scan stopped */
+    int starts = 0, deletes = 0, disconnects = 0;
+    const StubNetwork *nets = nullptr;
+    int net_count = 0;
+
+    int getMode() { return mode; }
+    int status() { return status_value; }
+    bool enableSTA(bool) { if (enable_sta_ok) mode |= 1; return enable_sta_ok != 0; }
+    void scanDelete() { deletes++; }
+    int scanNetworks(bool async, bool show_hidden);
+    int scanComplete();
+    bool disconnect(bool, bool) { disconnects++; return true; }
+    String SSID(uint8_t i) { return String(nets[i].ssid); }
+    int RSSI(uint8_t i) { return nets[i].rssi; }
+    int channel(uint8_t i) { return nets[i].channel; }
+    int encryptionType(uint8_t i) { return nets[i].auth; }
+    int polls = 0;
+    int start_fails = 0;
+    char joined_ssid[33] = "";   /* what esp_wifi_get_config() says is configured */
+    void reset() { *this = StubWifi(); }
+};
+extern StubWifi WiFi;
+
+/* ---- partitions and updates ---- */
+typedef enum { ESP_PARTITION_TYPE_APP = 0 } esp_partition_type_t;
+typedef enum { ESP_PARTITION_SUBTYPE_APP_OTA_0 = 0x10, ESP_PARTITION_SUBTYPE_APP_OTA_1 = 0x11 } esp_partition_subtype_t;
+typedef struct { esp_partition_type_t type; esp_partition_subtype_t subtype; uint32_t address; uint32_t size; char label[17]; } esp_partition_t;
+const esp_partition_t *esp_partition_find_first(esp_partition_type_t t, esp_partition_subtype_t s, const char *label);
+typedef struct
+{
+    char version[32];
+    char project_name[32];
+    char time[16];
+    char date[16];
+    char idf_ver[32];
+    uint8_t app_elf_sha256[32];
+} esp_app_desc_t;
+const esp_app_desc_t *esp_app_get_description(void);
+typedef enum { ESP_OTA_IMG_NEW = 0, ESP_OTA_IMG_PENDING_VERIFY = 1, ESP_OTA_IMG_VALID = 2, ESP_OTA_IMG_INVALID = 3,
+               ESP_OTA_IMG_ABORTED = 4, ESP_OTA_IMG_UNDEFINED = -1 } esp_ota_img_states_t;
+const esp_partition_t *esp_ota_get_running_partition(void);
+const esp_partition_t *esp_ota_get_boot_partition(void);
+esp_err_t esp_ota_get_partition_description(const esp_partition_t *p, esp_app_desc_t *d);
+esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *s);
+esp_err_t esp_ota_set_boot_partition(const esp_partition_t *p);
+esp_err_t esp_ota_mark_app_valid_cancel_rollback(void);
+void esp_restart(void);
+/** Test control: what the OTA calls were asked, and what they answer. */
+struct StubOta
+{
+    int running = 0;                         /* slot the running firmware is in */
+    int boot = 0;                            /* slot the next start uses */
+    bool has_fw[2] = { true, true };         /* does the slot hold an image */
+    esp_ota_img_states_t state[2] = { ESP_OTA_IMG_VALID, ESP_OTA_IMG_VALID };
+    esp_err_t set_boot_rc = ESP_OK;
+    int set_boot_calls = 0, valid_calls = 0, restart_calls = 0;
+    char version[2][32] = { "slot-0-fw", "slot-1-fw" };
+};
+extern StubOta stub_ota;
+
+/* ---- flash, efuse, chip ---- */
+typedef struct { int dummy; } esp_efuse_desc_t;
+#define ESP_IMAGE_HEADER_MAGIC 0xE9
+#define CONFIG_BOOTLOADER_OFFSET_IN_FLASH 0x1000
+esp_err_t esp_flash_read(void *chip, void *buf, uint32_t addr, uint32_t len);
+esp_err_t esp_flash_read_id(void *chip, uint32_t *id);
+esp_err_t esp_flash_get_physical_size(void *chip, uint32_t *size);
+int esp_efuse_get_field_size(const esp_efuse_desc_t *const *field);
+esp_err_t esp_efuse_read_field_blob(const esp_efuse_desc_t *const *field, void *dst, size_t bits);
+esp_err_t esp_efuse_mac_get_default(uint8_t *mac);
+extern const esp_efuse_desc_t *const ESP_EFUSE_PKG_VERSION[];
+extern const esp_efuse_desc_t *const ESP_EFUSE_BLK_VERSION_MAJOR[];
+extern const esp_efuse_desc_t *const ESP_EFUSE_BLK_VERSION_MINOR[];
+extern const esp_efuse_desc_t *const ESP_EFUSE_FLASH_VERSION[];
+extern const esp_efuse_desc_t *const ESP_EFUSE_PSRAM_VERSION[];
+extern const esp_efuse_desc_t *const ESP_EFUSE_DIS_USB[];
+extern const esp_efuse_desc_t *const ESP_EFUSE_DIS_USB_DOWNLOAD_MODE[];
+extern const esp_efuse_desc_t *const ESP_EFUSE_USB_EXCHG_PINS[];
+extern const esp_efuse_desc_t *const ESP_EFUSE_USB_EXT_PHY_ENABLE[];
+extern const esp_efuse_desc_t *const ESP_EFUSE_VDD_SPI_FORCE[];
+extern const esp_efuse_desc_t *const ESP_EFUSE_VDD_SPI_TIEH[];
+extern const esp_efuse_desc_t *const ESP_EFUSE_VDD_SPI_XPD[];
+extern const esp_efuse_desc_t *const ESP_EFUSE_OPTIONAL_UNIQUE_ID[];
+typedef struct { uint32_t features; uint16_t revision; uint8_t cores; int model; } esp_chip_info_t;
+#define CHIP_FEATURE_WIFI_BGN 1
+#define CHIP_FEATURE_BT 2
+#define CHIP_FEATURE_BLE 4
+#define CHIP_FEATURE_EMB_PSRAM 8
+void esp_chip_info(esp_chip_info_t *c);
+#define MALLOC_CAP_DMA 8
+#define MALLOC_CAP_32BIT 16
+#ifdef __cplusplus
+extern "C" {
+#endif
+size_t heap_caps_get_free_size(unsigned caps);
+size_t heap_caps_get_minimum_free_size(unsigned caps);
+size_t heap_caps_get_largest_free_block(unsigned caps);
+#ifdef __cplusplus
+}
+#endif
+
+/* ---- reset cause ---- */
+typedef enum { ESP_RST_UNKNOWN = 0, ESP_RST_POWERON = 1, ESP_RST_SW = 3, ESP_RST_PANIC = 4, ESP_RST_INT_WDT = 5,
+               ESP_RST_TASK_WDT = 6, ESP_RST_WDT = 7, ESP_RST_DEEPSLEEP = 8, ESP_RST_BROWNOUT = 9 } esp_reset_reason_t;
+esp_reset_reason_t esp_reset_reason(void);
+int esp_rom_get_reset_reason(int cpu);
+extern esp_reset_reason_t stub_reset_reason;
+extern int stub_rom_reset_reason;
+
+/* ---- USB restart, time zone ---- */
+#define RESTART_BOOTLOADER 1
+void usb_persist_restart(int mode);
+extern int stub_usb_restart_mode;
+int setenv(const char *name, const char *value, int overwrite);
+void configTzTime(const char *tz, const char *server1, const char *server2);
+extern char stub_tz_env[80];
+extern char stub_ntp_tz[80];
+#endif

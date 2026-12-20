@@ -56,6 +56,19 @@ Everything we know so far is in [README.md](README.md) in this folder. Only open
       right brightness; a pulse stretcher so short bursts stay visible); two more GPIOs; LED colours;
       which ones fit the S3 Mini's free pins.
 
+## Next revision: self test (asked by Ronny 2026-12-20, notes only, decide when rev 2 is made)
+
+13. Wanted: a way for the board to test itself. Options Ronny named, to be discussed and decided
+    when rev 2 is made, nothing chosen:
+    - chips on the board, controlled by the ESP32, that connect the lines together for a loopback
+      (for example analog switches between the transmit and receive sides);
+    - a mechanical switch or jumper for loopback;
+    - a separate loopback PCB with a female DB-25 that the plug goes into.
+    Points to weigh then (from the 2026-12-20 bench): a loopback plug today means a bench test needs
+    the right wiring on hand, and a failed test cannot say whether the board or the plug is at fault.
+    Where the loop closes matters: before the MAX3490E chips (tests only the ESP32) or after them
+    (tests the chips and the RS-422 pairs too).
+
 ## Not KiCad, but this board depends on it
 
 11. ESP32 firmware at 307.2 kbps or less is untested on this board (firmware lives in `src/`).

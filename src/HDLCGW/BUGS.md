@@ -3,7 +3,7 @@
 Every defect that is known and not fixed at its root is listed here by name, with what was
 measured. A defect leaves this file only when the cause is fixed and a bench run shows it gone.
 
-Three open defects: [B5](#b5---xmsggw-a-login-with-an-unknown-user-name-stops-the-node-task-for-6-seconds) (2026-12-19), [B1](#b1---a-second-s2-mini-com20-drops-off-usb-under-traffic) (2026-11-14) and [B3](#b3---xmsggw-the-file-command-slot-stayed-busy-after-the-telnet-session-left-not-reproduced) (2026-11-24, not reproduced). One known capacity limit, L1 below, kept by Ronny's
+Four open defects: [B6](#b6---esp32-s3-the-line-has-no-receive-driver) (2026-12-20), [B5](#b5---xmsggw-a-login-with-an-unknown-user-name-stops-the-node-task-for-6-seconds) (2026-12-19), [B1](#b1---a-second-s2-mini-com20-drops-off-usb-under-traffic) (2026-11-14) and [B3](#b3---xmsggw-the-file-command-slot-stayed-busy-after-the-telnet-session-left-not-reproduced) (2026-11-24, not reproduced). One known capacity limit, L1 below, kept by Ronny's
 decision: this phase of the design stops at 307200 bit/s (983000 needs the BUSY signal of the
 PCB 3023 MegaLink, not in this phase), and a dropped COMPLETE frame is resent by the host.
 
@@ -21,6 +21,23 @@ PCB 3023 MegaLink, not in this phase), and a dropped COMPLETE frame is resent by
   - [T3 - bad frames off the line during TCP traffic (CLOSED 12:35)](#t3---bad-frames-off-the-line-during-tcp-traffic-closed-1235)
 
 <!-- /contents -->
+
+## B6 - ESP32-S3: the line has no receive driver
+
+Found 2026-12-20 on a LOLIN S3 Mini (COM28). XMSGGW builds, links, flashes and runs on it (INFO,
+STAT, TASK, CORES LINE1 with a restart all answered). The line TRANSMIT half is the same ESP-IDF
+SPI master driver as on the S2 (TX pins GPIO 7 and 11). The RECEIVE half is not: the S2 file
+`src/libhdlc/esp32s2/spi_rx_task.c` programs SPI3 and its DMA by register (ROM `lldesc_t`
+descriptors with owner bits, `dma_in_link`). The S3 moves data with GDMA and a different
+descriptor, so that file cannot be used. On the S3 `spi_rx_task.c` is a placeholder: it logs
+"no line receive driver yet" on start, `STAT` shows 0 received, and nothing is received from the
+line. The S3 SPI hardware does have the slave segmented-transfer and `rx_eof_en` bits the S2 driver
+relies on (read in `hal/esp32s3/include/hal/spi_ll.h`), so the same method is the likely route:
+GUESS, NOT VALIDATED until a driver runs.
+
+How to close: write the S3 receive driver (GDMA descriptor ring, same one-word-per-buffer rule and
+sentinel idea), then prove it with TX wired to RX on the same board (GPIO 7 to 12 clock, 11 to 9
+data) as was done on the S2 on 2026-11-08, then at 38400, 307200 and 983000 bit/s.
 
 ## B5 - XMSGGW: a login with an unknown user name stops the node task for 6 seconds
 

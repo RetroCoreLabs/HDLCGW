@@ -68,3 +68,15 @@ has measured it on an S3. The same page of the brief (section 8) proposes the sa
    frames, ring overflow) while an ND link runs at 307200 bit/s.
 3. Keep the setting with the fewest bad frames and the lowest longest gap; write the numbers
    here.
+
+## First run on a real S3, 2026-12-20 (LOLIN S3 Mini, 4 MB flash, 2 MB PSRAM)
+
+MEASURED. XMSGGW built for the S3 Mini (CDC on boot, USB mode default), 1175899 bytes, flashed at
+0x0 with the merged image, and ran: 2 cores at 240 MHz, internal RAM 225632 free, PSRAM 517496
+free. `CORES LINE1` plus `RESET` came back as "tasks of this run made with LINE1". Board idle, no
+WiFi joined, no line traffic, so this is NOT a load result:
+- FLOAT: node task busy 4.8%; idle share core 0 88%, core 1 94%.
+- LINE1: node task busy 5.2%; idle share core 0 94%, core 1 89%.
+- Password hash 2000 rounds: 120 ms (same as the S2).
+NOT done: WiFi, telnet, any traffic, the line receive (BUGS.md B6). Nothing here says which core
+setting is best.

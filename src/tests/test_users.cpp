@@ -28,6 +28,19 @@ static AuthUser make(const char *name, const char *pw)
     return u;
 }
 
+/* B5: the fake check for an unknown name must cost what a stored user costs. */
+static void the_store_says_how_many_rounds_its_users_have(void)
+{
+    CHECK_EQ(users_store()->dummy_iterations, USERS_ITERATIONS);
+    CHECK_EQ(auth_user_dummy_iterations(users_store()), USERS_ITERATIONS);
+    clean_start();
+    CHECK_EQ(users_init(), 0);
+    AuthUser u;
+    CHECK_EQ(users_lookup("admin", &u), 0);
+    CHECK_EQ(u.iterations, USERS_ITERATIONS);        /* what a real record has ... */
+    CHECK_EQ(auth_user_dummy_iterations(users_store()), u.iterations);   /* ... the fake one matches */
+}
+
 static void first_start_writes_the_default_admin(void)
 {
     AuthUser u;
@@ -136,6 +149,7 @@ int main(void)
 {
     CHECK_EQ(users_init(), 0);   /* starts the lock and the buffers */
     first_start_writes_the_default_admin();
+    the_store_says_how_many_rounds_its_users_have();
     a_second_start_keeps_what_is_stored();
     put_replaces_one_with_the_same_name();
     the_list_is_full_at_sixteen_and_every_user_still_logs_in();

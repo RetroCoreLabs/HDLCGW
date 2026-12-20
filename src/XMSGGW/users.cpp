@@ -87,7 +87,9 @@ static int store_save(void *ctx, const AuthUser *u)
 
 static const AuthHashPort s_port = { NULL, pbkdf2_mbedtls };
 static const AuthRandom s_rng = { NULL, random_fill };
-static const AuthUserStore s_store = { NULL, store_lookup, store_save };
+/* dummy_iterations: the fake check for an unknown name must cost what a real record costs, or an
+ * unknown name takes 50 times longer than a wrong password (BUGS.md B5). */
+static const AuthUserStore s_store = { NULL, store_lookup, store_save, USERS_ITERATIONS };
 
 const AuthUserStore *users_store(void)
 {

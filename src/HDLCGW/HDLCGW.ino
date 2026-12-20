@@ -111,10 +111,7 @@ void setup(void)
     spi_rx_task_init();
     /* The line rate both firmwares share (BAUD stores it); none stored keeps
      * the transmit task's own start-up rate. */
-    if (board_rate() != 0)
-    {
-        spi_tx_task_set_bit_rate(board_rate());
-    }
+    spi_tx_task_set_bit_rate(board_rate_start());
     usb_tx_task_init();
     console_task_init();
     wifi_task_init();

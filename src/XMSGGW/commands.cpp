@@ -36,9 +36,9 @@
 
 /* Same limits as HDLCGW: 983000 is the most the SPI clock divider gives
  * cleanly; the design rate is 307200. */
-#define MIN_BIT_RATE     9600u
-#define MAX_BIT_RATE     983000u
-#define DEFAULT_BIT_RATE 38400u
+#define MIN_BIT_RATE     BOARD_RATE_MIN
+#define MAX_BIT_RATE     BOARD_RATE_MAX
+#define DEFAULT_BIT_RATE BOARD_RATE_DEFAULT
 
 static void handle_help(const char *args);
 static void handle_baud(const char *args);

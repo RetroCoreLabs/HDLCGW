@@ -193,7 +193,7 @@ sensitive. `HELP` prints this list on the board.
 | `INFO` | Build date, why the board last started (power on, crash, watchdog, a restart by the firmware...) and how long it has run, the chip's own reset cause (which watchdog, brownout), FreeRTOS and ESP-IDF versions, chip, heap and PSRAM free |
 | `STAT` | Frame counts sent and received, line and USB byte counters, drops, ring high water, timing |
 | `TASK` | Each FreeRTOS task: state, priority, stack high water, CPU time |
-| `BAUD <rate>\|MAX\|DEFAULT` | Set the transmit clock, 9600..983000 bit/s (default 38400). No argument shows it |
+| `BAUD <rate>\|MAX\|DEFAULT` | Set the transmit clock, 9600..983000 bit/s (default 38400); on the S3 78125..983000 (default 307200, BUGS.md B7). No argument shows it |
 | `CLOCK ON\|OFF` | Run or stop the transmit clock; frames wait in the buffer meanwhile |
 | `BAUD HELP` | What each form of `BAUD` does and the limits |
 | `TZ [<posix zone>\|DEFAULT]` | Time zone (stored, shared with XMSGGW; default CET with summer time) |

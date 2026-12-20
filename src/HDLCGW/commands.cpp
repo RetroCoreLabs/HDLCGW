@@ -40,9 +40,9 @@
 /* Transmit clock range, same limits as RC422Dev's setTXBaudRate(). The
  * SPI master divides 80 MHz, so any value in the range is reachable within
  * a fraction of a percent; the receive side follows the far end's clock. */
-#define MIN_BIT_RATE     9600u
-#define MAX_BIT_RATE     983000u
-#define DEFAULT_BIT_RATE 38400u
+#define MIN_BIT_RATE     BOARD_RATE_MIN
+#define MAX_BIT_RATE     BOARD_RATE_MAX
+#define DEFAULT_BIT_RATE BOARD_RATE_DEFAULT
 
 /* Longest byte string a command accepts, before the FCS is added. */
 #define CMD_MAX_BYTES 256

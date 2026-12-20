@@ -733,6 +733,16 @@ uint32_t board_rate(void)
     return rate;
 }
 
+uint32_t board_rate_start(void)
+{
+    uint32_t rate = board_rate();
+    if (rate < BOARD_RATE_MIN || rate > BOARD_RATE_MAX)
+    {
+        return BOARD_RATE_DEFAULT;
+    }
+    return rate;
+}
+
 int board_set_rate(uint32_t rate)
 {
     Preferences p;

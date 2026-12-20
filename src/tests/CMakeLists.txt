@@ -72,6 +72,10 @@ target_include_directories(board_idf_stubs PUBLIC stubs)
 target_link_libraries(board_idf_stubs PUBLIC chip_stubs)
 fw_test(board ${CMAKE_CURRENT_SOURCE_DIR}/../common/board.cpp)
 target_link_libraries(test_board PRIVATE board_idf_stubs)
+# The same board.cpp built as for the S3 (its rate limits differ)
+fw_test(board_s3 ${CMAKE_CURRENT_SOURCE_DIR}/../common/board.cpp)
+target_link_libraries(test_board_s3 PRIVATE board_idf_stubs)
+target_compile_definitions(test_board_s3 PRIVATE CONFIG_IDF_TARGET_ESP32S3=1)
 
 # HDLCGW's own files. Same stand-ins, but HDLCGW's headers (its console_out.h, console_task.h ...
 # are not XMSGGW's, though the names are the same), so these tests get their own include order.

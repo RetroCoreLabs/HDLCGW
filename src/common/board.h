@@ -37,6 +37,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef ESP_PLATFORM
+#include <sdkconfig.h> /* CONFIG_IDF_TARGET_*, before the rate limits below */
+#endif
 #include "cores.h"
 
 /** Firmware select button: to GND, internal pull-up, so pressed reads low (kicad/README.md). */
@@ -148,6 +151,27 @@ void board_wifi_show(void (*print)(const char *text));
 
 /** @brief Forget the WiFi network name and password (and a NONE answer). @return 0 or -1. */
 int board_clear_wifi(void);
+
+/* Line rate limits and start rate. The S3's SPI master cannot make a clock below 78125 Hz (its
+ * divider is capped at 16 x 64 from 80 MHz: spi_ll_master_cal_clock in the SDK, MEASURED 2026-12-20
+ * as about 74 kbit/s whatever BAUD said, BUGS.md B7), so the S3 refuses lower rates and starts at
+ * the design rate. The S2 has no such limit. */
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+#define BOARD_RATE_MIN     78125u
+#define BOARD_RATE_DEFAULT 307200u
+#else
+#define BOARD_RATE_MIN     9600u
+#define BOARD_RATE_DEFAULT 38400u
+#endif
+#define BOARD_RATE_MAX 983000u
+
+/**
+ * @brief The rate the line starts at: the stored rate when it is within the limits of this
+ *        chip, else BOARD_RATE_DEFAULT (a rate stored by an older build, or on another chip, that
+ *        this chip cannot make is not used).
+ * @return Bit/s.
+ */
+uint32_t board_rate_start(void);
 
 /**
  * @brief The line bit rate both firmwares start with.

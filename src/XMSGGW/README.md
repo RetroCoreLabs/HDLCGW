@@ -315,7 +315,7 @@ program still run the table below directly, `INFO` included.
 | `TTYP [n]` | terminal type for new sessions (0 default; 93 = TDV 2200) |
 | `PARITY [ON\|OFF]` | even parity on typed bytes for new sessions (ON default) |
 | `ALIAS [<name> <system number>\|DEL <name>]` | names `CONNECT` takes, besides the ones learned from the host |
-| `BAUD <value>\|MAX\|DEFAULT` | the transmit clock (stored, shared with HDLCGW) |
+| `BAUD <value>\|MAX\|DEFAULT` | the transmit clock (stored, shared with HDLCGW). 9600 to 983000 bit/s on the S2, 78125 to 983000 on the S3 (default 38400 on the S2, 307200 on the S3: BUGS.md B7) |
 | `CLOCK ON\|OFF` | run or stop the transmit clock |
 | `BAUD HELP` | what each form of `BAUD` does and the limits (9600 to 983000) |
 | `TZ [<posix zone>\|DEFAULT]` | the time zone for the date and time (stored, shared with HDLCGW; default CET with summer time). The clock is set from NTP once WiFi has joined; until then the welcome text says "not set" |

@@ -110,6 +110,8 @@ static void wifi_settings(void)
     CHECK_EQ(stub_nvs_open_handles(), 0);
 }
 
+#include "rate_start_checks.h"
+
 static void line_rate_and_core_setting(void)
 {
     clean();
@@ -728,6 +730,7 @@ static void hello_and_the_restart_reason(void)
 int main(void)
 {
     printf("[board]\n");
+    rate_start_checks(9600u, 38400u);   /* the S2 values: this PC test is built without CONFIG_IDF_TARGET_ESP32S3 */
     node_numbers();
     ssid_trimming();
     wifi_settings();

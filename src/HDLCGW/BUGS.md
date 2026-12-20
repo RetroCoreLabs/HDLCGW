@@ -33,6 +33,13 @@ too fast. Cause, READ in the SDK: `spi_ll_master_cal_clock` for the S3 caps the 
 function has no such cap. The firmware gives no warning: BAUD accepts the value and STAT still
 says "Line 38400 bit/s".
 
+Handled 2026-12-21 by refusing, as Ronny chose: on the S3 `BAUD` accepts 78125 to 983000, the
+start rate is 307200, and a stored rate the chip cannot make (an older build, or another chip) is
+ignored (`board_rate_start`, `src/common/board.h`). MEASURED on the S3 afterwards: `BAUD 38400`
+answers "Invalid baud rate selection!", `BAUD 78125` gives about 75.5 kbit/s on the line (3% under,
+the measuring method is only that exact), `BAUD DEFAULT` about 314 kbit/s. The S3 still cannot
+talk to a 9600 or 38400 ND link; that stays open until a slower clock is made. Original text:
+
 How to close: a way to make a slower clock on the S3 (another clock source for the SPI, or another
 peripheral for the transmit clock), or refuse rates under 78125 on the S3 with a clear message and
 show the real rate in STAT. The default rate of the firmware is 38400, so today an S3 starts with

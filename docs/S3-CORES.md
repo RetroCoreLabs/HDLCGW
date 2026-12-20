@@ -80,3 +80,14 @@ WiFi joined, no line traffic, so this is NOT a load result:
 - Password hash 2000 rounds: 120 ms (same as the S2).
 NOT done: WiFi, telnet, any traffic, the line receive (BUGS.md B6). Nothing here says which core
 setting is best.
+
+## S3 line driver and loopback, 2026-12-20
+
+MEASURED on an S3 (LOLIN S3 Mini) with jumper wires GPIO 7 to 12 (clock) and 11 to 9 (data), HDLCGW
+built for the S3 with the new receive driver (libxmsg `spi_rx_task_s3.c`, GDMA): `hdlc-loopback`
+126-byte frames, every frame back in order with a good FCS at 9600, 38400, 115200, 307200 and 983000
+bit/s (983000: 5001 of 5001, 335 kbit/s). No FIFO overruns, no DMA errors, no ring overflow. The first
+board on the PCB with the MAX3490E chips and a loopback plug received nothing (cause not found, the
+plug wiring was not checked). Caveat: below 115200 the real S3 clock is about 74 kbit/s whatever BAUD
+says (BUGS.md B7), so the 9600 and 38400 passes ran at the wrong clock. Not measured: the ND link, WiFi
+and telnet on the S3, the CORES settings under load.

@@ -3,7 +3,7 @@
 Every defect that is known and not fixed at its root is listed here by name, with what was
 measured. A defect leaves this file only when the cause is fixed and a bench run shows it gone.
 
-Four open defects: [B6](#b6---esp32-s3-the-line-has-no-receive-driver) (2026-12-20), [B5](#b5---xmsggw-a-login-with-an-unknown-user-name-stops-the-node-task-for-6-seconds) (2026-12-19), [B1](#b1---a-second-s2-mini-com20-drops-off-usb-under-traffic) (2026-11-14) and [B3](#b3---xmsggw-the-file-command-slot-stayed-busy-after-the-telnet-session-left-not-reproduced) (2026-11-24, not reproduced). One known capacity limit, L1 below, kept by Ronny's
+Five open defects: [B7](#b7---esp32-s3-the-line-clock-cannot-go-below-about-78-kbits) (2026-12-20), [B6](#b6---esp32-s3-the-line-has-no-receive-driver) (2026-12-20), [B5](#b5---xmsggw-a-login-with-an-unknown-user-name-stops-the-node-task-for-6-seconds) (2026-12-19), [B1](#b1---a-second-s2-mini-com20-drops-off-usb-under-traffic) (2026-11-14) and [B3](#b3---xmsggw-the-file-command-slot-stayed-busy-after-the-telnet-session-left-not-reproduced) (2026-11-24, not reproduced). One known capacity limit, L1 below, kept by Ronny's
 decision: this phase of the design stops at 307200 bit/s (983000 needs the BUSY signal of the
 PCB 3023 MegaLink, not in this phase), and a dropped COMPLETE frame is resent by the host.
 
@@ -22,7 +22,23 @@ PCB 3023 MegaLink, not in this phase), and a dropped COMPLETE frame is resent by
 
 <!-- /contents -->
 
-## B6 - ESP32-S3: the line has no receive driver
+## B7 - ESP32-S3: the line clock cannot go below about 78 kbit/s
+
+Found 2026-12-20 on an S3 with jumper-wire loopback. BAUD 9600, 19200, 38400 and 76800 all give a
+line clock of about 74 kbit/s (MEASURED: idle bytes counted in STAT over 8 s, 73.2 to 75.4 kbit/s);
+115200 gives 113.8. The loopback test PASSES at every rate (frames both ways are correct), because
+both ends run on the same wrong clock; against a real ND at 38400 the clock would be about twice
+too fast. Cause, READ in the SDK: `spi_ll_master_cal_clock` for the S3 caps the pre-divider at 16
+(`if (pre > 16) pre = 16`), so the slowest SPI clock is 80 MHz / (16 x 64) = 78125 Hz. The S2
+function has no such cap. The firmware gives no warning: BAUD accepts the value and STAT still
+says "Line 38400 bit/s".
+
+How to close: a way to make a slower clock on the S3 (another clock source for the SPI, or another
+peripheral for the transmit clock), or refuse rates under 78125 on the S3 with a clear message and
+show the real rate in STAT. The default rate of the firmware is 38400, so today an S3 starts with
+the wrong clock.
+
+## B6 - ESP32-S3: the line receive driver (written 2026-12-20, loopback passes; CLOSED when pushed and the ND link is tried)
 
 Found 2026-12-20 on a LOLIN S3 Mini (COM28). XMSGGW builds, links, flashes and runs on it (INFO,
 STAT, TASK, CORES LINE1 with a restart all answered). The line TRANSMIT half is the same ESP-IDF

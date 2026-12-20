@@ -83,7 +83,7 @@ setting is best.
 
 ## S3 line driver and loopback, 2026-12-20
 
-MEASURED on an S3 (LOLIN S3 Mini) with jumper wires GPIO 7 to 12 (clock) and 11 to 9 (data), HDLCGW
+MEASURED on an S3 (LOLIN S3 Mini) with jumper wires GPIO 7 to 12 (clock) and 11 to 9 (data). THOSE WERE THE S2 NUMBERS, WRONG for the S3 carrier board (see the next section); the test only proved the driver, HDLCGW
 built for the S3 with the new receive driver (libxmsg `spi_rx_task_s3.c`, GDMA): `hdlc-loopback`
 126-byte frames, every frame back in order with a good FCS at 9600, 38400, 115200, 307200 and 983000
 bit/s (983000: 5001 of 5001, 335 kbit/s). No FIFO overruns, no DMA errors, no ring overflow. The first
@@ -91,3 +91,15 @@ board on the PCB with the MAX3490E chips and a loopback plug received nothing (c
 plug wiring was not checked). Caveat: below 115200 the real S3 clock is about 74 kbit/s whatever BAUD
 says (BUGS.md B7), so the 9600 and 38400 passes ran at the wrong clock. Not measured: the ND link, WiFi
 and telnet on the S3, the CORES settings under load.
+
+## Carrier board pins on the S3, and the PCB loopback, 2026-12-21
+
+The S3 Mini uses other GPIOs than the S2 Mini for the same physical pads
+(`S2-S3-Dual-Target-Brief.md` section 2): TX clock 12, TX data 11, RX clock 10, RX data 13 (S2: 7, 11,
+12, 9). The S3 driver used the S2 numbers by mistake, so the first PCB loopback received nothing
+(its receive pins were not wired to the chips). Fixed in libxmsg `e9b9193`. MEASURED afterwards on the
+PCB board with the MAX3490E chips, the loopback plug, the HDLC switches (5-way) all off and the
+MEGALINK switches (4-way) all on: `hdlc-loopback`, 126-byte frames, every frame back with a good FCS at
+115200 (1083 of 1083), 307200 (2851 of 2851) and 983000 bit/s (3334 of 3334). Not done: ND link, the
+carrier board's busy lines, its LEDs and button pins on the S3 (`board.cpp` still has S2 numbers for
+them: not checked).

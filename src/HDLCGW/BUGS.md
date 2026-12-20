@@ -59,8 +59,9 @@ relies on (read in `hal/esp32s3/include/hal/spi_ll.h`), so the same method is th
 GUESS, NOT VALIDATED until a driver runs.
 
 How to close: write the S3 receive driver (GDMA descriptor ring, same one-word-per-buffer rule and
-sentinel idea), then prove it with TX wired to RX on the same board (GPIO 7 to 12 clock, 11 to 9
-data) as was done on the S2 on 2026-11-08, then at 38400, 307200 and 983000 bit/s.
+sentinel idea), then prove it with TX wired to RX on the same board as was done on the S2 on 2026-11-08, then at
+307200 and 983000 bit/s. DONE 2026-12-21 on the carrier board through the MAX3490E chips (pins in
+`docs/S3-CORES.md`): the loopback passes at 115200, 307200 and 983000. Open: the ND link.
 
 ## B5 - XMSGGW: a login with an unknown user name stops the node task for 6 seconds
 

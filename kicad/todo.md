@@ -40,6 +40,22 @@ Everything we know so far is in [README.md](README.md) in this folder. Only open
    male-to-male cable is flipped at one end, and that the board plugs straight into the ND (no cable).
 10. Two `lib_symbol_mismatch` warnings in ERC (flattened MAX3490 symbol). Harmless, tidy later.
 
+## Next revision: status LEDs (asked by Ronny 2026-12-20)
+
+12. Wanted on the next board: LEDs for data and clock, for TX, RX and busy; and two LEDs in another
+    colour that the chip lights when it has detected TX and RX. Not designed yet. Reading of the
+    request (GUESS, NOT VALIDATED, to confirm with Ronny before any schematic change):
+    - Line LEDs, colour A: data TX, data RX, clock TX, clock RX, busy TX, busy RX = six LEDs, each
+      following its signal on the 3.3 V logic side of the MAX3490E (TP1 to TP4 nets, and the busy
+      chip's). They show the wire itself, with no firmware needed.
+    - Detect LEDs, colour B: two LEDs driven by two free GPIOs, lit by the firmware when it has
+      seen a live TX and a live RX (what "detected" means is open: clock present, or good frames).
+    - Busy needs its own MAX3490E (RBY 5/17 in, TBY 19/7 out, MEGALINK cards only); the board has
+      none today.
+    - Open: the six line LEDs need a driver (a fast signal cannot light an LED by itself at the
+      right brightness; a pulse stretcher so short bursts stay visible); two more GPIOs; LED colours;
+      which ones fit the S3 Mini's free pins.
+
 ## Not KiCad, but this board depends on it
 
 11. ESP32 firmware at 307.2 kbps or less is untested on this board (firmware lives in `src/`).

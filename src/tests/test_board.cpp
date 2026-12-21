@@ -718,6 +718,14 @@ static void hello_and_the_restart_reason(void)
     stub_rom_reset_reason = 1;
     board_print_restart(NULL);                               /* no output place: nothing, no crash */
 
+    /* The clock line. The PC clock is far past 2024, so the "set by NTP" branch runs here; the
+     * "not set" branch needs a clock before 2024 and cannot be reached on the PC (not tested). */
+    g_said.clear();
+    board_print_time(say_text);
+    CHECK(has(g_said, "Time: 20"));
+    CHECK(has(g_said, ", TZ "));
+    board_print_time(NULL);                                  /* no output place: nothing, no crash */
+
     g_said.clear();
     board_print_hardware(say_text);
     CHECK(has(g_said, "ESP32-S2-stub"));

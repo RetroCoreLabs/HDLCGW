@@ -100,6 +100,7 @@ void board_wifi_scan(void (*print)(const char *)) { print("SCAN-LIST\r\n"); }
 void board_wifi_show(void (*print)(const char *)) { print("SHOW-WIFI\r\n"); }
 void board_print_restart(void (*print)(const char *)) { print("restart-info\r\n"); }
 void board_print_hardware(void (*print)(const char *)) { print("hardware-info\r\n"); }
+void board_print_time(void (*print)(const char *)) { print("time-info\r\n"); }
 void board_firmware_report(char *out, size_t cap) { snprintf(out, cap, "slots-report\r\n"); }
 int board_firmware_switch(char *out, size_t cap) { snprintf(out, cap, "switching\r\n"); return 0; }
 

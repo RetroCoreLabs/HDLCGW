@@ -460,6 +460,33 @@ static const char *wifi_state_name(void)
     }
 }
 
+void wifi_task_get_summary(wifi_task_summary *out)
+{
+    wifi_settings c;
+
+    cfg_lock();
+    c = g_cfg;
+    cfg_unlock();
+
+    memset(out, 0, sizeof *out);
+    out->wifi_on = c.wifi_on;
+    out->wifi_connected = (WiFi.status() == WL_CONNECTED);
+    snprintf(out->ssid, sizeof out->ssid, "%s", c.ssid);
+    if (out->wifi_connected)
+    {
+        snprintf(out->ip, sizeof out->ip, "%s", WiFi.localIP().toString().c_str());
+        out->rssi = (int)WiFi.RSSI();
+    }
+    else
+    {
+        snprintf(out->ip, sizeof out->ip, "none");
+    }
+    out->tcp_mode = (wifi_task_tcp_mode)c.tcp_mode;
+    snprintf(out->host, sizeof out->host, "%s", c.host);
+    out->port = c.port;
+    out->peer_connected = g_peer_connected;
+}
+
 void wifi_task_print_status(void)
 {
     char ip[20];

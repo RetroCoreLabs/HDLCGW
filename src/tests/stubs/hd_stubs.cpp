@@ -102,6 +102,8 @@ int spi_tx_task_push(const uint8_t *, int n) { hd_pushed += n; return hd_push_rc
 wifi_task_stats hd_wifi_stats;
 std::string hd_wifi_calls;
 int hd_wifi_rc = 0;
+bool hd_wifi_join_ok = false;
+extern wifi_task_summary hd_wifi_summary;
 void wifi_task_get_stats(wifi_task_stats *out) { *out = hd_wifi_stats; }
 bool hd_mirror = false, hd_wireless = false;
 bool wifi_task_mirror(void) { return hd_mirror; }
@@ -119,6 +121,18 @@ int wifi_task_set_tcp(wifi_task_tcp_mode m, const char *host, uint16_t port)
 }
 void wifi_task_clear_settings(void) { hd_wifi_calls += "clear;"; }
 void wifi_task_print_status(void) { console_out_print("wifi-status\r\n"); }
+wifi_task_summary hd_wifi_summary;
+int hd_wifi_summary_calls = 0;
+void wifi_task_get_summary(wifi_task_summary *out)
+{
+    /* WIFI JOIN waits for the station; the third look at it says "connected" when the test asked. */
+    hd_wifi_summary_calls++;
+    *out = hd_wifi_summary;
+    if (hd_wifi_summary_calls > 2 && hd_wifi_join_ok && hd_wifi_summary.wifi_on)
+    {
+        out->wifi_connected = true;
+    }
+}
 void wifi_task_scan(void) { hd_wifi_calls += "scan;"; }
 void wifi_task_show(void) { hd_wifi_calls += "show;"; }
 void wifi_task_peer_debug(void) { hd_wifi_calls += "peer-debug;"; }
@@ -126,6 +140,8 @@ void wifi_task_peer_debug(void) { hd_wifi_calls += "peer-debug;"; }
 void hd_stubs_reset(void)
 {
     memset(hd_u32, 0, sizeof hd_u32);
+    memset(&g_sent_stats, 0, sizeof g_sent_stats);
+    memset(&g_received_stats, 0, sizeof g_received_stats);
     g_console_mode = CONSOLE_FORWARDING;
     g_loopback_enabled = g_echo_enabled = g_hdlc_mode = false;
     hd_rate = 38400;
@@ -133,6 +149,9 @@ void hd_stubs_reset(void)
     hd_set_rate_calls = 0;
     hd_wifi_calls.clear();
     hd_wifi_rc = 0;
+    memset(&hd_wifi_summary, 0, sizeof hd_wifi_summary);
+    hd_wifi_summary_calls = 0;
+    hd_wifi_join_ok = false;
     hd_mirror = hd_wireless = false;
     hd_sent_len = hd_sent_count = 0;
     hd_last_len = 0;

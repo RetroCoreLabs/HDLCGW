@@ -5,6 +5,7 @@
 #include "commands.h"
 #include "board.h"
 #include "board_idf.h"
+#include "cli_view.h"
 #include "hd_stubs.h"
 #include "test_util.h"
 
@@ -199,6 +200,141 @@ static void send_and_dump(void)
     CHECK(has(run("CLEAR"), ""));
 }
 
+/* The short and the full view, STATUS, WIFI JOIN, REMOTE, SETUP (Ronny, 2026-12-21). */
+static void views_and_status(void)
+{
+    fresh();
+    cli_set_advanced(false);
+
+    /* HELP: the short list by default, every command with ALL, and after ADVANCED ON. */
+    std::string h = run("HELP");
+    CHECK(has(h, "STATUS:"));
+    CHECK(has(h, "SETUP:"));
+    CHECK(has(h, "HELP ALL"));
+    CHECK(!has(h, "RXDMA"));
+    CHECK(!has(h, "PACKETGEN"));
+    h = run("HELP ALL");
+    CHECK(has(h, "RXDMA") && has(h, "PACKETGEN") && has(h, "STATUS:"));
+    CHECK(has(run("ADVANCED ON"), "View: full"));
+    CHECK(cli_advanced());
+    CHECK(has(run("HELP"), "RXDMA"));
+    CHECK(has(run("ADVANCED OFF"), "View: short"));
+    CHECK(!cli_advanced());
+    CHECK(has(run("ADVANCED MAYBE"), "ADVANCED ON or ADVANCED OFF"));
+    /* A command off the short list still works in the short view. */
+    CHECK(has(run("CLOCK"), "Transmit clock"));
+
+    /* STATUS, nothing happened yet: no frames, WiFi off, remote off. */
+    fresh();
+    std::string s = run("STATUS");
+    CHECK(has(s, "Line     WAIT"));
+    CHECK(has(s, "WiFi     off"));
+    CHECK(has(s, "Remote   off"));
+    CHECK(has(s, "Board    OK"));
+    CHECK(has(s, "Healthy."));
+
+    /* Frames seen, nothing bad: Line is OK. */
+    g_received_stats.total_frames = g_received_stats.ok_frames = 12;
+    g_sent_stats.total_frames = g_sent_stats.ok_frames = 3;
+    s = run("STATUS");
+    CHECK(has(s, "Line     OK"));
+    CHECK(has(s, "12 frames in, 3 out, 0 bad"));
+
+    /* A bad frame is a PROBLEM and the last line names it. */
+    g_received_stats.bad_frames = 2;
+    s = run("STATUS");
+    CHECK(has(s, "Line     PROBLEM"));
+    CHECK(has(s, "Look at: Line - 2 bad frames in"));
+    g_received_stats.bad_frames = 0;
+
+    /* A receive error counter alone is a PROBLEM too. */
+    hd_rx_stats.dma_errors = 1;
+    CHECK(has(run("STATUS"), "1 receive errors"));
+    hd_rx_stats.dma_errors = 0;
+
+    /* The clock stopped on purpose is off, not a fault. */
+    run("CLOCK OFF");
+    s = run("STATUS");
+    CHECK(has(s, "Line     off"));
+    CHECK(has(s, "Healthy."));
+    run("CLOCK ON");
+
+    /* WiFi on without a name is a PROBLEM; with a name and no IP it waits; connected is OK. */
+    hd_wifi_summary.wifi_on = true;
+    CHECK(has(run("STATUS"), "WiFi     PROBLEM"));
+    snprintf(hd_wifi_summary.ssid, sizeof hd_wifi_summary.ssid, "Net");
+    CHECK(has(run("STATUS"), "WiFi     WAIT"));
+    hd_wifi_summary.wifi_connected = true;
+    snprintf(hd_wifi_summary.ip, sizeof hd_wifi_summary.ip, "10.0.0.5");
+    hd_wifi_summary.rssi = -61;
+    CHECK(has(run("STATUS"), "Net, IP 10.0.0.5, -61 dBm"));
+
+    /* Remote: client dialling, client connected, server listening, frames dropped. */
+    hd_wifi_summary.tcp_mode = WIFI_TASK_TCP_CLIENT;
+    snprintf(hd_wifi_summary.host, sizeof hd_wifi_summary.host, "pc");
+    hd_wifi_summary.port = 10362;
+    CHECK(has(run("STATUS"), "Remote   WAIT"));
+    CHECK(has(run("STATUS"), "dialling pc:10362"));
+    hd_wifi_summary.peer_connected = true;
+    hd_wifi_stats.frames_to_peer = 7;
+    hd_wifi_stats.frames_from_peer = 5;
+    CHECK(has(run("STATUS"), "connected to pc:10362, 7 frames to, 5 from"));
+    hd_wifi_summary.tcp_mode = WIFI_TASK_TCP_SERVER;
+    hd_wifi_summary.port = 1362;
+    hd_wifi_summary.peer_connected = false;
+    CHECK(has(run("STATUS"), "listening on port 1362, no peer yet"));
+    hd_wifi_stats.dropped_to_peer = 4;
+    s = run("STATUS");
+    CHECK(has(s, "Remote   PROBLEM"));
+    CHECK(has(s, "Look at: Remote - 4 frames dropped"));
+}
+
+static void join_remote_setup(void)
+{
+    fresh();
+    /* WIFI JOIN stores name and password, turns WiFi on, connects, and waits for the address. */
+    CHECK(has(run("WIFI JOIN"), "WIFI JOIN <name> <password>"));
+    CHECK(hd_wifi_calls.empty());
+    hd_wifi_join_ok = true;
+    hd_wifi_summary.wifi_on = true;
+    snprintf(hd_wifi_summary.ip, sizeof hd_wifi_summary.ip, "10.0.0.9");
+    std::string r = run("WIFI JOIN Home secret pass");
+    CHECK(has(hd_wifi_calls, "ssid=Home;pass;enable;connect;"));
+    CHECK(has(r, "Joined. IP 10.0.0.9"));
+    /* Never joins: says so after the wait and names the likely causes. */
+    fresh();
+    r = run("WIFI JOIN Home pw");
+    CHECK(has(r, "Not joined after 15 s"));
+    CHECK(has(r, "2.4 GHz"));
+    /* A rejected name does not turn anything on. */
+    fresh();
+    hd_wifi_rc = -1;
+    r = run("WIFI JOIN Home pw");
+    CHECK(has(r, "The name must be"));
+    CHECK(!has(hd_wifi_calls, "enable"));
+
+    /* REMOTE: plain words for the TCP modes. */
+    fresh();
+    run("REMOTE 192.168.1.180 10362");
+    CHECK(has(hd_wifi_calls, "tcp=2,192.168.1.180,10362;"));
+    run("REMOTE SERVER 1400");
+    CHECK(has(hd_wifi_calls, "tcp=1,,1400;"));
+    run("REMOTE OFF");
+    CHECK(has(hd_wifi_calls, "tcp=0,"));
+    CHECK(has(run("REMOTE"), "wifi-status"));
+    /* Remote with WiFi off tells why nothing happens. */
+    hd_wifi_summary.tcp_mode = WIFI_TASK_TCP_CLIENT;
+    hd_wifi_summary.wifi_on = false;
+    CHECK(has(run("REMOTE pc 1"), "WiFi is off"));
+
+    /* SETUP is WIFI SETUP. */
+    fresh();
+    hd_wifi_setup_ok = false;
+    CHECK(has(run("SETUP"), "WIFI SETUP asks questions"));   /* the same answer as WIFI SETUP */
+    hd_wifi_setup_ok = true;
+    CHECK(!has(run("SETUP"), "asks questions"));
+}
+
 int main(void)
 {
     printf("[hd_commands]\n");
@@ -208,6 +344,8 @@ int main(void)
     switches();
     wifi_and_tcp();
     send_and_dump();
+    views_and_status();
+    join_remote_setup();
     CHECK_EQ(stub_nvs_open_handles(), 0);
     CHECK(stub_heap_guards_ok());
     TEST_DONE();

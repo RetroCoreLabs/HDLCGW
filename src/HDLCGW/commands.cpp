@@ -36,6 +36,7 @@
 #include "usb_tx_task.h"
 #include "wifi_task.h"
 #include "../common/board.h"
+#include "../common/cli_view.h"
 
 /* Transmit clock range, same limits as RC422Dev's setTXBaudRate(). The
  * SPI master divides 80 MHz, so any value in the range is reachable within
@@ -76,11 +77,20 @@ static void handle_tcp(const char *args);
 static void handle_mirror(const char *args);
 static void handle_wireless(const char *args);
 static void handle_firmware(const char *args);
+static void handle_status(const char *args);
+static const char *take_word(const char *args, char *word, int max);
+static void handle_setup(const char *args);
+static void handle_remote(const char *args);
+static void handle_advanced(const char *args);
 
 // clang-format off
 static const command COMMANDS[] =
 {
-    { "HELP",      "HELP [WIFI] - All commands, or only the WiFi and TCP ones", handle_help },
+    { "HELP",      "HELP [ALL|WIFI] - The short list, every command, or only the WiFi and TCP ones", handle_help },
+    { "STATUS",    "STATUS - One screen: line, WiFi, remote link and board, each OK, WAIT or PROBLEM", handle_status },
+    { "SETUP",     "SETUP - Guided WiFi setup: pick a network, type its password", handle_setup },
+    { "REMOTE",    "REMOTE <host> <port>|SERVER [port]|OFF - Carry the HDLC frames over TCP", handle_remote },
+    { "ADVANCED",  "ADVANCED ON|OFF - The full command list in HELP (every command works in both views)", handle_advanced },
     { "SEND",      "SEND <hex bytes> - Send raw bytes, no framing",          handle_send },
     { "BAUD",      "BAUD <value>|MAX|DEFAULT - Set the transmit clock (stored, shared with XMSGGW)", handle_baud },
     { "DOWNLOAD",  "DOWNLOAD - Restart into the ROM download mode (USB 303A:0002) to write a new firmware with no button", handle_download },
@@ -116,6 +126,15 @@ static const command COMMANDS[] =
 #define NUM_COMMANDS ((int)(sizeof(COMMANDS) / sizeof(COMMANDS[0])))
 
 /**
+ * @brief The commands HELP lists in the short view, in the order a newcomer needs them.
+ *
+ * Every command still works whatever this list says; the list only decides what HELP shows
+ * (cli_view.h). Ronny, 2026-12-21.
+ */
+static const char *const SHORT_LIST[] = { "SETUP", "STATUS", "REMOTE", "BAUD", "TZ", "INFO",
+                                          "RESET", "DOWNLOAD", "ADVANCED", "HELP", NULL };
+
+/**
  * @brief The WiFi and TCP part of HELP, one line per subcommand.
  *
  * The command table has room for one line per command; WIFI alone has nine
@@ -123,6 +142,8 @@ static const command COMMANDS[] =
  */
 static void print_wifi_help(void)
 {
+    console_out_println("  WIFI JOIN <name> <password> - Store, turn on and connect, then say if it worked");
+    console_out_println("                         (a name with spaces: use SETUP)");
     console_out_println(
         "WiFi and TCP (settings are kept in flash and survive a reset and a re-flash):");
     console_out_println(
@@ -170,6 +191,32 @@ static void handle_help(const char *args)
     if (args != NULL && (strcasecmp(args, "WIFI") == 0 || strcasecmp(args, "TCP") == 0))
     {
         print_wifi_help();
+        return;
+    }
+    if (args != NULL && strcasecmp(args, "ALL") == 0)
+    {
+        args = NULL;
+        console_out_println("Available commands:");
+        for (int i = 0; i < NUM_COMMANDS; i++)
+        {
+            console_out_printf("  %s: %s\r\n", COMMANDS[i].name, COMMANDS[i].help);
+        }
+        console_out_println("");
+        print_wifi_help();
+        return;
+    }
+    if (!cli_advanced() && (args == NULL || *args == '\0'))
+    {
+        console_out_println("Commands (HELP ALL lists every one; ADVANCED ON makes that the default):");
+        for (int i = 0; i < NUM_COMMANDS; i++)
+        {
+            if (cli_on_list(COMMANDS[i].name, SHORT_LIST))
+            {
+                console_out_printf("  %s: %s\r\n", COMMANDS[i].name, COMMANDS[i].help);
+            }
+        }
+        console_out_println("  WIFI JOIN <name> <password> - Connect to a WiFi network in one step");
+        console_out_println("First time: SETUP (or WIFI JOIN), then STATUS to see that all is OK.");
         return;
     }
     console_out_println("Available commands:");
@@ -856,6 +903,191 @@ static void handle_info(const char *args)
 }
 
 /**
+ * @brief STATUS command: one screen, four lines and a verdict (cli_view.h for the words).
+ *
+ * Line: the clock, the frames both ways and the errors. WiFi, Remote: from wifi_task_get_summary.
+ * Board: up time and the DMA memory check STAT already makes (BUGS.md B2).
+ *
+ * @param[in] args  Unused.
+ */
+static void handle_status(const char *args)
+{
+    char text[128];
+    spi_rx_task_stats rx;
+    wifi_task_summary w;
+    wifi_task_stats ws;
+    unsigned line_errors;
+    uint32_t up = (uint32_t)(millis() / 1000u);
+
+    (void)args;
+    spi_rx_task_get_stats(&rx);
+    wifi_task_get_summary(&w);
+    wifi_task_get_stats(&ws);
+    cli_status_begin();
+
+    line_errors = (unsigned)(rx.fifo_full + rx.dma_errors + rx.overflow);
+    if (!spi_tx_task_clock_enabled())
+    {
+        cli_status_line(console_out_print, "Line", CLI_STATE_OFF, "transmit clock stopped (CLOCK ON starts it)");
+    }
+    else if (g_received_stats.bad_frames > 0 || g_sent_stats.bad_frames > 0 || line_errors > 0)
+    {
+        snprintf(text, sizeof text, "%d bad frames in, %d bad out, %u receive errors (STAT has the detail)",
+                 g_received_stats.bad_frames, g_sent_stats.bad_frames, line_errors);
+        cli_status_line(console_out_print, "Line", CLI_STATE_PROBLEM, text);
+    }
+    else if (g_received_stats.total_frames == 0)
+    {
+        snprintf(text, sizeof text, "%u bit/s, no frame from the far end yet", (unsigned)spi_tx_task_bit_rate());
+        cli_status_line(console_out_print, "Line", CLI_STATE_WAIT, text);
+    }
+    else
+    {
+        snprintf(text, sizeof text, "%u bit/s, %d frames in, %d out, 0 bad", (unsigned)spi_tx_task_bit_rate(),
+                 g_received_stats.total_frames, g_sent_stats.total_frames);
+        cli_status_line(console_out_print, "Line", CLI_STATE_OK, text);
+    }
+
+    if (!w.wifi_on)
+    {
+        cli_status_line(console_out_print, "WiFi", CLI_STATE_OFF, "off (WIFI JOIN <name> <password> or SETUP)");
+    }
+    else if (w.ssid[0] == '\0')
+    {
+        cli_status_line(console_out_print, "WiFi", CLI_STATE_PROBLEM, "on, but no network name stored (SETUP)");
+    }
+    else if (w.wifi_connected)
+    {
+        snprintf(text, sizeof text, "%s, IP %s, %d dBm", w.ssid, w.ip, w.rssi);
+        cli_status_line(console_out_print, "WiFi", CLI_STATE_OK, text);
+    }
+    else
+    {
+        snprintf(text, sizeof text, "joining %s ...", w.ssid);
+        cli_status_line(console_out_print, "WiFi", CLI_STATE_WAIT, text);
+    }
+
+    if (w.tcp_mode == WIFI_TASK_TCP_OFF)
+    {
+        cli_status_line(console_out_print, "Remote", CLI_STATE_OFF, "off (REMOTE <host> <port> to carry the frames over TCP)");
+    }
+    else if (ws.dropped_to_peer > 0)
+    {
+        snprintf(text, sizeof text, "%u frames dropped on the way to the peer (STAT has the detail)",
+                 (unsigned)ws.dropped_to_peer);
+        cli_status_line(console_out_print, "Remote", CLI_STATE_PROBLEM, text);
+    }
+    else if (!w.wifi_connected)
+    {
+        cli_status_line(console_out_print, "Remote", CLI_STATE_WAIT, "waiting for WiFi");
+    }
+    else if (w.peer_connected)
+    {
+        if (w.tcp_mode == WIFI_TASK_TCP_CLIENT)
+        {
+            snprintf(text, sizeof text, "connected to %s:%u, %u frames to, %u from", w.host, (unsigned)w.port,
+                     (unsigned)ws.frames_to_peer, (unsigned)ws.frames_from_peer);
+        }
+        else
+        {
+            snprintf(text, sizeof text, "server port %u, peer connected, %u frames to, %u from", (unsigned)w.port,
+                     (unsigned)ws.frames_to_peer, (unsigned)ws.frames_from_peer);
+        }
+        cli_status_line(console_out_print, "Remote", CLI_STATE_OK, text);
+    }
+    else if (w.tcp_mode == WIFI_TASK_TCP_CLIENT)
+    {
+        snprintf(text, sizeof text, "dialling %s:%u, no answer yet", w.host, (unsigned)w.port);
+        cli_status_line(console_out_print, "Remote", CLI_STATE_WAIT, text);
+    }
+    else
+    {
+        snprintf(text, sizeof text, "listening on port %u, no peer yet", (unsigned)w.port);
+        cli_status_line(console_out_print, "Remote", CLI_STATE_WAIT, text);
+    }
+
+    if (board_dma_least() < BOARD_DMA_MARGIN)
+    {
+        cli_status_line(console_out_print, "Board", CLI_STATE_PROBLEM, "DMA memory low (BUGS.md B2; INFO has the detail)");
+    }
+    else
+    {
+        snprintf(text, sizeof text, "up %uh %02um, %u KB heap free", (unsigned)(up / 3600u), (unsigned)((up / 60u) % 60u),
+                 (unsigned)(ESP.getFreeHeap() / 1024u));
+        cli_status_line(console_out_print, "Board", CLI_STATE_OK, text);
+    }
+    cli_status_end(console_out_print);
+}
+
+/**
+ * @brief SETUP command: the guided WiFi setup (the same as WIFI SETUP).
+ * @param[in] args  Unused.
+ */
+static void handle_setup(const char *args)
+{
+    (void)args;
+    handle_wifi("SETUP");
+}
+
+/**
+ * @brief REMOTE command: plain words for TCP. REMOTE <host> <port> dials out (TCP CLIENT),
+ *        REMOTE SERVER [port] listens, REMOTE OFF stops, REMOTE alone shows the state.
+ * @param[in] args  See above.
+ */
+static void handle_remote(const char *args)
+{
+    char word[16];
+    char line[WIFI_TASK_HOST_MAX + 24];
+    wifi_task_summary w;
+
+    if (args == NULL || *args == '\0')
+    {
+        wifi_task_print_status();
+        return;
+    }
+    (void)take_word(args, word, (int)sizeof word);
+    if (strcasecmp(word, "SERVER") == 0 || strcasecmp(word, "OFF") == 0)
+    {
+        handle_tcp(args);
+    }
+    else
+    {
+        snprintf(line, sizeof line, "CLIENT %s", args);
+        handle_tcp(line);
+    }
+    wifi_task_get_summary(&w);
+    if (w.tcp_mode != WIFI_TASK_TCP_OFF && !w.wifi_on)
+    {
+        console_out_println("WiFi is off, so the remote link cannot start: WIFI JOIN <name> <password> or SETUP.");
+    }
+}
+
+/**
+ * @brief ADVANCED command: the full view (HELP lists every command) or the short one.
+ *        Not stored; the board starts in the short view.
+ * @param[in] args  ON, OFF, or empty to show the state.
+ */
+static void handle_advanced(const char *args)
+{
+    if (args != NULL && strcasecmp(args, "ON") == 0)
+    {
+        cli_set_advanced(true);
+    }
+    else if (args != NULL && strcasecmp(args, "OFF") == 0)
+    {
+        cli_set_advanced(false);
+    }
+    else if (args != NULL && *args != '\0')
+    {
+        console_out_println("ADVANCED ON or ADVANCED OFF");
+        return;
+    }
+    console_out_printf("View: %s. %s\r\n", cli_advanced() ? "full" : "short",
+                       cli_advanced() ? "HELP lists every command; ADVANCED OFF goes back."
+                                      : "Every command works; HELP ALL lists them, ADVANCED ON shows them by default.");
+}
+
+/**
  * @brief Copy the first word of args (up to a space) into word, return the rest.
  * @param[in]  args  Text after the command name.
  * @param[out] word  Receives the word, NUL terminated.
@@ -882,6 +1114,58 @@ static const char *take_word(const char *args, char *word, int max)
     return args;
 }
 
+/** @brief How long WIFI JOIN waits for the station to get an address, ms. */
+#define JOIN_WAIT_MS 15000u
+
+/**
+ * @brief WIFI JOIN <name> <password>: store both, turn WiFi on, connect, and say how it went.
+ *
+ * One command in place of SSID, PASS, ON and a look at STATUS. WIFI CONNECT alone did not turn
+ * WiFi on, so on 2026-12-21 a board stayed OFF after "Reconnecting" and looked like a wrong
+ * password. The name is the first word, so a name with spaces needs SETUP.
+ *
+ * @param[in] args  "<name> <password>", the password may be left out for an open network.
+ */
+static void join_wifi(const char *args)
+{
+    char name[WIFI_TASK_SSID_MAX + 1];
+    const char *pass;
+    wifi_task_summary s;
+
+    if (args == NULL || *args == '\0')
+    {
+        console_out_println("WIFI JOIN <name> <password> (a name with spaces: use SETUP)");
+        return;
+    }
+    pass = take_word(args, name, (int)sizeof name);
+    if (wifi_task_set_ssid(name) != 0)
+    {
+        console_out_printf("The name must be 1..%d characters.\r\n", WIFI_TASK_SSID_MAX);
+        return;
+    }
+    if (wifi_task_set_pass(pass) != 0)
+    {
+        console_out_printf("The password is at most %d characters.\r\n", WIFI_TASK_PASS_MAX);
+        return;
+    }
+    wifi_task_set_enabled(true);
+    wifi_task_connect_now();
+    console_out_printf("Joining \"%s\" ...\r\n", name);
+    for (uint32_t waited = 0; waited < JOIN_WAIT_MS; waited += 250u)
+    {
+        wifi_task_get_summary(&s);
+        if (s.wifi_connected)
+        {
+            console_out_printf("Joined. IP %s, signal %d dBm. Stored: it joins again after every reset.\r\n",
+                               s.ip, s.rssi);
+            return;
+        }
+        delay(250);
+    }
+    console_out_println("Not joined after 15 s. Wrong name or password, or the network is 5 GHz only "
+                        "(the board needs 2.4 GHz). WIFI SCAN lists what it can see; STATUS shows the state.");
+}
+
 /**
  * @brief WIFI command (HDLCGW addition): station settings and state.
  *        Settings are kept in NVS and survive a reset.
@@ -900,7 +1184,11 @@ static void handle_wifi(const char *args)
     }
     rest = take_word(args, word, (int)sizeof(word));
 
-    if (strcasecmp(word, "SSID") == 0)
+    if (strcasecmp(word, "JOIN") == 0)
+    {
+        join_wifi(rest);
+    }
+    else if (strcasecmp(word, "SSID") == 0)
     {
         if (wifi_task_set_ssid(rest) != 0)
         {

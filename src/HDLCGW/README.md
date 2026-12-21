@@ -182,6 +182,23 @@ the reply; repeat `--command` for several. The full wire format is described in 
 between frames. The prompt is `HDLC#` (`HDLC@` while `DEBUG HDLC` is on, with `>` after it while `DEBUG ECHO` is on). `EXIT` goes back to forwarding mode. Programs should not
 use this; use control frames.
 
+## Short and full command list
+
+The text console starts in the short view. `HELP` lists only what a newcomer needs, and every
+other command still works. `HELP ALL` lists everything; `ADVANCED ON` makes that the default
+until the next restart (the view is not stored on purpose).
+
+- `SETUP`: guided WiFi setup (scan, pick a network, type the password).
+- `WIFI JOIN <name> <password>`: store, turn WiFi on, connect, and say if it worked, in one step.
+  A network name with spaces needs `SETUP`.
+- `REMOTE <host> <port>`, `REMOTE SERVER [port]`, `REMOTE OFF`: carry the HDLC frames over TCP
+  (the same as `TCP CLIENT`, `TCP SERVER`, `TCP OFF`).
+- `STATUS`: one screen with the line, WiFi, the remote link and the board, each `OK`, `WAIT`,
+  `PROBLEM` or `off`, and a last line `Healthy.` or `Look at: <first problem>`. `STAT` is
+  unchanged and has the detail.
+
+Not done yet: grouped `STAT` topics, XMSGGW's version of the short view, firmware update from GitHub.
+
 ## Commands
 
 The same commands work in the text console and in a COMMAND control frame. Names are not case

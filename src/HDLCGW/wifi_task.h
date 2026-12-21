@@ -206,6 +206,26 @@ void wifi_task_show(void);
  */
 void wifi_task_peer_debug(void);
 
+/** @brief What STATUS needs to know about WiFi and the remote link, in one copy. */
+typedef struct
+{
+    bool wifi_on;                           /**< the user turned WiFi on (WIFI ON / JOIN) */
+    bool wifi_connected;                    /**< the station has an IP */
+    char ssid[WIFI_TASK_SSID_MAX + 1];      /**< stored network name, empty when none */
+    char ip[20];                            /**< station address, "none" when not connected */
+    int rssi;                               /**< signal in dBm, 0 when not connected */
+    wifi_task_tcp_mode tcp_mode;            /**< off, server or client */
+    char host[WIFI_TASK_HOST_MAX + 1];      /**< client target host */
+    uint16_t port;                          /**< server port or client target port */
+    bool peer_connected;                    /**< a TCP peer is connected now */
+} wifi_task_summary;
+
+/**
+ * @brief Copy the WiFi and TCP state for STATUS.
+ * @param[out] out  Receives the state; must not be NULL.
+ */
+void wifi_task_get_summary(wifi_task_summary *out);
+
 /**
  * @brief Snapshot of the counters.
  * @param[out] out  Receives the counters; must not be NULL.

@@ -312,6 +312,14 @@ bool board_ask_wifi(const board_ask_ops *ops);
 void board_print_restart(void (*print)(const char *text));
 
 /**
+ * @brief Print the clock: the local date and time and the time zone, or "not set"
+ *        when NTP has not answered yet (the board has no clock of its own). For
+ *        INFO in both firmwares, so the NTP result can be read from the console.
+ * @param[in] print  Where the line goes.
+ */
+void board_print_time(void (*print)(const char *text));
+
+/**
  * @brief Limit the WiFi station to 802.11b. Call after WiFi.mode(WIFI_STA)
  *        and before WiFi.begin(), in both firmwares.
  *

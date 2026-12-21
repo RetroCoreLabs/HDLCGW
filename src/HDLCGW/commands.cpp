@@ -842,6 +842,7 @@ static void handle_info(const char *args)
     (void)args;
     console_out_printf("Build: %s %s\r\n", __DATE__, __TIME__);
     board_print_restart(console_out_print);
+    board_print_time(console_out_print);
     console_out_printf("FreeRTOS version: %s\r\n", tskKERNEL_VERSION_NUMBER);
     console_out_printf("ESP-IDF: %s\r\n", ESP.getSdkVersion());
     board_print_hardware(console_out_print);

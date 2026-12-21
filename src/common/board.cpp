@@ -10,6 +10,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include <strings.h>
 
 #include <Arduino.h>
@@ -1413,6 +1414,32 @@ int board_hello_hardware(char *out, size_t size)
     }
     n += m;
     return (n >= (int)size) ? (int)size - 1 : n;
+}
+
+void board_print_time(void (*print)(const char *text))
+{
+    char text[160];
+    char tz[BOARD_TZ_SIZE];
+    char when[40];
+    time_t t = time(NULL);
+
+    if (print == NULL)
+    {
+        return;
+    }
+    board_timezone(tz, sizeof tz);
+    if (t > (time_t)1704067200)   /* 2024-01-01 00:00:00 UTC: the clock was set by NTP */
+    {
+        struct tm tmv;
+        localtime_r(&t, &tmv);
+        (void)strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &tmv);
+    }
+    else
+    {
+        (void)snprintf(when, sizeof when, "not set (no time from NTP yet)");
+    }
+    (void)snprintf(text, sizeof text, "Time: %s, TZ %s\r\n", when, tz);
+    print(text);
 }
 
 void board_print_restart(void (*print)(const char *text))

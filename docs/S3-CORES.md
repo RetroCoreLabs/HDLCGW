@@ -4,6 +4,21 @@ Written 2026-12-20. The S3 has two cores, the S2 has one. This page says what is
 only a guess, and what the firmware can do about it today. Every line is marked **checked**
 (read in the code or the SDK files, or measured on the S2 board) or **GUESS, NOT VALIDATED**.
 
+<!-- contents: written by src/tools/gen_toc.py, do not edit by hand -->
+**Contents**
+
+- [What is checked](#what-is-checked)
+- [What the S2 board measured (2026-12-19, no ND connected)](#what-the-s2-board-measured-2026-12-19-no-nd-connected)
+- [The setting](#the-setting)
+- [Why LINE1 is the proposal (GUESS, NOT VALIDATED)](#why-line1-is-the-proposal-guess-not-validated)
+- [Risks found by reading the code (GUESS, NOT VALIDATED until measured on two cores)](#risks-found-by-reading-the-code-guess-not-validated-until-measured-on-two-cores)
+- [How to settle it when S3 boards and the S3 line driver exist](#how-to-settle-it-when-s3-boards-and-the-s3-line-driver-exist)
+- [First run on a real S3, 2026-12-20 (LOLIN S3 Mini, 4 MB flash, 2 MB PSRAM)](#first-run-on-a-real-s3-2026-12-20-lolin-s3-mini-4-mb-flash-2-mb-psram)
+- [S3 line driver and loopback, 2026-12-20](#s3-line-driver-and-loopback-2026-12-20)
+- [Carrier board pins on the S3, and the PCB loopback, 2026-12-21](#carrier-board-pins-on-the-s3-and-the-pcb-loopback-2026-12-21)
+
+<!-- /contents -->
+
 ## What is checked
 
 - **S3 build setup (checked in the Arduino core 3.3.12 sdkconfig):** the WiFi task, the lwIP

@@ -24,6 +24,7 @@ and speaks the same host protocol, so the same PC tools drive both.
 - [Quick start](#quick-start)
 - [Building from source](#building-from-source)
 - [Talking to the board](#talking-to-the-board)
+- [The text console](#the-text-console)
 - [Commands](#commands)
 - [WiFi and TCP](#wifi-and-tcp)
 - [Current limitations](#current-limitations)

@@ -10,6 +10,8 @@ PCB 3023 MegaLink, not in this phase), and a dropped COMPLETE frame is resent by
 <!-- contents: written by src/tools/gen_toc.py, do not edit by hand -->
 **Contents**
 
+- [B7 - ESP32-S3: the line clock cannot go below about 78 kbit/s](#b7---esp32-s3-the-line-clock-cannot-go-below-about-78-kbits)
+- [B6 - ESP32-S3: the line receive driver (written 2026-12-20, loopback passes; CLOSED when pushed and the ND link is tried)](#b6---esp32-s3-the-line-receive-driver-written-2026-12-20-loopback-passes-closed-when-pushed-and-the-nd-link-is-tried)
 - [B5 - XMSGGW: a login with an unknown user name stops the node task for 6 seconds](#b5---xmsggw-a-login-with-an-unknown-user-name-stops-the-node-task-for-6-seconds)
 - [B3 - XMSGGW: the file-command slot stayed busy after the telnet session left (not reproduced)](#b3---xmsggw-the-file-command-slot-stayed-busy-after-the-telnet-session-left-not-reproduced)
 - [B4 - XMSGGW file reads stop at a page the file does not have (SINTRAN error 18)](#b4---xmsggw-file-reads-stop-at-a-page-the-file-does-not-have-sintran-error-18)

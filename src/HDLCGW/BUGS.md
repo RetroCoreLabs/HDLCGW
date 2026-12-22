@@ -3,7 +3,7 @@
 Every defect that is known and not fixed at its root is listed here by name, with what was
 measured. A defect leaves this file only when the cause is fixed and a bench run shows it gone.
 
-Five open defects: [B7](#b7---esp32-s3-the-line-clock-cannot-go-below-about-78-kbits) (2026-12-20), [B6](#b6---esp32-s3-the-line-has-no-receive-driver) (2026-12-20), [B5](#b5---xmsggw-a-login-with-an-unknown-user-name-stops-the-node-task-for-6-seconds) (2026-12-19), [B1](#b1---a-second-s2-mini-com20-drops-off-usb-under-traffic) (2026-11-14) and [B3](#b3---xmsggw-the-file-command-slot-stayed-busy-after-the-telnet-session-left-not-reproduced) (2026-11-24, not reproduced). One known capacity limit, L1 below, kept by Ronny's
+Five open defects: [B7](#b7---esp32-s3-the-line-clock-cannot-go-below-about-78-kbits) (2026-12-20), [B6](#b6---esp32-s3-the-line-receive-driver-written-2026-12-20-loopback-passes-closed-when-pushed-and-the-nd-link-is-tried) (2026-12-20), [B5](#b5---xmsggw-a-login-with-an-unknown-user-name-stops-the-node-task-for-6-seconds) (2026-12-19), [B1](#b1---a-second-s2-mini-com20-drops-off-usb-under-traffic) (2026-11-14) and [B3](#b3---xmsggw-the-file-command-slot-stayed-busy-after-the-telnet-session-left-not-reproduced) (2026-11-24, not reproduced). One known capacity limit, L1 below, kept by Ronny's
 decision: this phase of the design stops at 307200 bit/s (983000 needs the BUSY signal of the
 PCB 3023 MegaLink, not in this phase), and a dropped COMPLETE frame is resent by the host.
 

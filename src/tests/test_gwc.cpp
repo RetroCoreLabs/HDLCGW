@@ -184,6 +184,10 @@ static void a_command_answers_the_question_by_being_one(void)
     r = say(0, "NODE 65536\r");
     CHECK(has(r, "NODE takes a number from 1 to 65535"));
     CHECK_EQ(settings_node(), 77);
+    /* The question was dropped by the first NODE: a number typed now is no answer to it. */
+    r = say(0, "102\r", 100);
+    CHECK(has(r, "Unknown command '102'"));
+    CHECK_EQ(settings_node(), 77);
     everybody_leaves();
 }
 
@@ -198,12 +202,21 @@ static void an_ordinary_user_may_not_do_admin_things(void)
     std::string r = say(0, "bobpw\r");
     CHECK(has(r, "Logged in."));
     CHECK(!has(r, "This gateway has no node number"));     /* only an admin is asked */
-    const char *refused[] = { "USERS", "BAUD 9600", "NODE 5", "FIRMWARE SWITCH", "RESTART" };
+    /* The administrator's commands do not exist for a user: the same answer as for a word
+     * that is no command, from whichever table the command comes (the console core's USERS,
+     * the gateway's BAUD, this console's NODE and RESTART). Nothing is posted to the console
+     * task for them. */
+    int posted = g_job_runs;
+    const char *refused[] = { "USERS", "BAUD 9600", "NODE 5", "RESTART", "CLOC OFF" };
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++)
     {
         r = say(0, (std::string(refused[i]) + "\r").c_str(), 100);
-        CHECK(has(r, "not allowed"));
+        CHECK(has(r, "Unknown command"));
     }
+    /* FIRMWARE is every user's to look at; its SWITCH is the administrator's. */
+    r = say(0, "FIRMWARE SWITCH\r", 100);
+    CHECK(has(r, "FIRMWARE has no 'SWITCH'."));
+    CHECK_EQ(g_job_runs, posted);
     CHECK_EQ(settings_node(), 0);
     /* STAT is allowed for a user and runs through the job runner. */
     int runs = g_job_runs;
@@ -211,7 +224,87 @@ static void an_ordinary_user_may_not_do_admin_things(void)
     CHECK(has(r, "Line 38400 bit/s"));
     CHECK_EQ(g_job_runs, runs + 1);
     r = say(0, "FROBNICATE\r", 100);
-    CHECK(has(r, "unknown command; HELP lists them"));
+    CHECK(has(r, "Unknown command 'FROBNICATE'. HELP lists the commands."));
+    everybody_leaves();
+}
+
+/* One list for every table (2026-12-22): the console core's commands, the file commands, this
+ * console's own and the gateway's are found, explained and checked for rights by one engine
+ * (libxmsg cli/cli.h). */
+static void one_list_of_commands_from_four_tables(void)
+{
+    start_clean();
+    CHECK_EQ(gw_console_init(), 0);
+    add_user("bob", "bobpw", AUTH_LEVEL_USER);
+    fw_tel_open(0);
+    fw_tel_open(1);
+    run(60);
+    admin_login(0, "newpass1");
+    say(1, "bob\r");
+    say(1, "bobpw\r");
+
+    /* Plain HELP is the short list with this gateway's own last lines; HELP ALL has every
+     * table's rows under headings. */
+    std::string r = say(0, "HELP\r", 100);
+    CHECK(has(r, "XMSGGW - the commands you need (HELP ALL lists every one)"));
+    CHECK(has(r, "CONNECT") && has(r, "STATUS") && has(r, "NODE") && has(r, "WIFI"));
+    CHECK(has(r, "First time: SETUP, NODE <n>, RESTART, then STATUS."));
+    CHECK(!has(r, "  SINTRAN  ") && !has(r, "LIST-FILES"));
+    r = say(0, "HELP ALL\r", 100);
+    CHECK(has(r, "XMSGGW - every command"));
+    CHECK(has(r, "Sessions and systems") && has(r, "Files on a SINTRAN machine"));
+    CHECK(has(r, "  CONNECT  ") && has(r, "  LIST-FILES  ") && has(r, "  SINTRAN  ")
+          && has(r, "  BAUD  ") && has(r, "  RESTART  ") && has(r, "  USERS  ") && has(r, "  NODE  "));
+    /* A user's list has no administrator's command from any of the tables. */
+    r = say(1, "HELP ALL\r", 100);
+    CHECK(has(r, "CONNECT") && has(r, "LIST-FILES") && has(r, "STATUS") && has(r, "FIRMWARE"));
+    CHECK(!has(r, "  BAUD  ") && !has(r, "  SINTRAN  ") && !has(r, "  RESTART  ")
+          && !has(r, "  USERS  ") && !has(r, "  NODE  "));
+    /* A short form of a gateway command: found by the console, run by the console task. */
+    int runs = g_job_runs;
+    r = say(0, "bau\r", 100);
+    CHECK_EQ(g_job_runs, runs + 1);
+    CHECK(!has(r, "Unknown command"));
+    r = say(1, "statu\r", 100);
+    CHECK_EQ(g_job_runs, runs + 2);
+    CHECK(has(r, "Line ") && has(r, "Board "));
+
+    /* A start that fits commands of three tables is listed, and nothing runs. */
+    r = say(0, "LI\r", 100);
+    CHECK(has(r, "'LI' fits more than one: LIST, LIST-FILES, LINK. Type more of the word."));
+    CHECK_EQ(g_job_runs, runs + 2);
+
+    /* Help for a gateway command is written at once, to the user who asked, with the limits
+     * of this chip; the console task is not asked. */
+    r = say(0, "BAUD ?\r", 100);
+    /* (The test line is a 7-bit one, so [ | ] come out as < ! >: the console's rule for
+     * Norwegian TDV terminals holds for the engine's text too.) */
+    CHECK(has(r, "BAUD <<bit/s>!MAX!DEFAULT>") && has(r, "Line speed") && has(r, "BAUD MAX"));
+    CHECK_EQ(g_job_runs, runs + 2);
+    r = say(1, "wifi ?\r", 100);
+    CHECK(has(r, "WIFI SCAN") && !has(r, "WIFI JOIN <name>"));
+
+    /* What is for the USB console is refused on telnet, also for the administrator; a
+     * command that cannot be undone needs its full name. */
+    r = say(0, "WIFI SHOW\r", 100);
+    CHECK(has(r, "WIFI SHOW is for the USB console only."));
+    r = say(0, "TERM CONNECT 100\r", 100);
+    CHECK(has(r, "TERM is for the USB console only."));
+    r = say(0, "FIRMWARE SWIT\r", 100);
+    CHECK(has(r, "Type SWITCH in full"));
+    r = say(0, "RESTAR\r", 100);
+    CHECK(has(r, "Type RESTART in full"));
+    CHECK_EQ(g_job_runs, runs + 2);
+
+    /* The view is each user's own, and a posted command runs with it: the administrator's
+     * STATUS has the extra lines after ADVANCED ON, the user's does not. */
+    std::string short_status = say(0, "STATUS\r", 100);
+    r = say(0, "ADVANCED ON\r", 100);
+    CHECK(has(r, "View: full."));
+    std::string full_status = say(0, "STATUS\r", 100);
+    CHECK(full_status.size() > short_status.size());
+    std::string bobs = say(1, "STATUS\r", 100);
+    CHECK(bobs.size() < full_status.size());
     everybody_leaves();
 }
 
@@ -292,6 +385,7 @@ int main(void)
     admin_is_asked_for_the_node_number();
     a_command_answers_the_question_by_being_one();
     an_ordinary_user_may_not_do_admin_things();
+    one_list_of_commands_from_four_tables();
     two_users_see_each_other_in_who();
     exit_closes_the_connection();
     CHECK(stub_heap_guards_ok());

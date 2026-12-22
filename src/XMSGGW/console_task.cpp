@@ -83,6 +83,7 @@ typedef enum { JOB_IDLE = 0, JOB_POSTED, JOB_DONE } job_state;
 static volatile job_state g_job_state = JOB_IDLE;
 static volatile bool g_job_cancelled = false;
 static int g_job_place = -1;
+static uint8_t g_job_rights = 0;   /* CLI_CALL_* of the user who typed the posted line */
 #define JOB_LINE_MAX 256
 static char g_job_line[JOB_LINE_MAX + 1];
 static char *g_job_text = NULL;                    /* JOB_TEXT_MAX, PSRAM */
@@ -524,7 +525,7 @@ static void run_job(void)
         return;
     }
     console_out_capture_begin(g_job_text, JOB_TEXT_MAX);
-    commands_process(g_job_line);
+    commands_run(g_job_line, g_job_rights);
     (void)console_out_capture_end();
     g_job_state = JOB_DONE;
 }
@@ -557,7 +558,7 @@ bool console_task_usb_take_lost(void)
     return lost;
 }
 
-bool console_task_job_post(int place, const char *line)
+bool console_task_job_post(int place, const char *line, uint8_t rights)
 {
     size_t n;
     if (g_job_state != JOB_IDLE || g_job_text == NULL || line == NULL)
@@ -572,6 +573,7 @@ bool console_task_job_post(int place, const char *line)
     memcpy(g_job_line, line, n);
     g_job_line[n] = '\0';
     g_job_place = place;
+    g_job_rights = rights;
     g_job_cancelled = false;
     g_job_state = JOB_POSTED;
     return true;

@@ -50,32 +50,44 @@ typedef enum
 
 /* How a file is written, shared by the three commands' HELP <command> text. */
 #define FILE_NAME_RULES \
-    "  Write the file as SINTRAN does:  machine(user(password)).NAME:TYPE\r\n" \
-    "  Leave out (password): the stored one is used for your SINTRAN user.\r\n" \
-    "  Leave out (user):     your SINTRAN account is used (admin: SINTRAN).\r\n" \
-    "  :TYPE alone selects every file of that type.\r\n" \
-    "  The escape key stops a command that is running.\r\n"
+    "Write the file as SINTRAN does:  machine(user(password)).NAME:TYPE\n" \
+    "Leave out (password): the stored one is used for your SINTRAN user.\n" \
+    "Leave out (user):     your SINTRAN account is used (admin: SINTRAN).\n" \
+    ":TYPE alone selects every file of that type.\n" \
+    "The escape key stops a command that is running.\n"
 
-const ConsoleCommandInfo FILE_CONSOLE_COMMANDS[FILE_CONSOLE_COMMAND_COUNT] = {
-    { "LIST-FILES", AUTH_LEVEL_USER, "list files on a SINTRAN machine",
-      "LIST-FILES machine(user(password)).NAME:TYPE\r\n" FILE_NAME_RULES
-      "  Examples:\r\n"
-      "    LIST-FILES D100(SYSTEM)              every file of SYSTEM on D100\r\n"
-      "    LIST-FILES D100(SYSTEM).:MODE        every MODE file\r\n"
-      "    LIST-FILES D102(RONNY(secret))       with a password\r\n"
-      "    LIST-FILES D100                      your own SINTRAN user's files\r\n"
-      "    LIST-FILES D100 SYSTEM :SYMB         the same with spaces\r\n" },
-    { "FILE-STAT", AUTH_LEVEL_USER, "size, dates and use count of files",
-      "FILE-STAT machine(user(password)).NAME:TYPE\r\n" FILE_NAME_RULES
-      "  Examples:\r\n"
-      "    FILE-STAT D100(SYSTEM).CHATKT:MODE   one file\r\n"
-      "    FILE-STAT D100(SYSTEM).:MODE         every MODE file\r\n"
-      "    FILE-STAT D100(SYSTEM)               every file\r\n" },
-    { "COPY-TERM", AUTH_LEVEL_USER, "show a file here (bit 7 cleared)",
-      "COPY-TERM machine(user(password)).NAME:TYPE\r\n" FILE_NAME_RULES
-      "  Example:\r\n"
-      "    COPY-TERM D100(SYSTEM).LOAD-MODE:MODE\r\n" },
+static const char *const FILE_GROUPS[] = { "Files on a SINTRAN machine", NULL };
+
+/* No functions in these rows: file_console_command() runs them (file_console.h). */
+static const CliCommand FILE_COMMANDS[] = {
+    { "LIST-FILES", 0, 0, "machine(user(password)).NAME:TYPE", "List files on a SINTRAN machine",
+      FILE_NAME_RULES
+      "Examples:\n"
+      "  LIST-FILES D100(SYSTEM)              every file of SYSTEM on D100\n"
+      "  LIST-FILES D100(SYSTEM).:MODE        every MODE file\n"
+      "  LIST-FILES D102(RONNY(secret))       with a password\n"
+      "  LIST-FILES D100                      your own SINTRAN user's files\n"
+      "  LIST-FILES D100 SYSTEM :SYMB         the same with spaces",
+      NULL, NULL, NULL },
+    { "FILE-STAT", 0, 0, "machine(user(password)).NAME:TYPE", "Size, dates and use count of files",
+      FILE_NAME_RULES
+      "Examples:\n"
+      "  FILE-STAT D100(SYSTEM).CHATKT:MODE   one file\n"
+      "  FILE-STAT D100(SYSTEM).:MODE         every MODE file\n"
+      "  FILE-STAT D100(SYSTEM)               every file",
+      NULL, NULL, NULL },
+    /* The long spelling SINTRAN users know; works typed in full, listed once as FILE-STAT. */
+    { "FILE-STATISTICS", 0, CLI_HIDDEN, "machine(user(password)).NAME:TYPE", "The same as FILE-STAT", NULL,
+      NULL, NULL, NULL },
+    { "COPY-TERM", 0, 0, "machine(user(password)).NAME:TYPE", "Show a file here (bit 7 cleared)",
+      FILE_NAME_RULES
+      "Example:\n"
+      "  COPY-TERM D100(SYSTEM).LOAD-MODE:MODE",
+      NULL, NULL, NULL },
+    CLI_END
 };
+
+const CliTable FILE_CONSOLE_TABLE = { FILE_COMMANDS, FILE_GROUPS, false };
 
 static file_console_resolve s_resolve = NULL;
 static uint16_t s_own = 0;

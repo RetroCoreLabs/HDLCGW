@@ -3,10 +3,15 @@
 **                                                                       **
 ** This file holds HDLCGW's command TABLE and the handlers the rows name. **
 ** Finding a command, sub-commands, HELP, "?", shortened words and the   **
-** "did you mean" answer are all done by the shared engine               **
-** (../common/cli.h), from the table alone. To add a command: write its  **
-** handler and add one row to the table at the END of this file (it sits **
-** there so no handler needs a declaration ahead of it).                 **
+** "did you mean" answer are all done by the command engine in libxmsg   **
+** (libxmsg/cli/cli.h), from the table alone. XMSGGW and the telnet      **
+** console use the same engine. To add a command: write its handler and  **
+** add one row to the table at the END of this file (it sits there so no **
+** handler needs a declaration ahead of it).                             **
+**                                                                       **
+** Every handler has the engine's shape, (call, args). HDLCGW has one    **
+** console, so the handlers write with console_out_* and leave the call  **
+** unnamed and unused; only HELP and the BAUD explanation read it.       **
 **                                                                       **
 ** The command set started as the one RC422Dev (the Pico version of this **
 ** gateway) has, so the same host software and the same habits work on   **
@@ -50,7 +55,7 @@
 #include "usb_tx_task.h"
 #include "wifi_task.h"
 #include "../common/board.h"
-#include "../common/cli.h"
+#include "libxmsg/cli/cli.h"
 #include "../common/cli_view.h"
 
 /* Transmit clock range, same limits as RC422Dev's setTXBaudRate(). The
@@ -73,6 +78,22 @@ static bool wants_everything(void)
 {
     return cli_advanced() || console_out_in_reply();
 }
+
+/**
+ * @brief The engine's print function: everything goes through console_out, which prints on the
+ *        text console and collects the text into REPLY frames inside a control command.
+ * @param[in] ctx   Unused: HDLCGW has one console.
+ * @param[in] text  NUL-terminated text.
+ */
+static void out_print(void *ctx, const char *text)
+{
+    (void)ctx;
+    console_out_print(text);
+}
+
+/** @brief A call with only the print function set, for the engine's layout helpers
+ *         (cli_field, cli_heading) in code that has no call of its own. Const: no RAM. */
+static const CliCall OUT_CALL = { NULL, NULL, out_print, 0 };
 
 /**
  * @brief Parse pairs of hex digits (spaces allowed) into bytes.
@@ -231,7 +252,7 @@ static int build_frame(const uint8_t *data, int n, uint8_t *frame)
  * @brief SEND command: raw bytes onto the line, no flags, no FCS.
  * @param[in] args  Rest of the line, or NULL.
  */
-static void handle_send(const char *args)
+static void handle_send(const CliCall *, const char *args)
 {
     uint8_t bytes[CMD_MAX_BYTES];
     int n = (args == NULL) ? -1 : parse_hex(args, bytes, CMD_MAX_BYTES);
@@ -289,7 +310,7 @@ static void blink_tick(TimerHandle_t timer)
  * @brief BLINK command: VERYSLOW, SLOW (default), FAST, VERYFAST, ON or OFF.
  * @param[in] args  Rest of the line, or NULL.
  */
-static void handle_blink(const char *args)
+static void handle_blink(const CliCall *, const char *args)
 {
     /* Half-periods in ms: how long the LED stays on, then off. */
     static const struct
@@ -342,7 +363,7 @@ static void handle_blink(const char *args)
  *        written over USB without holding 0 and pressing RST. It needs RST afterwards to run.
  * @param[in] args  Unused.
  */
-static void handle_download(const char *args)
+static void handle_download(const CliCall *, const char *args)
 {
     (void)args;
     console_out_println("Restarting into the download mode; the board then shows as USB 303A:0002.");
@@ -356,7 +377,7 @@ static void handle_download(const char *args)
  *        made, so a new setting is used after RESET. The same command as XMSGGW's.
  * @param[in] args  FLOAT, LINE1, LINE0, DEFAULT, or NULL to show.
  */
-static void handle_cores(const char *args)
+static void handle_cores(const CliCall *, const char *args)
 {
     if (args != NULL && *args != '\0')
     {
@@ -386,7 +407,7 @@ static void handle_cores(const char *args)
  *        Stored, so it survives RESET and is the same in XMSGGW.
  * @param[in] args  The zone, DEFAULT, or NULL / empty to show.
  */
-static void handle_tz(const char *args)
+static void handle_tz(const CliCall *, const char *args)
 {
     char tz[BOARD_TZ_SIZE];
 
@@ -404,18 +425,22 @@ static void handle_tz(const char *args)
     console_out_printf("Time zone: %s\r\n", tz);
 }
 
-/** @brief The BAUD options, in words: what each form does and the limits. */
-static void baud_help(void)
+/**
+ * @brief The BAUD options, in words: what each form does and the limits of this chip. The
+ *        engine calls it for BAUD ? and HELP BAUD (the row's `explain`).
+ * @param[in] call  Where the text goes (cli_printf).
+ */
+static void baud_help(const CliCall *call)
 {
-    console_out_println("BAUD sets the clock this board SENDS on the line. The receive side follows");
-    console_out_println("whatever clock the far end sends, so it needs no setting.");
-    console_out_println("  BAUD            show the rate now");
-    console_out_printf("  BAUD <bit/s>    any whole number from %u to %u, for example BAUD 307200\r\n",
-                       (unsigned)MIN_BIT_RATE, (unsigned)MAX_BIT_RATE);
-    console_out_printf("  BAUD MAX        %u, the most the chip's clock divider gives\r\n",
-                       (unsigned)MAX_BIT_RATE);
-    console_out_printf("  BAUD DEFAULT    %u\r\n", (unsigned)DEFAULT_BIT_RATE);
-    console_out_println("The design rate is 307200. The rate is stored and used by HDLCGW and XMSGGW alike.");
+    cli_printf(call, "BAUD sets the clock this board SENDS on the line. The receive side follows\r\n"
+                     "whatever clock the far end sends, so it needs no setting.\r\n"
+                     "  BAUD            show the rate now\r\n");
+    cli_printf(call, "  BAUD <bit/s>    any whole number from %u to %u, for example BAUD 307200\r\n",
+               (unsigned)MIN_BIT_RATE, (unsigned)MAX_BIT_RATE);
+    cli_printf(call, "  BAUD MAX        %u, the most the chip's clock divider gives\r\n",
+               (unsigned)MAX_BIT_RATE);
+    cli_printf(call, "  BAUD DEFAULT    %u\r\n", (unsigned)DEFAULT_BIT_RATE);
+    cli_printf(call, "The design rate is 307200. The rate is stored and used by HDLCGW and XMSGGW alike.\r\n");
 }
 
 /**
@@ -423,7 +448,7 @@ static void baud_help(void)
  *        whatever clock the far end sends.
  * @param[in] args  Rest of the line, or NULL.
  */
-static void handle_baud(const char *args)
+static void handle_baud(const CliCall *, const char *args)
 {
     if (args == NULL || *args == '\0')
     {
@@ -454,7 +479,7 @@ static void handle_baud(const char *args)
     if (end == args || *end != '\0')
     {
         console_out_println("Invalid baud rate selection!");
-        baud_help();
+        baud_help(&OUT_CALL);
         return;
     }
     if (set_bit_rate((uint32_t)value))
@@ -467,7 +492,7 @@ static void handle_baud(const char *args)
  * @brief LOOPBACK command.
  * @param[in] args  Rest of the line, or NULL.
  */
-static void handle_loopback(const char *args)
+static void handle_loopback(const CliCall *, const char *args)
 {
     if (args == NULL || *args == '\0')
     {
@@ -514,7 +539,7 @@ static void debug_switch(const char *args, bool *flag, const char *name)
  *        decoding is always on.
  * @param[in] args  ON or OFF.
  */
-static void debug_hdlc(const char *args)
+static void debug_hdlc(const CliCall *, const char *args)
 {
     debug_switch(args, &g_hdlc_mode, "HDLC decoding");
 }
@@ -524,7 +549,7 @@ static void debug_hdlc(const char *args)
  *        off, each raw line byte as a TRACE log line (LOG 5).
  * @param[in] args  ON or OFF.
  */
-static void debug_echo(const char *args)
+static void debug_echo(const CliCall *, const char *args)
 {
     debug_switch(args, &g_echo_enabled, "ECHO");
 }
@@ -535,7 +560,7 @@ static void debug_echo(const char *args)
  *        lets frames pass to or from the PC: EXIT does that.
  * @param[in] args  Unused (the sub-commands HDLC and ECHO have their own handlers).
  */
-static void handle_debug(const char *args)
+static void handle_debug(const CliCall *, const char *args)
 {
     (void)args;
     console_out_printf("HDLC decoding %s, ECHO %s\r\n", g_hdlc_mode ? "ON" : "OFF",
@@ -546,7 +571,7 @@ static void handle_debug(const char *args)
  * @brief DUMP command.
  * @param[in] args  Rest of the line, or NULL.
  */
-static void handle_dump(const char *args)
+static void handle_dump(const CliCall *, const char *args)
 {
     int len = ring_buffer_length(&g_rx_buffer);
 
@@ -573,7 +598,7 @@ static void handle_dump(const char *args)
  * @brief CLEAR command.
  * @param[in] args  Rest of the line, or NULL.
  */
-static void handle_clear(const char *args)
+static void handle_clear(const CliCall *, const char *args)
 {
     (void)args;
     ring_buffer_clear(&g_rx_buffer);
@@ -584,7 +609,7 @@ static void handle_clear(const char *args)
  * @brief "." command: raw bytes 0, 1, 2, ... count-1 onto the line.
  * @param[in] args  Count, or NULL for 10.
  */
-static void handle_send_debug(const char *args)
+static void handle_send_debug(const CliCall *, const char *args)
 {
     uint8_t bytes[CMD_MAX_BYTES];
     int count = 10;
@@ -619,7 +644,7 @@ static void handle_send_debug(const char *args)
  *
  * @param[in] args  Hex bytes, or NULL / empty for the test frame.
  */
-static void handle_frame(const char *args)
+static void handle_frame(const CliCall *, const char *args)
 {
     uint8_t bytes[CMD_MAX_BYTES];
     uint8_t frame[CMD_MAX_BYTES + 2];
@@ -663,7 +688,7 @@ static void handle_frame(const char *args)
  *
  * @param[in] args  Rest of the line, or NULL.
  */
-static void handle_task(const char *args)
+static void handle_task(const CliCall *, const char *args)
 {
     UBaseType_t count = uxTaskGetNumberOfTasks();
     TaskStatus_t *status = (TaskStatus_t *)malloc(count * sizeof(TaskStatus_t));
@@ -697,7 +722,7 @@ static void handle_task(const char *args)
  *        always had (wants_everything()).
  * @param[in] args  Unused.
  */
-static void handle_info(const char *args)
+static void handle_info(const CliCall *, const char *args)
 {
     bool all = wants_everything();
 
@@ -890,7 +915,7 @@ static void status_board_row(void)
  *        In the full view each row gets a second line of counters.
  * @param[in] args  Unused.
  */
-static void handle_status(const char *args)
+static void handle_status(const CliCall *, const char *args)
 {
     wifi_task_summary w;
     wifi_task_stats ws;
@@ -911,7 +936,7 @@ static void handle_status(const char *args)
  *        in the short view.
  * @param[in] args  ON, OFF, or empty to show the state.
  */
-static void handle_advanced(const char *args)
+static void handle_advanced(const CliCall *, const char *args)
 {
     int on = cli_on_off(args);
 
@@ -970,7 +995,7 @@ static const char *take_word(const char *args, char *word, int max)
  *
  * @param[in] args  "<name> <password>", the password may be left out for an open network.
  */
-static void wifi_join(const char *args)
+static void wifi_join(const CliCall *, const char *args)
 {
     char name[WIFI_TASK_SSID_MAX + 1];
     const char *pass;
@@ -1017,7 +1042,7 @@ static void wifi_join(const char *args)
  * @brief WIFI SSID <name>: store the network name.
  * @param[in] args  The name, or NULL.
  */
-static void wifi_ssid(const char *args)
+static void wifi_ssid(const CliCall *, const char *args)
 {
     if (wifi_task_set_ssid((args != NULL) ? args : "") != 0)
     {
@@ -1032,7 +1057,7 @@ static void wifi_ssid(const char *args)
  *        open network).
  * @param[in] args  The passphrase as typed, or NULL.
  */
-static void wifi_pass(const char *args)
+static void wifi_pass(const CliCall *, const char *args)
 {
     if (wifi_task_set_pass((args != NULL) ? args : "") != 0)
     {
@@ -1043,7 +1068,7 @@ static void wifi_pass(const char *args)
 }
 
 /** @brief WIFI ON. @param[in] args  Unused. */
-static void wifi_on(const char *args)
+static void wifi_on(const CliCall *, const char *args)
 {
     (void)args;
     wifi_task_set_enabled(true);
@@ -1051,7 +1076,7 @@ static void wifi_on(const char *args)
 }
 
 /** @brief WIFI OFF. @param[in] args  Unused. */
-static void wifi_off(const char *args)
+static void wifi_off(const CliCall *, const char *args)
 {
     (void)args;
     wifi_task_set_enabled(false);
@@ -1059,7 +1084,7 @@ static void wifi_off(const char *args)
 }
 
 /** @brief WIFI CONNECT: drop the connection and connect again. @param[in] args  Unused. */
-static void wifi_connect(const char *args)
+static void wifi_connect(const CliCall *, const char *args)
 {
     (void)args;
     wifi_task_connect_now();
@@ -1071,14 +1096,14 @@ static void wifi_connect(const char *args)
  *        PC tool reads (WiFi:, TCP:, MIRROR:).
  * @param[in] args  Unused.
  */
-static void wifi_status(const char *args)
+static void wifi_status(const CliCall *, const char *args)
 {
     (void)args;
     wifi_task_print_status();
 }
 
 /** @brief WIFI CLEAR: erase every WiFi and TCP setting. @param[in] args  Unused. */
-static void wifi_clear(const char *args)
+static void wifi_clear(const CliCall *, const char *args)
 {
     (void)args;
     wifi_task_clear_settings();
@@ -1086,7 +1111,7 @@ static void wifi_clear(const char *args)
 }
 
 /** @brief WIFI SCAN: list the networks the board can see. @param[in] args  Unused. */
-static void wifi_scan(const char *args)
+static void wifi_scan(const CliCall *, const char *args)
 {
     (void)args;
     wifi_task_scan();
@@ -1097,7 +1122,7 @@ static void wifi_scan(const char *args)
  *        text console; a program that sends it in a command frame is told so.
  * @param[in] args  Unused.
  */
-static void wifi_setup(const char *args)
+static void wifi_setup(const CliCall *, const char *args)
 {
     (void)args;
     if (!console_task_wifi_setup())
@@ -1108,7 +1133,7 @@ static void wifi_setup(const char *args)
 }
 
 /** @brief WIFI SHOW: the stored name and password. @param[in] args  Unused. */
-static void wifi_show(const char *args)
+static void wifi_show(const CliCall *, const char *args)
 {
     (void)args;
     wifi_task_show();
@@ -1120,7 +1145,7 @@ static void wifi_show(const char *args)
  * @brief TCP SERVER [port] and REMOTE SERVER [port]: wait for one peer to dial in.
  * @param[in] args  The port, or NULL for the default.
  */
-static void tcp_server(const char *args)
+static void tcp_server(const CliCall *, const char *args)
 {
     uint16_t port = WIFI_TASK_DEFAULT_PORT;
 
@@ -1144,7 +1169,7 @@ static void tcp_server(const char *args)
  * @brief TCP CLIENT <host> <port> and REMOTE <host> <port>: dial out, again every 5 s.
  * @param[in] args  "<host> <port>", or NULL.
  */
-static void tcp_client(const char *args)
+static void tcp_client(const CliCall *, const char *args)
 {
     char host[WIFI_TASK_HOST_MAX + 1];
     char number[8];
@@ -1169,7 +1194,7 @@ static void tcp_client(const char *args)
 }
 
 /** @brief TCP OFF and REMOTE OFF: no TCP. @param[in] args  Unused. */
-static void tcp_off(const char *args)
+static void tcp_off(const CliCall *, const char *args)
 {
     (void)args;
     (void)wifi_task_set_tcp(WIFI_TASK_TCP_OFF, NULL, WIFI_TASK_DEFAULT_PORT);
@@ -1177,7 +1202,7 @@ static void tcp_off(const char *args)
 }
 
 /** @brief TCP DEBUG: the peer socket, buffers and lwIP state. @param[in] args  Unused. */
-static void tcp_debug(const char *args)
+static void tcp_debug(const CliCall *, const char *args)
 {
     (void)args;
     wifi_task_peer_debug();
@@ -1203,21 +1228,21 @@ static void remote_warn_wifi_off(void)
  *        shows the state. (REMOTE SERVER and REMOTE OFF are sub-command rows.)
  * @param[in] args  "<host> <port>", or NULL.
  */
-static void handle_remote(const char *args)
+static void handle_remote(const CliCall *, const char *args)
 {
     if (args == NULL || *args == '\0')
     {
         wifi_task_print_status();
         return;
     }
-    tcp_client(args);
+    tcp_client(NULL, args);
     remote_warn_wifi_off();
 }
 
 /** @brief REMOTE SERVER [port]. @param[in] args  The port, or NULL. */
-static void remote_server(const char *args)
+static void remote_server(const CliCall *, const char *args)
 {
-    tcp_server(args);
+    tcp_server(NULL, args);
     remote_warn_wifi_off();
 }
 
@@ -1225,7 +1250,7 @@ static void remote_server(const char *args)
  * @brief WIRELESS command: the TCP peer replaces the cable (wifi_task.h).
  * @param[in] args  ON or OFF; NULL or empty shows the state.
  */
-static void handle_wireless(const char *args)
+static void handle_wireless(const CliCall *, const char *args)
 {
     if (args == NULL || *args == '\0')
     {
@@ -1254,7 +1279,7 @@ static void handle_wireless(const char *args)
  * @brief MIRROR command (HDLCGW addition).
  * @param[in] args  ON or OFF; NULL or empty shows the state.
  */
-static void handle_mirror(const char *args)
+static void handle_mirror(const CliCall *, const char *args)
 {
     if (args == NULL || *args == '\0')
     {
@@ -1282,7 +1307,7 @@ static void handle_mirror(const char *args)
  *        the end, never changed. A person gets the groups below instead.
  * @param[in] args  Unused.
  */
-static void stat_raw(const char *args)
+static void stat_raw(const CliCall *, const char *args)
 {
     (void)args;
     console_out_println("HDLC frames   Total#   OK    BAD     BYTES");
@@ -1375,7 +1400,7 @@ static void stat_raw(const char *args)
  * programs read it) AND to its group here. */
 
 /** @brief STAT: the frame counts both ways. @param[in] args  Unused. */
-static void stat_frames(const char *args)
+static void stat_frames(const CliCall *, const char *args)
 {
     (void)args;
     console_out_println("Frames          total       ok      bad        bytes");
@@ -1386,117 +1411,117 @@ static void stat_frames(const char *args)
 }
 
 /** @brief STAT LINE: the synchronous line, both directions. @param[in] args  Unused. */
-static void stat_line(const char *args)
+static void stat_line(const CliCall *, const char *args)
 {
     spi_rx_task_stats rx;
 
     (void)args;
     spi_rx_task_get_stats(&rx);
-    cli_heading(console_out_print, "Line");
-    cli_field(console_out_print, "Transmit clock", "%u bit/s, %s", (unsigned)spi_tx_task_bit_rate(),
+    cli_heading(&OUT_CALL, "Line");
+    cli_field(&OUT_CALL, "Transmit clock", "%u bit/s, %s", (unsigned)spi_tx_task_bit_rate(),
               spi_tx_task_clock_enabled() ? "running" : "stopped");
-    cli_field(console_out_print, "Bytes received", "%u", (unsigned)rx.bytes);
-    cli_field(console_out_print, "Idle bytes dropped", "%u", (unsigned)rx.idle_dropped);
-    cli_field(console_out_print, "FIFO overruns", "%u", (unsigned)rx.fifo_full);
-    cli_field(console_out_print, "DMA errors", "%u", (unsigned)rx.dma_errors);
-    cli_field(console_out_print, "Ring overflow", "%u", (unsigned)rx.overflow);
-    cli_field(console_out_print, "Words peeked", "%u", (unsigned)rx.peeked);
-    cli_field(console_out_print, "Longest gap between reads", "%u us (%u gaps over %u us)",
+    cli_field(&OUT_CALL, "Bytes received", "%u", (unsigned)rx.bytes);
+    cli_field(&OUT_CALL, "Idle bytes dropped", "%u", (unsigned)rx.idle_dropped);
+    cli_field(&OUT_CALL, "FIFO overruns", "%u", (unsigned)rx.fifo_full);
+    cli_field(&OUT_CALL, "DMA errors", "%u", (unsigned)rx.dma_errors);
+    cli_field(&OUT_CALL, "Ring overflow", "%u", (unsigned)rx.overflow);
+    cli_field(&OUT_CALL, "Words peeked", "%u", (unsigned)rx.peeked);
+    cli_field(&OUT_CALL, "Longest gap between reads", "%u us (%u gaps over %u us)",
               (unsigned)rx.pass_gap_max_us, (unsigned)rx.pass_gaps_over, (unsigned)SPI_RX_GAP_WARN_US);
-    cli_field(console_out_print, "Most words in one read", "%u of %d", (unsigned)rx.desc_max, 512);
-    cli_field(console_out_print, "Bytes sent", "%u data, %u idle", (unsigned)spi_tx_task_data_bytes(),
+    cli_field(&OUT_CALL, "Most words in one read", "%u of %d", (unsigned)rx.desc_max, 512);
+    cli_field(&OUT_CALL, "Bytes sent", "%u data, %u idle", (unsigned)spi_tx_task_data_bytes(),
               (unsigned)spi_tx_task_idle_bytes());
-    cli_field(console_out_print, "Short runs ignored", "%u", (unsigned)console_task_short_frames());
-    cli_field(console_out_print, "Too long, dropped", "%u (over %d bytes)", (unsigned)console_task_line_overlong(),
+    cli_field(&OUT_CALL, "Short runs ignored", "%u", (unsigned)console_task_short_frames());
+    cli_field(&OUT_CALL, "Too long, dropped", "%u (over %d bytes)", (unsigned)console_task_line_overlong(),
               GW_FRAME_MAX);
-    cli_field(console_out_print, "Time spent reading", "%u us (wraps)", (unsigned)console_task_line_drain_us());
+    cli_field(&OUT_CALL, "Time spent reading", "%u us (wraps)", (unsigned)console_task_line_drain_us());
 }
 
 /** @brief STAT USB: the port to the PC, and the control frames on it. @param[in] args  Unused. */
-static void stat_usb(const char *args)
+static void stat_usb(const CliCall *, const char *args)
 {
     console_out_stats co;
 
     (void)args;
     console_out_get_stats(&co);
-    cli_heading(console_out_print, "USB");
-    cli_field(console_out_print, "Bytes from the PC", "%u (%u dropped by the core, queue full)",
+    cli_heading(&OUT_CALL, "USB");
+    cli_field(&OUT_CALL, "Bytes from the PC", "%u (%u dropped by the core, queue full)",
               (unsigned)console_task_usb_rx_bytes(), (unsigned)console_task_usb_rx_dropped());
-    cli_field(console_out_print, "Frames dropped to the PC", "%u (PC slower than the line)",
+    cli_field(&OUT_CALL, "Frames dropped to the PC", "%u (PC slower than the line)",
               (unsigned)usb_tx_task_dropped());
-    cli_field(console_out_print, "Short writes resumed", "%u", (unsigned)usb_tx_task_short_writes());
-    cli_field(console_out_print, "Flushes, port closed", "%u", (unsigned)usb_tx_task_host_closed_flushes());
-    cli_field(console_out_print, "Too long, dropped", "%u (over %d bytes)", (unsigned)console_task_host_overlong(),
+    cli_field(&OUT_CALL, "Short writes resumed", "%u", (unsigned)usb_tx_task_short_writes());
+    cli_field(&OUT_CALL, "Flushes, port closed", "%u", (unsigned)usb_tx_task_host_closed_flushes());
+    cli_field(&OUT_CALL, "Too long, dropped", "%u (over %d bytes)", (unsigned)console_task_host_overlong(),
               GW_FRAME_MAX);
-    cli_field(console_out_print, "No buffer, bytes dropped", "%u", (unsigned)console_task_host_no_buffer());
-    cli_field(console_out_print, "Write time", "%u us for %u bytes (wraps)", (unsigned)usb_tx_task_write_us(),
+    cli_field(&OUT_CALL, "No buffer, bytes dropped", "%u", (unsigned)console_task_host_no_buffer());
+    cli_field(&OUT_CALL, "Write time", "%u us for %u bytes (wraps)", (unsigned)usb_tx_task_write_us(),
               (unsigned)usb_tx_task_written_bytes());
-    cli_field(console_out_print, "Longest write", "%u us (%u over 20 ms)", (unsigned)usb_tx_task_write_max_us(),
+    cli_field(&OUT_CALL, "Longest write", "%u us (%u over 20 ms)", (unsigned)usb_tx_task_write_max_us(),
               (unsigned)usb_tx_task_writes_slow());
-    cli_field(console_out_print, "Longest run of slow writes", "%u us (writes over 1 ms each)",
+    cli_field(&OUT_CALL, "Longest run of slow writes", "%u us (writes over 1 ms each)",
               (unsigned)usb_tx_task_slow_run_max_us());
-    cli_field(console_out_print, "Write sleeps", "%u after 0 taken, %u ring empty",
+    cli_field(&OUT_CALL, "Write sleeps", "%u after 0 taken, %u ring empty",
               (unsigned)usb_tx_task_zero_write_sleeps(), (unsigned)usb_tx_task_empty_sleeps());
-    cli_field(console_out_print, "Input handling time", "%u us (wraps)", (unsigned)console_task_host_input_us());
-    cli_field(console_out_print, "Longest gap between reads", "%u us (%u over 10 ms)",
+    cli_field(&OUT_CALL, "Input handling time", "%u us (wraps)", (unsigned)console_task_host_input_us());
+    cli_field(&OUT_CALL, "Longest gap between reads", "%u us (%u over 10 ms)",
               (unsigned)console_task_read_gap_max_us(), (unsigned)console_task_read_gaps_over_limit());
-    cli_field(console_out_print, "Control frames", "%u replies, %u logs, %u dropped", (unsigned)co.replies,
+    cli_field(&OUT_CALL, "Control frames", "%u replies, %u logs, %u dropped", (unsigned)co.replies,
               (unsigned)co.logs, (unsigned)co.dropped);
-    cli_field(console_out_print, "Log level, stat push", "%u, every %u ms", (unsigned)g_console_out_log_level,
+    cli_field(&OUT_CALL, "Log level, stat push", "%u, every %u ms", (unsigned)g_console_out_log_level,
               (unsigned)g_console_out_stat_period_ms);
 }
 
 /** @brief STAT TCP: the remote link over WiFi. @param[in] args  Unused. */
-static void stat_tcp(const char *args)
+static void stat_tcp(const CliCall *, const char *args)
 {
     wifi_task_stats wf;
 
     (void)args;
     wifi_task_get_stats(&wf);
-    cli_heading(console_out_print, "TCP (remote link)");
-    cli_field(console_out_print, "Frames to the peer", "%u (%u bytes)", (unsigned)wf.frames_to_peer,
+    cli_heading(&OUT_CALL, "TCP (remote link)");
+    cli_field(&OUT_CALL, "Frames to the peer", "%u (%u bytes)", (unsigned)wf.frames_to_peer,
               (unsigned)wf.bytes_to_peer);
-    cli_field(console_out_print, "Frames from the peer", "%u", (unsigned)wf.frames_from_peer);
-    cli_field(console_out_print, "Frames dropped", "%u", (unsigned)wf.dropped_to_peer);
-    cli_field(console_out_print, "Connects", "%u peer, %u WiFi", (unsigned)wf.peer_connects,
+    cli_field(&OUT_CALL, "Frames from the peer", "%u", (unsigned)wf.frames_from_peer);
+    cli_field(&OUT_CALL, "Frames dropped", "%u", (unsigned)wf.dropped_to_peer);
+    cli_field(&OUT_CALL, "Connects", "%u peer, %u WiFi", (unsigned)wf.peer_connects,
               (unsigned)wf.wifi_connects);
-    cli_field(console_out_print, "Socket full", "%u times", (unsigned)wf.send_full);
-    cli_field(console_out_print, "Waited for line room", "%u times", (unsigned)wf.line_full_waits);
-    cli_field(console_out_print, "Stalled peers dropped", "%u", (unsigned)wf.stalled_peers);
-    cli_field(console_out_print, "Send ring, most used", "%u of %u", (unsigned)wf.ring_high_water,
+    cli_field(&OUT_CALL, "Socket full", "%u times", (unsigned)wf.send_full);
+    cli_field(&OUT_CALL, "Waited for line room", "%u times", (unsigned)wf.line_full_waits);
+    cli_field(&OUT_CALL, "Stalled peers dropped", "%u", (unsigned)wf.stalled_peers);
+    cli_field(&OUT_CALL, "Send ring, most used", "%u of %u", (unsigned)wf.ring_high_water,
               (unsigned)wf.ring_size);
-    cli_field(console_out_print, "Too long, dropped", "%u (over %d bytes)", (unsigned)wf.overlong_from_peer,
+    cli_field(&OUT_CALL, "Too long, dropped", "%u (over %d bytes)", (unsigned)wf.overlong_from_peer,
               GW_FRAME_MAX);
-    cli_field(console_out_print, "No buffer, bytes dropped", "%u", (unsigned)wf.no_buffer_from_peer);
+    cli_field(&OUT_CALL, "No buffer, bytes dropped", "%u", (unsigned)wf.no_buffer_from_peer);
 }
 
 /** @brief STAT MEM: memory and how full the byte rings have been. @param[in] args  Unused. */
-static void stat_mem(const char *args)
+static void stat_mem(const CliCall *, const char *args)
 {
     (void)args;
-    cli_heading(console_out_print, "Memory");
-    cli_field(console_out_print, "DMA memory (WiFi sends)", "%u free, least %u, margin %u%s",
+    cli_heading(&OUT_CALL, "Memory");
+    cli_field(&OUT_CALL, "DMA memory (WiFi sends)", "%u free, least %u, margin %u%s",
               (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA), board_dma_least(), BOARD_DMA_MARGIN,
               (board_dma_least() < BOARD_DMA_MARGIN) ? " - BELOW (BUGS.md B2)" : "");
-    cli_field(console_out_print, "Internal heap", "%u free, %u lowest since the start",
+    cli_field(&OUT_CALL, "Internal heap", "%u free, %u lowest since the start",
               (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
               (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
-    cli_field(console_out_print, "Line receive ring, most used", "%d of %d", ring_buffer_high_water(&g_rx_buffer),
+    cli_field(&OUT_CALL, "Line receive ring, most used", "%d of %d", ring_buffer_high_water(&g_rx_buffer),
               ring_buffer_size(&g_rx_buffer));
-    cli_field(console_out_print, "Line send ring, most used", "%d of %d", ring_buffer_high_water(&g_tx_buffer),
+    cli_field(&OUT_CALL, "Line send ring, most used", "%d of %d", ring_buffer_high_water(&g_tx_buffer),
               ring_buffer_size(&g_tx_buffer));
-    cli_field(console_out_print, "USB send ring, most used", "%d of %d", ring_buffer_high_water(&g_usb_tx_buffer),
+    cli_field(&OUT_CALL, "USB send ring, most used", "%d of %d", ring_buffer_high_water(&g_usb_tx_buffer),
               ring_buffer_size(&g_usb_tx_buffer));
 }
 
 /** @brief STAT ALL: the frame counts and every group. @param[in] args  Unused. */
-static void stat_all(const char *args)
+static void stat_all(const CliCall *, const char *args)
 {
-    stat_frames(args);
-    stat_line(args);
-    stat_usb(args);
-    stat_tcp(args);
-    stat_mem(args);
+    stat_frames(NULL, args);
+    stat_line(NULL, args);
+    stat_usb(NULL, args);
+    stat_tcp(NULL, args);
+    stat_mem(NULL, args);
 }
 
 /**
@@ -1505,19 +1530,19 @@ static void stat_all(const char *args)
  *        groups in the short one.
  * @param[in] args  Unused (LINE, USB, TCP, MEM, ALL and RAW are sub-command rows).
  */
-static void handle_stat(const char *args)
+static void handle_stat(const CliCall *, const char *args)
 {
     if (console_out_in_reply())
     {
-        stat_raw(args);
+        stat_raw(NULL, args);
         return;
     }
     if (cli_advanced())
     {
-        stat_all(args);
+        stat_all(NULL, args);
         return;
     }
-    stat_frames(args);
+    stat_frames(NULL, args);
     console_out_println("More: STAT LINE, STAT USB, STAT TCP, STAT MEM, or STAT ALL. STATUS gives the verdict.");
 }
 
@@ -1526,7 +1551,7 @@ static void handle_stat(const char *args)
  *        into the other one (../common/board.h).
  * @param[in] args  NULL / empty, or SWITCH.
  */
-static void handle_firmware(const char *args)
+static void handle_firmware(const CliCall *, const char *args)
 {
     char text[512];
 
@@ -1557,7 +1582,7 @@ static void handle_firmware(const char *args)
  *        sees the answer.
  * @param[in] args  Rest of the line, or NULL.
  */
-static void handle_reset(const char *args)
+static void handle_reset(const CliCall *, const char *args)
 {
     (void)args;
     console_out_println("Resetting...");
@@ -1571,7 +1596,7 @@ static void handle_reset(const char *args)
  *        matters for TRACE, which is off unless asked for.
  * @param[in] args  0..5, or NULL / empty to show.
  */
-static void handle_log(const char *args)
+static void handle_log(const CliCall *, const char *args)
 {
     static const char *const NAMES[] = { "OFF", "ERROR", "WARN", "INFO", "DEBUG", "TRACE" };
 
@@ -1594,7 +1619,7 @@ static void handle_log(const char *args)
  * @brief INSPECT command: show the last frame received from the line.
  * @param[in] args  Rest of the line, or NULL.
  */
-static void handle_inspect(const char *args)
+static void handle_inspect(const CliCall *, const char *args)
 {
     int len;
     bool crc_good;
@@ -1648,7 +1673,7 @@ static void handle_inspect(const char *args)
  * @brief DECODE command: build a frame from hex and show it; nothing is sent.
  * @param[in] args  Hex bytes, or NULL.
  */
-static void handle_decode(const char *args)
+static void handle_decode(const CliCall *, const char *args)
 {
     uint8_t bytes[CMD_MAX_BYTES];
     uint8_t frame[CMD_MAX_BYTES + 2];
@@ -1667,7 +1692,7 @@ static void handle_decode(const char *args)
  * @brief EXIT command.
  * @param[in] args  Rest of the line, or NULL.
  */
-static void handle_exit(const char *args)
+static void handle_exit(const CliCall *, const char *args)
 {
     (void)args;
     console_out_println("Exiting debug mode...");
@@ -1678,7 +1703,7 @@ static void handle_exit(const char *args)
  * @brief PACKETGEN command.
  * @param[in] args  Rest of the line, or NULL.
  */
-static void handle_packet_gen(const char *args)
+static void handle_packet_gen(const CliCall *, const char *args)
 {
     (void)args;
     if (console_out_in_reply())
@@ -1702,7 +1727,7 @@ static void handle_packet_gen(const char *args)
  *        be tested without a continuous clock.
  * @param[in] args  ON, OFF, or NULL / empty to show the state.
  */
-static void handle_clock(const char *args)
+static void handle_clock(const CliCall *, const char *args)
 {
     if (args == NULL || *args == '\0')
     {
@@ -1734,7 +1759,7 @@ static void print_text(const char *text)
  * @brief RXDMA command: show the receive DMA descriptors. HDLCGW addition.
  * @param[in] args  Rest of the line, or NULL.
  */
-static void handle_rxdma(const char *args)
+static void handle_rxdma(const CliCall *, const char *args)
 {
     (void)args;
     spi_rx_task_print_dma(print_text);
@@ -1742,7 +1767,7 @@ static void handle_rxdma(const char *args)
 
 /* ------------------------------------------------------------ the table */
 
-static void handle_help(const char *args);
+static void handle_help(const CliCall *, const char *args);
 
 /** @brief The group headings of HELP ALL, in the order they are printed. */
 enum
@@ -1761,7 +1786,7 @@ static const char *const GROUPS[] = { "Start here", "WiFi and remote link", "Lin
 /* Row: name, group, flags, arguments, summary, long help, handler, sub-commands, run-time help.
  * Keep a summary under about 62 characters so a HELP line fits 80 columns. */
 
-static const cli_command WIFI_SUBS[] =
+static const CliCommand WIFI_SUBS[] =
 {
     { "JOIN",    0, 0,           "<name> <password>", "Store both, turn WiFi on, connect, say if it worked",
       "A name with spaces cannot be typed here: use SETUP.\nLeave the password out for an open network.",
@@ -1779,14 +1804,14 @@ static const cli_command WIFI_SUBS[] =
     CLI_END
 };
 
-static const cli_command REMOTE_SUBS[] =
+static const CliCommand REMOTE_SUBS[] =
 {
     { "SERVER", 0, 0, "[port]", "Wait for the host to dial in instead (default port 1362)", NULL, remote_server, NULL, NULL },
     { "OFF",    0, 0, "",       "No TCP; line frames go to USB", NULL, tcp_off, NULL, NULL },
     CLI_END
 };
 
-static const cli_command TCP_SUBS[] =
+static const CliCommand TCP_SUBS[] =
 {
     { "SERVER", 0, 0, "[port]",        "Accept one TCP peer (default port 1362, mDNS hdlcgw.local)", NULL, tcp_server, NULL, NULL },
     { "CLIENT", 0, 0, "<host> <port>", "Dial out to host:port, again every 5 s", NULL, tcp_client, NULL, NULL },
@@ -1795,7 +1820,7 @@ static const cli_command TCP_SUBS[] =
     CLI_END
 };
 
-static const cli_command STAT_SUBS[] =
+static const CliCommand STAT_SUBS[] =
 {
     { "LINE", 0, 0, "", "The line: bytes, overruns, gaps, what was sent", NULL, stat_line, NULL, NULL },
     { "USB",  0, 0, "", "The port to the PC and the control frames on it", NULL, stat_usb, NULL, NULL },
@@ -1806,14 +1831,14 @@ static const cli_command STAT_SUBS[] =
     CLI_END
 };
 
-static const cli_command DEBUG_SUBS[] =
+static const CliCommand DEBUG_SUBS[] =
 {
     { "HDLC", 0, 0, "ON|OFF", "Cut line bytes into frames while this console is open", NULL, debug_hdlc, NULL, NULL },
     { "ECHO", 0, 0, "ON|OFF", "Also print each good frame's bytes (or raw bytes, LOG 5)", NULL, debug_echo, NULL, NULL },
     CLI_END
 };
 
-static const cli_command COMMANDS[] =
+static const CliCommand COMMANDS[] =
 {
     /* Start here */
     { "SETUP",     G_START, CLI_SHORT, "", "Join a WiFi network step by step (pick it, type its password)",
@@ -1923,27 +1948,40 @@ static const cli_command COMMANDS[] =
 };
 // clang-format on
 
-/** @brief HDLCGW's command set, as the shared engine reads it (../common/cli.h). */
-static const cli_table TABLE = {
+/** @brief HDLCGW's one table of commands (libxmsg cli/cli.h). */
+static const CliTable TABLE = { COMMANDS, GROUPS, false };
+
+/** @brief The table's place in the list. The only RAM the command engine costs here: the
+ *         list itself is const, and so are the table and every row. */
+static CliNode g_table_node = { &TABLE, NULL };
+
+/** @brief HDLCGW's commands as the engine reads them: a list of one table. XMSGGW's list has
+ *         several (the telnet console's own commands come first there). */
+static const CliSet COMMAND_SET = {
     "HDLCGW",
-    COMMANDS,
-    GROUPS,
-    console_out_print,
     "HELP <command>, or <command> ?   explains one command, with an example\n"
     "ADVANCED ON                      adds the bench and fault-finding commands\n"
     "First time: SETUP, then STATUS.",
+    "the USB console",
+    &g_table_node,
 };
 
 /**
- * @brief HELP command: the list, or one command (the engine writes all of it from TABLE).
+ * @brief HELP command: the list, or one command (the engine writes all of it from the rows).
+ * @param[in] call  Who asks: the engine's own call, so the view and the rights are the same.
  * @param[in] args  Nothing, ALL, or a command and its sub-command.
  */
-static void handle_help(const char *args)
+static void handle_help(const CliCall *call, const char *args)
 {
-    cli_help(&TABLE, args);
+    cli_help(call, args);
 }
 
 void commands_process(char *line)
 {
-    cli_run(&TABLE, line);
+    /* Whoever reaches this console holds the USB cable or the PC program on it: the
+     * administrator, on the local console. The view is the one ADVANCED set. */
+    CliCall call = { &COMMAND_SET, NULL, out_print,
+                     (uint8_t)(CLI_CALL_ADMIN | CLI_CALL_LOCAL | (cli_advanced() ? CLI_CALL_FULL : 0u)) };
+
+    (void)cli_run(&call, line);
 }

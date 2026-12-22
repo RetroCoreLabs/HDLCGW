@@ -4,8 +4,9 @@
  * Real here: commands.cpp, settings.cpp (NVS stand-in underneath), term.cpp, names.cpp.
  * Stand-ins (this file): the line tasks (SPI rate and clock, node status), the board file
  * (stored rate, time zone, WiFi), the telnet and USB task counters, and the restart calls, each
- * recording what the command asked of it. Every command goes in through commands_process() or
- * commands_shared_check(), as the console does, and the test reads the text the user would see. */
+ * recording what the command asked of it. Every command goes in through commands_process() (a
+ * COMMAND control frame) or commands_run() with a user's rights (a line posted from a console
+ * place), and the test reads the text the user would see. */
 #include <stdio.h>
 #include <string.h>
 
@@ -436,131 +437,129 @@ static void restart_cmds(void)
     CHECK_EQ(g_console_mode, CONSOLE_FORWARDING);
 }
 
-/** commands_shared_check: who may run what, and from where. */
+/** Run one line as the console task runs a line posted from a console place: with the rights
+ *  of the user who typed it. */
+static const char *say_as(uint8_t rights, const char *line)
+{
+    stub_console_clear();
+    commands_run(line, rights);
+    return stub_console_text();
+}
+
+/* The rights are marks on the table rows, read by the engine (libxmsg cli/cli.h) for every
+ * console place. An ordinary user may look (STATUS, STAT, INSPECT, TASK, WIFI, WIFI STATUS,
+ * WIFI SCAN); the rest does not exist for them. TERM, SETUP, WIFI SETUP and WIFI SHOW run on
+ * the USB console only. */
 static void shared_rules(void)
 {
-    char why[128];
-    /* [line, admin, usb, expected] */
-    struct Row { const char *line; bool admin; bool usb; int want; const char *text; };
-    static const Row rows[] = {
-        { "BAUD 307200", true,  false, 1,  NULL },
-        { "BAUD 307200", false, false, -1, "not allowed" },
-        { "baud 307200", false, true,  -1, "not allowed" },
-        { "  BAUD",      false, true,  -1, "not allowed" },      /* leading spaces */
-        { "STAT",        false, false, 1,  NULL },
-        { "stat",        false, false, 1,  NULL },
-        { "TASK",        false, false, 1,  NULL },
-        { "INSPECT",     false, true,  1,  NULL },
-        { "TERM CONNECT 100", true, false, -1, "USB console" },   /* admin on telnet: refused */
-        { "TERM CONNECT 100", true, true,  1,  NULL },
-        { "TERM CONNECT 100", false, true, -1, "not allowed" },
-        { "WIFI",        false, false, 1,  NULL },
-        { "WIFI STATUS", false, false, 1,  NULL },
-        { "WIFI SCAN",   false, false, 1,  NULL },
-        { "WIFI SSID x", false, false, -1, "WIFI, WIFI STATUS and WIFI SCAN only" },
-        { "WIFI CONNECT",false, false, -1, "WIFI, WIFI STATUS and WIFI SCAN only" },
-        { "WIFI SSID x", true,  false, 1,  NULL },
-        { "WIFI SHOW",   true,  false, -1, "WIFI SHOW is for the USB console only" },
-        { "WIFI SHOW",   false, false, -1, "WIFI SHOW is for the USB console only" },
-        { "WIFI SHOW",   true,  true,  1,  NULL },
-        { "WIFI  SHOW",  true,  false, -1, "WIFI SHOW is for the USB console only" },  /* 2 spaces */
-        { "wifi show",   true,  false, -1, "WIFI SHOW is for the USB console only" },
-        { "WIFI SHOWX",  true,  false, 1,  NULL },                 /* not SHOW: normal admin rule */
-        { "WIFI SETUP",  true,  false, -1, "WIFI SETUP is for the USB console only" },
-        { "WIFI SETUP",  true,  true,  1,  NULL },
-        { "WIFI  setup", true,  false, -1, "WIFI SETUP is for the USB console only" },
-        { "RESET",       true,  false, 1,  NULL },
-        { "RESET",       false, false, -1, "not allowed" },
-        { "DOWNLOAD",    false, true,  -1, "not allowed" },
-        { "DOWNLOAD",    true,  false, 1,  NULL },
-        { "TZ",          false, false, -1, "not allowed" },
-        /* Not in this list: the console core or gw_console.cpp answers them. */
-        { "HELP",        true,  true,  0,  NULL },
-        { "INFO",        false, false, 0,  NULL },
-        { "EXIT",        true,  true,  0,  NULL },
-        { "NODE 5",      true,  true,  0,  NULL },
-        { "FIRMWARE",    true,  true,  0,  NULL },
-        { "NOSUCH",      true,  true,  0,  NULL },
-        { "",            true,  true,  0,  NULL },
-        { "   ",         true,  true,  0,  NULL },
+    enum { RUNS, UNKNOWN, NO_SUB, USB_ONLY };
+    const uint8_t USER = 0;
+    const uint8_t ADMIN = CLI_CALL_ADMIN;
+    const uint8_t ADMIN_USB = CLI_CALL_ADMIN | CLI_CALL_LOCAL;
+    static const struct
+    {
+        const char *line;
+        int who;       /* 0 user on telnet, 1 admin on telnet, 2 admin on the USB console */
+        int want;
+    } rows[] = {
+        /* Every user may look. */
+        { "STAT", 0, RUNS }, { "STATUS", 0, RUNS }, { "INSPECT", 0, RUNS }, { "TASK", 0, RUNS },
+        { "WIFI", 0, RUNS }, { "WIFI STATUS", 0, RUNS }, { "WIFI SCAN", 0, RUNS }, { "WIFI ?", 0, RUNS },
+        { "statu", 0, RUNS },                      /* a short form has the rights of the full name */
+        /* The administrator's commands do not exist for a user, typed in full or short. */
+        { "BAUD", 0, UNKNOWN }, { "BAUD 9600", 0, UNKNOWN }, { "CLOCK OFF", 0, UNKNOWN }, { "CLOC OFF", 0, UNKNOWN },
+        { "LOG 3", 0, UNKNOWN }, { "TZ", 0, UNKNOWN }, { "LINK START", 0, UNKNOWN }, { "RESET", 0, UNKNOWN },
+        { "DOWNLOAD", 0, UNKNOWN }, { "TERM", 0, UNKNOWN }, { "SETUP", 0, UNKNOWN }, { "ALIAS D1 1", 0, UNKNOWN },
+        { "CORES", 0, UNKNOWN }, { "TTYP 93", 0, UNKNOWN }, { "PARITY OFF", 0, UNKNOWN }, { "REACH", 0, UNKNOWN },
+        /* A user's WIFI has no changing sub-commands. */
+        { "WIFI JOIN Net pw", 0, NO_SUB }, { "WIFI SSID x", 0, NO_SUB }, { "WIFI PASS x", 0, NO_SUB },
+        { "WIFI CONNECT", 0, NO_SUB }, { "WIFI SHOW", 0, NO_SUB }, { "WIFI SETUP", 0, NO_SUB },
+        /* The administrator on telnet: everything but what is for the USB console. */
+        { "BAUD", 1, RUNS }, { "TZ", 1, RUNS }, { "WIFI SSID Home", 1, RUNS },
+        { "TERM", 1, USB_ONLY }, { "TERM CONNECT 100", 1, USB_ONLY }, { "SETUP", 1, USB_ONLY },
+        { "WIFI SHOW", 1, USB_ONLY }, { "WIFI SETUP", 1, USB_ONLY },
+        /* On the USB console they run. */
+        { "TERM", 2, RUNS }, { "WIFI SHOW", 2, RUNS },
     };
     for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++)
     {
-        int got = commands_shared_check(rows[i].line, rows[i].admin, rows[i].usb, why, sizeof why);
+        uint8_t rights = (rows[i].who == 0) ? USER : (rows[i].who == 1) ? ADMIN : ADMIN_USB;
+        const char *out = say_as(rights, rows[i].line);
+        bool unknown = has(out, "Unknown command");
+        bool no_sub = has(out, "WIFI has no");
+        bool usb_only = has(out, "is for the USB console only.\r\n");
+        int got = unknown ? UNKNOWN : no_sub ? NO_SUB : usb_only ? USB_ONLY : RUNS;
         if (got != rows[i].want)
         {
-            printf("  row %u: \"%s\" admin=%d usb=%d\n", (unsigned)i, rows[i].line,
-                   rows[i].admin, rows[i].usb);
+            printf("  row %u: \"%s\" who=%d -> %s\n", (unsigned)i, rows[i].line, rows[i].who, out);
         }
         CHECK_EQ(got, rows[i].want);
-        if (rows[i].text != NULL)
-        {
-            CHECK(has(why, rows[i].text));
-            size_t n = strlen(why);
-            CHECK(n >= 2 && why[n - 2] == '\r' && why[n - 1] == '\n');   /* CR LF ended */
-        }
-        else
-        {
-            CHECK_EQ(strlen(why), 0u);
-        }
     }
-    CHECK_EQ(commands_shared_check(NULL, true, true, why, sizeof why), 0);
-    CHECK_EQ(commands_shared_check("BAUD", true, true, NULL, 10), 0);
-    CHECK_EQ(commands_shared_check("BAUD", true, true, why, 0), 0);
+    /* The password is printed on the USB console and nowhere else. */
+    CHECK(has(say_as(ADMIN_USB, "WIFI SHOW"), "SHOW-WIFI"));
+    CHECK(!has(say_as(ADMIN, "WIFI SHOW"), "SHOW-WIFI"));
+    CHECK(has(say_as(ADMIN, "WIFI SHOW"), "WIFI SHOW is for the USB console only."));
+    CHECK(has(say_as(ADMIN, "TERM"), "TERM is for the USB console only."));
+    /* Help is for everybody who can see the row, and a user's WIFI help lists what a user has. */
+    CHECK(has(say_as(ADMIN, "SETUP ?"), "Join a WiFi network step by step"));
+    CHECK(has(say_as(USER, "WIFI ?"), "WIFI SCAN"));
+    CHECK(!has(say_as(USER, "WIFI ?"), "WIFI JOIN <name>"));
+    CHECK(!has(say_as(USER, "HELP ALL"), "BAUD"));
+    CHECK(has(say_as(ADMIN, "HELP ALL"), "BAUD"));
 
-    /* A refusal text that does not fit is cut, not overrun. */
-    char guard[24];
-    memset(guard, 0xA5, sizeof guard);
-    (void)commands_shared_check("WIFI SHOW", true, false, guard, 8);
-    CHECK(strlen(guard) < 8);
-    for (int i = 8; i < 24; i++) CHECK_EQ((unsigned char)guard[i], 0xA5);
+    /* commands_has: what gw_console.cpp asks before it posts a line to the console task. The
+     * FULL name only: the console hands a found command over with its words in full, and also
+     * offers lines that fit no command, which a short form here would be. */
+    CHECK(commands_has("BAUD", ADMIN));
+    CHECK(commands_has("  BAUD 9600", ADMIN));
+    CHECK(commands_has("baud", ADMIN));
+    CHECK(!commands_has("BAU", ADMIN));
+    CHECK(!commands_has("LI", ADMIN));            /* LINK here, but unclear in the console's list */
+    CHECK(!commands_has("BAUD", USER));
+    CHECK(commands_has("STATUS", USER));
+    CHECK(commands_has("WIFI JOIN a b", USER));  /* the row is the user's; JOIN is refused when run */
+    CHECK(!commands_has("NOSUCH", ADMIN_USB));
+    CHECK(!commands_has("", ADMIN_USB));
+    CHECK(!commands_has("   ", ADMIN_USB));
+    CHECK(!commands_has(NULL, ADMIN_USB));
+    CHECK(!commands_has("210", ADMIN_USB));
 }
 
-static void shared_info(void)
+/* The table the console's list gets: marked so the console only FINDS its rows (the console
+ * task runs them), every row with its texts, and the rights marks where they belong. */
+static void shared_table(void)
 {
-    ConsoleCommandInfo rows[32];
-    static char text[4096];
-    int n = commands_shared_info(rows, 32, text, sizeof text);
-    CHECK(n > 10);
-    bool saw_baud = false, saw_stat = false;
-    for (int i = 0; i < n; i++)
+    bool saw_baud = false, saw_stat = false, saw_term = false;
+    int count = 0;
+
+    CHECK(COMMANDS_TABLE.posted);
+    CHECK(COMMANDS_TABLE.groups != NULL);
+    for (const CliCommand *c = COMMANDS_TABLE.commands; c->name != NULL; c++)
     {
-        CHECK(strcasecmp(rows[i].name, "HELP") != 0);
-        CHECK(strcasecmp(rows[i].name, "INFO") != 0);
-        CHECK(strcasecmp(rows[i].name, "EXIT") != 0);
-        CHECK(strcasecmp(rows[i].name, "NODE") != 0);
-        CHECK(strcasecmp(rows[i].name, "FIRMWARE") != 0);
-        CHECK(rows[i].summary != NULL && rows[i].detail != NULL);
-        if (strcmp(rows[i].name, "BAUD") == 0)
+        count++;
+        CHECK(c->summary != NULL && c->args != NULL && c->handler != NULL);
+        if (strcmp(c->name, "BAUD") == 0)
         {
             saw_baud = true;
-            CHECK_EQ(rows[i].level, AUTH_LEVEL_ADMIN);
-            CHECK(has(rows[i].summary, "Line speed"));
-            CHECK(!has(rows[i].summary, " - "));              /* summary is the part after " - " */
-            CHECK(has(rows[i].detail, "BAUD [<bit/s>|MAX|DEFAULT] - Line speed"));
+            CHECK((c->flags & CLI_ADMIN) != 0u);
+            CHECK(c->explain != NULL);                 /* the limits of this chip */
+            CHECK(has(c->summary, "Line speed"));
         }
-        if (strcmp(rows[i].name, "STAT") == 0)
+        if (strcmp(c->name, "STAT") == 0)
         {
             saw_stat = true;
-            CHECK_EQ(rows[i].level, AUTH_LEVEL_USER);
+            CHECK((c->flags & CLI_ADMIN) == 0u);
+        }
+        if (strcmp(c->name, "TERM") == 0)
+        {
+            saw_term = true;
+            CHECK((c->flags & (CLI_ADMIN | CLI_LOCAL)) == (CLI_ADMIN | CLI_LOCAL));
         }
     }
-    CHECK(saw_baud);
-    CHECK(saw_stat);
-    CHECK_EQ(commands_shared_info(NULL, 32, text, sizeof text), 0);
-    CHECK_EQ(commands_shared_info(rows, 32, NULL, sizeof text), 0);
-    CHECK_EQ(commands_shared_info(rows, 3, text, sizeof text), 3);   /* room for 3 rows */
-
-    /* Little text room: fewer rows, no overrun. */
-    static char guard[200];
-    memset(guard, 0xA5, sizeof guard);
-    int m = commands_shared_info(rows, 32, guard, 100);
-    CHECK(m < n);
-    for (int i = 100; i < 200; i++) CHECK_EQ((unsigned char)guard[i], 0xA5);
+    CHECK(count > 20);
+    CHECK(saw_baud && saw_stat && saw_term);
 }
 
-/** Two spaces between the command and its argument: the shared check ignores them (first_word
- *  skips spaces), so commands_process must too, or a line the check approved does something else. */
 static void extra_spaces(void)
 {
     g_line_rate = 38400;
@@ -657,27 +656,7 @@ static void status_and_views(void)
     CHECK_EQ(strcmp(g_ssid, "Home"), 0);
     CHECK_EQ(g_reconnect, before + 1);
 
-    /* The telnet console: STATUS is for every user, ADVANCED for the admin, SETUP (it asks
-     * questions) for the USB console only. */
-    char why[64];
-    CHECK_EQ(commands_shared_check("STATUS", false, false, why, sizeof why), 1);
-    CHECK_EQ(commands_shared_check("ADVANCED ON", true, false, why, sizeof why), 1);
-    CHECK_EQ(commands_shared_check("ADVANCED ON", false, false, why, sizeof why), -1);
-    CHECK_EQ(commands_shared_check("SETUP", true, false, why, sizeof why), -1);
-    CHECK(has(why, "SETUP is for the USB console only"));
-    CHECK_EQ(commands_shared_check("SETUP", true, true, why, sizeof why), 1);
-    /* A shortened word has exactly the rights of the full one, no more: the rules go by the
-     * command found. */
-    CHECK_EQ(commands_shared_check("STATU", false, false, why, sizeof why), 1);
-    CHECK_EQ(commands_shared_check("CLOC OFF", false, false, why, sizeof why), -1);   /* CLOCK: admin */
-    CHECK_EQ(commands_shared_check("TER CONNECT 100", true, false, why, sizeof why), -1);
-    CHECK(has(why, "TERM is for the USB console"));
-    CHECK_EQ(commands_shared_check("FIRMW", true, true, why, sizeof why), 0);        /* not of this list */
-    CHECK_EQ(commands_shared_check("ST", true, true, why, sizeof why), 0);           /* fits two: unknown */
-    CHECK_EQ(commands_shared_check("WIFI SH", false, false, why, sizeof why), -1);   /* user: look only */
-    /* For the admin off USB a shortened SHOW passes the check and is stopped by the engine,
-     * which runs SHOW and SETUP only when typed in full. */
-    CHECK_EQ(commands_shared_check("WIFI SH", true, false, why, sizeof why), 1);
+    /* SHOW and SETUP are stopped in a short form whoever asks. */
     CHECK(has(say("WIFI SH"), "Type SHOW in full"));
     CHECK(!has(stub_console_text(), "SHOW-WIFI"));
     CHECK(has(say("WIFI SETU"), "Type SETUP in full"));
@@ -701,7 +680,7 @@ int main(void)
     info_stat_task();
     restart_cmds();
     shared_rules();
-    shared_info();
+    shared_table();
     extra_spaces();
     status_and_views();
     CHECK_EQ(stub_sem_held_count(), 0);

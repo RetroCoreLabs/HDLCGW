@@ -116,19 +116,21 @@ bool console_task_usb_take_lost(void) { return false; }
  * the result, which is "a little later" as on the board. */
 extern const char *stub_console_text(void);
 extern void stub_console_clear(void);
-void commands_process(char *line);
+void commands_run(const char *line, uint8_t rights);
 static enum { JB_IDLE, JB_POSTED, JB_DONE } s_job = JB_IDLE;
 static char s_job_line[160];
 static char s_job_out[4096];
 static int s_job_place = -1;
+static uint8_t s_job_rights = 0;
 static bool s_job_cancelled = false;
 int g_job_runs = 0;
 
-bool console_task_job_post(int place, const char *line)
+bool console_task_job_post(int place, const char *line, uint8_t rights)
 {
     if (s_job != JB_IDLE || line == NULL) return false;
     snprintf(s_job_line, sizeof s_job_line, "%s", line);
     s_job_place = place;
+    s_job_rights = rights;
     s_job_cancelled = false;
     s_job = JB_POSTED;
     return true;
@@ -138,7 +140,7 @@ const char *console_task_job_result(int *place)
     if (s_job == JB_POSTED)
     {
         stub_console_clear();
-        commands_process(s_job_line);
+        commands_run(s_job_line, s_job_rights);   /* with the rights of the user who typed it */
         snprintf(s_job_out, sizeof s_job_out, "%s", stub_console_text());
         g_job_runs++;
         s_job = JB_DONE;
@@ -177,11 +179,14 @@ int file_console_init(file_console_resolve, uint16_t) { return 0; }
 int file_console_command(int, const char *, const char *, char *, size_t) { return 0; }
 void file_console_cancel(int) {}
 void file_console_pass(XmsgNode *, ConsoleHost *, uint32_t) {}
-const ConsoleCommandInfo FILE_CONSOLE_COMMANDS[FILE_CONSOLE_COMMAND_COUNT] = {
-    { "LIST-FILES", AUTH_LEVEL_USER, "list files", "LIST-FILES stand-in" },
-    { "FILE-STAT",  AUTH_LEVEL_USER, "file status", "FILE-STAT stand-in" },
-    { "COPY-TERM",  AUTH_LEVEL_USER, "copy", "COPY-TERM stand-in" },
+static const CliCommand FILE_ROWS[] = {
+    { "LIST-FILES", 0, 0, "<where>", "List files", "LIST-FILES stand-in", NULL, NULL, NULL },
+    { "FILE-STAT",  0, 0, "<where>", "File status", "FILE-STAT stand-in", NULL, NULL, NULL },
+    { "COPY-TERM",  0, 0, "<where>", "Copy", "COPY-TERM stand-in", NULL, NULL, NULL },
+    CLI_END
 };
+static const char *const FILE_GROUPS[] = { "Files on a SINTRAN machine", NULL };
+const CliTable FILE_CONSOLE_TABLE = { FILE_ROWS, FILE_GROUPS, false };
 
 /* ---- scripted telnet connections ---- */
 static struct

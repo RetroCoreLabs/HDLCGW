@@ -2,8 +2,8 @@
 ** COMMANDS - text commands of the debug console                         **
 **                                                                       **
 ** One line in, one handler out. The table of commands is in             **
-** commands.cpp; the shared engine (../common/cli.h) finds the command,  **
-** runs its handler and writes HELP from that table.                     **
+** commands.cpp; the command engine in libxmsg (libxmsg/cli/cli.h)      **
+** finds the command, runs its handler and writes HELP from that table.  **
 **                                                                       **
 ** Ronny Hansen                                                          **
 ***************************************************************************/

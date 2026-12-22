@@ -97,27 +97,12 @@ static ConsoleSession *s_usb = NULL;
 static ConsoleSession *s_ask_wait = NULL;
 static size_t s_job_off = 0;      /* bytes of the finished command's text already printed */
 
-/* The application's commands for HELP, HELP <command> and TAB (libxmsg
- * ConsoleCommandInfo): the file commands, this file's own, and commands.cpp's
- * shared ones (built at init, so a new command shows up by itself). PSRAM. */
-#define CMD_ROWS_MAX 40
-#define CMD_TEXT_MAX 3072
-static ConsoleCommandInfo *s_cmds = NULL;
-static char *s_cmd_text = NULL;
-
-/** This file's own commands. */
-static const ConsoleCommandInfo GW_COMMANDS[] = {
-    { "NODE", AUTH_LEVEL_ADMIN, "show or store our node number",
-      "NODE [<n>]  show, or store our node number (1..65535); RESTART uses it\r\n" },
-    { "RESTART", AUTH_LEVEL_ADMIN, "restart the gateway; every session ends", NULL },
-    { "FIRMWARE", AUTH_LEVEL_USER, "both firmware slots; SWITCH runs HDLCGW",
-      "FIRMWARE           what each slot holds and which one runs\r\n"
-      "FIRMWARE SWITCH    restart into HDLCGW (admin); a restart within 10 s comes back\r\n" },
-    { "SINTRAN", AUTH_LEVEL_ADMIN, "the SINTRAN account of each gateway user",
-      "SINTRAN                                             list (passwords are never shown)\r\n"
-      "SINTRAN <gateway-user> <sintran-user> [<password>]  set\r\n"
-      "SINTRAN <gateway-user> -                            remove\r\n" },
-};
+/* The console's list of commands (libxmsg cli/cli.h) is the core's table, then these three:
+ * the file commands (file_console.h), this file's own (GW_TABLE, below) and the gateway's
+ * (commands.h). Each needs a place in the list; a place is two pointers. */
+static CliNode s_file_node;
+static CliNode s_gw_node;
+static CliNode s_commands_node;
 
 /* ------------------------------------------------------------- users */
 
@@ -632,11 +617,148 @@ static void cmd_sintran(const char *args, char *out, size_t cap)
     memset(pw, 0, sizeof pw);
 }
 
-/** @brief Lines the core does not know (console.h services.command). */
+/* ------------------------------------------------ this file's own commands */
+
+/**
+ * @brief A command of this file was typed: the node-number question asked after an admin
+ *        login (tel_logged_in) is dropped, so a number typed later is not taken as its answer.
+ * @param[in] call  The console session is call->ctx.
+ */
+static void question_dropped(const CliCall *call)
+{
+    const ConsoleSession *who = (const ConsoleSession *)call->ctx;
+
+    if (who != NULL && who->place >= 0 && who->place < PLACES)
+    {
+        s_ask_node[who->place] = false;
+    }
+}
+
+/**
+ * @brief NODE [<n>]: show or store our node number. Runs in the console's own task.
+ * @param[in] call  The console session is call->ctx; the answer goes through the call.
+ * @param[in] args  The number, or NULL.
+ */
+static void row_node(const CliCall *call, const char *args)
+{
+    const ConsoleSession *who = (const ConsoleSession *)call->ctx;
+    char out[200];
+
+    out[0] = '\0';
+    question_dropped(call);
+    console_out_log(CONTROL_FRAME_LOG_INFO, "Console place %d: NODE %s", who->place,
+                    (args != NULL) ? args : "");
+    cmd_node((args != NULL) ? args : "", out, sizeof out);
+    cli_printf(call, "%s", out);
+}
+
+/**
+ * @brief RESTART: restart the gateway.
+ * @param[in] call  The console session is call->ctx.
+ * @param[in] args  Unused.
+ */
+static void row_restart(const CliCall *call, const char *args)
+{
+    const ConsoleSession *who = (const ConsoleSession *)call->ctx;
+
+    (void)args;
+    question_dropped(call);
+    console_out_log(CONTROL_FRAME_LOG_INFO, "Console place %d: RESTART", who->place);
+    cli_printf(call, "restarting; every session ends\r\n");
+    gw_console_restart();
+}
+
+/**
+ * @brief FIRMWARE: what each firmware slot holds and which one runs. Every user may look.
+ * @param[in] call  Where the answer goes.
+ * @param[in] args  Unused (SWITCH is a row of its own).
+ */
+static void row_firmware(const CliCall *call, const char *args)
+{
+    char out[256];
+
+    (void)args;
+    out[0] = '\0';
+    question_dropped(call);
+    board_firmware_report(out, sizeof out);
+    cli_printf(call, "%s", out);
+}
+
+/**
+ * @brief FIRMWARE SWITCH: restart into HDLCGW (the administrator, typed in full).
+ * @param[in] call  The console session is call->ctx.
+ * @param[in] args  Unused.
+ */
+static void row_firmware_switch(const CliCall *call, const char *args)
+{
+    const ConsoleSession *who = (const ConsoleSession *)call->ctx;
+    char out[256];
+
+    (void)args;
+    out[0] = '\0';
+    question_dropped(call);
+    console_out_log(CONTROL_FRAME_LOG_INFO, "Console place %d: FIRMWARE SWITCH", who->place);
+    if (board_firmware_switch(out, sizeof out) == 0)
+    {
+        cli_printf(call, "%s", out);
+        gw_console_restart();
+        return;
+    }
+    cli_printf(call, "%s", out);
+}
+
+/**
+ * @brief SINTRAN: the SINTRAN account of each gateway user. Not logged: the line can carry a
+ *        SINTRAN password.
+ * @param[in] call  Where the answer goes.
+ * @param[in] args  Nothing (list), or "<gateway-user> <sintran-user> [<password>]", or
+ *                  "<gateway-user> -".
+ */
+static void row_sintran(const CliCall *call, const char *args)
+{
+    char out[512];
+
+    out[0] = '\0';
+    question_dropped(call);
+    cmd_sintran((args != NULL) ? args : "", out, sizeof out);
+    cli_printf(call, "%s", out);
+}
+
+static const char *const GW_GROUPS[] = { "Node and link", "Board", "Users", NULL };
+
+static const CliCommand FIRMWARE_SUBS[] = {
+    { "SWITCH", 0, CLI_ADMIN | CLI_EXACT, "", "Restart into HDLCGW; a restart within 10 s comes back", NULL,
+      row_firmware_switch, NULL, NULL },
+    CLI_END
+};
+
+/** This file's own commands: rows of the console's list, run in the console's own task. */
+static const CliCommand GW_COMMANDS[] = {
+    { "NODE", 0, CLI_ADMIN | CLI_SHORT, "[<n>]", "Show or store our node number (RESTART uses it)",
+      "A number from 1 to 65535, the one the SINTRAN side knows this gateway by.\nExample: NODE 210",
+      row_node, NULL, NULL },
+    { "RESTART", 1, CLI_ADMIN | CLI_EXACT, "", "Restart the gateway; every session ends", NULL,
+      row_restart, NULL, NULL },
+    { "FIRMWARE", 1, 0, "", "What each firmware slot holds and which one runs", NULL,
+      row_firmware, FIRMWARE_SUBS, NULL },
+    { "SINTRAN", 2, CLI_ADMIN, "[<gateway-user> <sintran-user> [<password>]]",
+      "The SINTRAN account of each gateway user",
+      "SINTRAN alone lists them (passwords are never shown).\n"
+      "SINTRAN <gateway-user> -   removes one.",
+      row_sintran, NULL, NULL },
+    CLI_END
+};
+
+static const CliTable GW_TABLE = { GW_COMMANDS, GW_GROUPS, false };
+
+/**
+ * @brief The application's own way to run a line (console.h services.command): the answer to
+ *        the node-number question, a file command (its answer comes later, over XMSG), or a
+ *        command of the gateway's table, which the console task runs.
+ */
 static int svc_command(void *ctx, int place, const char *line, AuthLevel level, char *out,
                        size_t cap)
 {
-    const char *args = NULL;
     (void)ctx;
     /* The answer to tel_logged_in's question: a number right after an admin login. */
     if (place >= 0 && place < PLACES && s_ask_node[place])
@@ -675,81 +797,26 @@ static int svc_command(void *ctx, int place, const char *line, AuthLevel level, 
     {
         return file_rc;
     }
-    /* FIRMWARE: every logged-in user may look; SWITCH is for the admin, as RESTART. */
-    if (word_is(line, "FIRMWARE", &args))
+    /* A command of the gateway's own table (commands.h). The console found its row and
+     * checked the rights the row asks for; it runs in the console task, with the rights of
+     * the user who typed it, so the answer comes later. */
     {
-        if (args == NULL || *args == '\0')
+        ConsoleSession *who = console_host_session(&s_host, place);
+        uint8_t rights = (uint8_t)(((level == AUTH_LEVEL_ADMIN) ? CLI_CALL_ADMIN : 0u)
+                                   | ((s_usb != NULL && place == s_usb->place) ? CLI_CALL_LOCAL : 0u)
+                                   | (console_session_full_view(who) ? CLI_CALL_FULL : 0u));
+        if (!commands_has(line, rights))
         {
-            board_firmware_report(out, cap);
+            return 0;
+        }
+        if (!console_task_job_post(place, line, rights))
+        {
+            (void)snprintf(out, cap, "Another console's command is still running; try again.\r\n");
             return 1;
         }
-        if (strcasecmp(args, "SWITCH") != 0)
-        {
-            (void)snprintf(out, cap, "FIRMWARE [SWITCH]\r\n");
-            return 1;
-        }
-        if (level != AUTH_LEVEL_ADMIN)
-        {
-            (void)snprintf(out, cap, "not allowed\r\n");
-            return 1;
-        }
-        console_out_log(CONTROL_FRAME_LOG_INFO, "Console place %d: %s", place, line);
-        if (board_firmware_switch(out, cap) == 0)
-        {
-            gw_console_restart();
-        }
-        return 1;
+        s_job_off = 0;
+        return 2;
     }
-    /* The rest of the USB console's commands (commands.h, one list for every
-     * place). They run in the console task, so the answer comes later. */
-    {
-        char why[96];
-        bool usb = (s_usb != NULL && place == s_usb->place);
-        int shared = commands_shared_check(line, level == AUTH_LEVEL_ADMIN, usb, why, sizeof why);
-        if (shared < 0)
-        {
-            (void)snprintf(out, cap, "%s", why);
-            return 1;
-        }
-        if (shared > 0)
-        {
-            if (!console_task_job_post(place, line))
-            {
-                (void)snprintf(out, cap,
-                               "Another console's command is still running; try again.\r\n");
-                return 1;
-            }
-            s_job_off = 0;
-            return 2;
-        }
-    }
-    bool node = word_is(line, "NODE", &args);
-    bool restart = !node && word_is(line, "RESTART", &args);
-    bool sintran = !node && !restart && word_is(line, "SINTRAN", &args);
-    if (!node && !restart && !sintran)
-    {
-        return 0;
-    }
-    if (level != AUTH_LEVEL_ADMIN)
-    {
-        (void)snprintf(out, cap, "not allowed\r\n");
-        return 1;
-    }
-    if (sintran)
-    {
-        /* Not logged: the line can carry a SINTRAN password. */
-        cmd_sintran(args, out, cap);
-        return 1;
-    }
-    console_out_log(CONTROL_FRAME_LOG_INFO, "Console place %d: %s", place, line);
-    if (node)
-    {
-        cmd_node(args, out, cap);
-        return 1;
-    }
-    (void)snprintf(out, cap, "restarting; every session ends\r\n");
-    gw_console_restart();
-    return 1;
 }
 
 /** @brief The user stopped an application command (escape) or left. */
@@ -1184,33 +1251,21 @@ int gw_console_init(void)
     cfg.services.who_more = svc_who_more;
     cfg.services.command = svc_command;
     cfg.services.command_cancel = svc_command_cancel;
-    s_cmds = (ConsoleCommandInfo *)heap_caps_calloc(CMD_ROWS_MAX, sizeof(ConsoleCommandInfo),
-                                                    MALLOC_CAP_SPIRAM);
-    s_cmd_text = (char *)heap_caps_calloc(1, CMD_TEXT_MAX, MALLOC_CAP_SPIRAM);
-    if (s_cmds == NULL || s_cmd_text == NULL)
-    {
-        console_out_log(CONTROL_FRAME_LOG_ERROR, "No PSRAM for the HELP table");
-        return -1;
-    }
-    {
-        int n = 0;
-        for (int i = 0; i < FILE_CONSOLE_COMMAND_COUNT; i++)
-        {
-            s_cmds[n++] = FILE_CONSOLE_COMMANDS[i];
-        }
-        for (size_t i = 0; i < sizeof GW_COMMANDS / sizeof GW_COMMANDS[0]; i++)
-        {
-            s_cmds[n++] = GW_COMMANDS[i];
-        }
-        n += commands_shared_info(&s_cmds[n], CMD_ROWS_MAX - n, s_cmd_text, CMD_TEXT_MAX);
-        cfg.services.commands = s_cmds;
-        cfg.services.command_count = (size_t)n;
-    }
+    cfg.help_title = "XMSGGW";
+    cfg.help_footer = "HELP <command>, or <command> ?   explains one command, with an example\n"
+                      "ADVANCED ON                      plain HELP then lists every command\n"
+                      "First time: SETUP, NODE <n>, RESTART, then STATUS.";
+    cfg.local_name = "the USB console";
     if (console_host_init(&s_host, &cfg, s_sessions, PLACES) != 0)
     {
         console_out_log(CONTROL_FRAME_LOG_ERROR, "console_host_init failed");
         return -1;
     }
+    /* The order is the order HELP lists them in, and an earlier row hides a later one of the
+     * same name (the core's HELP, INFO, EXIT and ADVANCED, this file's NODE and FIRMWARE). */
+    console_host_add_commands(&s_host, &s_file_node, &FILE_CONSOLE_TABLE);
+    console_host_add_commands(&s_host, &s_gw_node, &GW_TABLE);
+    console_host_add_commands(&s_host, &s_commands_node, &COMMANDS_TABLE);
 
     for (int k = 0; k < GW_CONSOLE_TAD_LINES; k++)
     {

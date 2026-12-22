@@ -2,8 +2,8 @@
 ** COMMANDS - text commands of the debug console                         **
 **                                                                       **
 ** One line in, one handler out. The table of commands is in             **
-** commands.cpp; the shared engine (../common/cli.h) finds the command,  **
-** runs its handler and writes HELP from that table.                     **
+** commands.cpp; the command engine in libxmsg (libxmsg/cli/cli.h)      **
+** finds the command, runs its handler and writes HELP from that table.  **
 **                                                                       **
 ** Ronny Hansen                                                          **
 ***************************************************************************/
@@ -15,6 +15,7 @@
 
 #include <libxmsg.h>
 #include <libxmsg/console/console.h>
+#include "libxmsg/cli/cli.h"
 
 /**
  * @brief Parse and run one console line.
@@ -27,37 +28,38 @@
 void commands_process(char *line);
 
 /**
- * @brief One command list for the USB and telnet consoles (Ronny, 2026-11-12).
- *        The telnet console's core (libxmsg console) owns HELP, INFO, EXIT,
- *        LIST, WHO, NAMES, CONNECT and the user commands; gw_console.cpp owns
- *        NODE, RESTART, FIRMWARE, SINTRAN and the file commands. Every other
- *        command of this file's table is offered to every console place here.
- *        Rights: an ordinary user may run STAT, INSPECT, TASK and
- *        WIFI [STATUS|SCAN]; everything else is for the admin. TERM (a terminal
- *        session printed on this USB port) and WIFI SHOW (the password) are
- *        for the USB console only.
- * @param[in]  line   The line as typed.
- * @param[in]  admin  Whether the user is the admin.
- * @param[in]  usb    Whether the user sits on the USB console.
- * @param[out] why    Set when the answer is -1: the refusal, CR LF ended.
- * @param[in]  cap    Size of why.
- * @return 1 run it (commands_process()), 0 not a command of this list,
- *         -1 refused (why holds the text).
+ * @brief The gateway's own commands (STATUS, WIFI, BAUD, LINK ...) as one table of the command
+ *        engine in libxmsg (cli/cli.h). gw_console.cpp adds it to the telnet console's list,
+ *        after the console core's table (CONNECT, LIST, HELP, INFO, EXIT ...), the file
+ *        commands and its own NODE, RESTART, FIRMWARE and SINTRAN; a row of an earlier table
+ *        hides a row of the same name here. One list for the USB and telnet consoles (Ronny,
+ *        2026-11-12).
+ *
+ *        Rights are marks on the rows: an ordinary user may run STATUS, STAT, INSPECT, TASK
+ *        and WIFI [STATUS|SCAN]; everything else is the administrator's (CLI_ADMIN). TERM (a
+ *        terminal session printed on the USB port), SETUP and WIFI SETUP (they ask questions)
+ *        and WIFI SHOW (the password) run on the USB console only (CLI_LOCAL).
+ *
+ *        The table is `posted`: the console only finds its rows, and the console task runs
+ *        them (commands_run), so a slow command never holds up the XMSG link.
  */
-int commands_shared_check(const char *line, bool admin, bool usb, char *why, size_t cap);
+extern const CliTable COMMANDS_TABLE;
 
 /**
- * @brief The shared commands as rows for the console core's HELP, HELP
- *        <command> and TAB (libxmsg ConsoleCommandInfo). Each table row gives
- *        the summary, and the detail "NAME arguments - summary" followed by the
- *        row's long help when it has one. The detail lines are kept in
- *        text (PSRAM, owned by the caller); the rows point into it.
- * @param[out] rows      Where the rows go.
- * @param[in]  max       Room in rows.
- * @param[out] text      Storage for the detail lines.
- * @param[in]  text_cap  Size of text.
- * @return Rows written.
+ * @brief Whether a line names a command of COMMANDS_TABLE by its FULL name, for a caller with
+ *        these rights. gw_console.cpp asks before it posts a line to the console task.
+ * @param[in] line    The line; the first word counts.
+ * @param[in] rights  CLI_CALL_* of who typed it.
+ * @return true when it is one of this table's commands.
  */
-int commands_shared_info(ConsoleCommandInfo *rows, int max, char *text, size_t text_cap);
+bool commands_has(const char *line, uint8_t rights);
+
+/**
+ * @brief Run a line against this file's commands, for a caller with these rights. The text
+ *        goes through console_out. Console task only.
+ * @param[in] line    The line.
+ * @param[in] rights  CLI_CALL_* of who typed it (administrator, on the USB console, full view).
+ */
+void commands_run(const char *line, uint8_t rights);
 
 #endif /* COMMANDS_H */

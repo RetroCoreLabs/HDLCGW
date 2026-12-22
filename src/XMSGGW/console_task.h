@@ -80,7 +80,7 @@ bool console_task_usb_take_lost(void);
 
 /* ------------------------------------------------ commands run for a place
  *
- * A command of the old USB table (commands.h, commands_shared_check) asked for
+ * A command of the gateway's own table (commands.h, COMMANDS_TABLE) asked for
  * at any console place runs HERE, in the console task, not in the node task:
  * some take seconds (WIFI SCAN, about 3 s) and the node task keeps the XMSG
  * link's timers. Its printed text is caught (console_out_capture_begin) and
@@ -90,10 +90,12 @@ bool console_task_usb_take_lost(void);
 /**
  * @brief Ask for a command to be run.
  * @param[in] place  The console place, given back with the text.
- * @param[in] line   The command line.
+ * @param[in] line   The command line, the command's words in full.
+ * @param[in] rights CLI_CALL_* of the user who typed it (libxmsg cli/cli.h): administrator,
+ *                   on the USB console, full view. The command runs with exactly these.
  * @return true when taken, false when another one is still running.
  */
-bool console_task_job_post(int place, const char *line);
+bool console_task_job_post(int place, const char *line, uint8_t rights);
 
 /**
  * @brief A finished command's text.

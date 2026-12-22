@@ -227,9 +227,11 @@ give the long-standing text, whatever the view, so nothing that reads it breaks.
 shows that text at the console.
 
 **How it is built.** Each firmware has one table of commands (`commands.cpp`): name, group,
-arguments, a one-line summary, the long help, the handler and its sub-commands. The engine in
-`src/common/cli.cpp` is shared by HDLCGW and XMSGGW; it finds the command and writes every kind
-of help from that table. A new command is one handler and one table row.
+arguments, a one-line summary, the long help, the handler and its sub-commands. The command
+engine is part of libxmsg (`src/libxmsg/cli/cli.h` in that repository) and is shared by HDLCGW,
+XMSGGW and the telnet console; it finds the command and writes every kind of help from the
+table. Tables are joined in a linked list, so each part of a program adds its own. A new command
+is one handler and one table row.
 
 Not done yet: firmware update from GitHub.
 

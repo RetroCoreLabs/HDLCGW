@@ -23,6 +23,7 @@
 #include "usb_tx_task.h"
 #include "users.h"
 #include "../common/board.h"
+#include "../common/cli_view.h"
 #include "libhdlc/esp32s2/spi_rx_task.h"
 #include "libhdlc/esp32s2/spi_tx_task.h"
 #include "Preferences.h"
@@ -63,9 +64,20 @@ static void unknown_and_empty(void)
     CHECK_EQ(strlen(say("")), 0u);
     CHECK_EQ(strlen(say("   ")), 0u);
     CHECK(has(say("baud"), "Current baud rate"));   /* case ignored */
-    CHECK(has(say("Help"), "Available commands:"));
-    CHECK(has(say("HELP"), "BAUD <bit/s>"));
+    cli_set_advanced(false);
+    CHECK(has(say("Help"), "XMSGGW - the commands you need"));
+    CHECK(has(say("HELP"), "  BAUD      Line speed"));
     CHECK(has(say("HELP"), "DOWNLOAD"));
+    CHECK(!has(say("HELP"), "PARITY"));                 /* not on the short list */
+    CHECK(has(say("HELP ALL"), "PARITY"));
+    CHECK(has(say("HELP ALL"), "\r\nNode and link\r\n"));
+    CHECK(has(say("HELP BAUD"), "BAUD [<bit/s>|MAX|DEFAULT]\r\n  Line speed"));
+    CHECK(has(say("WIFI ?"), "  WIFI JOIN <name> <password>  Store both and join"));
+    CHECK(has(say("TERM ?"), "  TERM CONNECT <system>  Open a session"));
+    CHECK(has(say("?"), "First time: SETUP, NODE <n>, RESET, then STATUS."));
+    CHECK(has(say("STATSU"), "Did you mean STATUS?"));
+    CHECK(has(say("RES"), "Type RESET in full"));
+    CHECK_EQ(g_restarts, 0);
 }
 
 static void baud(void)
@@ -230,7 +242,7 @@ static void link_reach_cmds(void)
     CHECK(has(say("link stop"), "Link stop asked for."));
     CHECK_EQ(g_stop, 1);
     CHECK(has(say("LINK"), "Usage: LINK START|STOP"));
-    CHECK(has(say("LINK RESTART"), "Usage: LINK START|STOP"));
+    CHECK(has(say("LINK RESTART"), "LINK has no 'RESTART'. Did you mean LINK START? It takes: START, STOP."));
     CHECK_EQ(g_start, 1);
     CHECK_EQ(g_stop, 1);
 
@@ -318,7 +330,7 @@ static void wifi_cmd(void)
     g_tel.rssi = -63;
     CHECK(has(say("WIFI"), "joined, ip 192.168.1.172, rssi -63 dBm"));
     CHECK(has(say("WIFI SSID "), "Not stored: 1 to 32 characters."));
-    CHECK(has(say("WIFI SSID"), "Usage: WIFI"));
+    CHECK(has(say("WIFI SSID"), "Not stored: 1 to 32 characters."));
     char longn[64];
     memset(longn, 'N', 33);
     longn[33] = '\0';
@@ -327,7 +339,7 @@ static void wifi_cmd(void)
     CHECK(has(say(line), "Not stored: 1 to 32 characters."));
     CHECK(has(say("WIFI PASS"), "Password stored"));                 /* open network: empty */
     CHECK_EQ(strlen(g_pass), 0u);
-    CHECK(has(say("WIFI PASSWORD x"), "Usage: WIFI"));               /* not PASS + space */
+    CHECK(has(say("WIFI PASSWORD x"), "WIFI has no 'PASSWORD'"));    /* not PASS + space */
     CHECK(has(say("WIFI SCAN"), "SCAN-LIST"));
     CHECK(has(say("WIFI SHOW"), "SHOW-WIFI"));
     CHECK(has(say("WIFI CONNECT"), "Joining the network again"));
@@ -336,7 +348,7 @@ static void wifi_cmd(void)
     CHECK(has(say("WIFI SETUP"), "WIFI SETUP asks questions"));
     g_wifi_setup_ok = true;
     CHECK(strlen(say("WIFI SETUP")) == 0);
-    CHECK(has(say("WIFI NONSENSE"), "Usage: WIFI"));
+    CHECK(has(say("WIFI NONSENSE"), "WIFI has no 'NONSENSE'. It takes: JOIN, SETUP, SCAN, STATUS"));
 }
 
 static void term_cmd(void)
@@ -353,7 +365,7 @@ static void term_cmd(void)
     CHECK(has(say("TERM STATUS"), "Session"));
     CHECK(has(say("TERM SHOW"), "[0 bytes of host text]"));
     CHECK(has(say("TERM HANGUP"), "Hangup asked for."));
-    CHECK(has(say("TERM FLY"), "Usage: TERM CONNECT"));
+    CHECK(has(say("TERM FLY"), "TERM has no 'FLY'. It takes: CONNECT, TYPE, SHOW, STATUS, HANGUP."));
 }
 
 static void info_stat_task(void)
@@ -525,7 +537,7 @@ static void shared_info(void)
             CHECK_EQ(rows[i].level, AUTH_LEVEL_ADMIN);
             CHECK(has(rows[i].summary, "Line speed"));
             CHECK(!has(rows[i].summary, " - "));              /* summary is the part after " - " */
-            CHECK(has(rows[i].detail, "BAUD <bit/s>|MAX|DEFAULT - Line speed"));
+            CHECK(has(rows[i].detail, "BAUD [<bit/s>|MAX|DEFAULT] - Line speed"));
         }
         if (strcmp(rows[i].name, "STAT") == 0)
         {
@@ -565,6 +577,112 @@ static void extra_spaces(void)
     CHECK_EQ(strcmp(g_ssid, "two  spaces "), 0);
 }
 
+/* STATUS, ADVANCED and WIFI JOIN: the same words and the same shape as HDLCGW (2026-12-22). */
+static void status_and_views(void)
+{
+    stub_nvs_erase_all();
+    cli_set_advanced(false);
+    memset(&g_node, 0, sizeof g_node);
+    memset(&g_tel, 0, sizeof g_tel);
+    g_node.peer_node = -1;
+    g_ssid[0] = '\0';
+    g_clock_on = true;
+    g_line_rate = 307200;
+
+    /* Nothing set up: no node number is the problem named on the last line. */
+    const char *s = say("STATUS");
+    CHECK(has(s, "Line     WAIT     307200 bit/s, no frame from the far end yet"));
+    CHECK(has(s, "Link     PROBLEM  no node number stored"));
+    CHECK(has(s, "WiFi     off"));
+    CHECK(has(s, "Board    OK"));
+    CHECK(has(s, "Look at: Link - no node number stored"));
+
+    /* A node number, the far end not answering: waiting, and that is not a fault. */
+    g_node.own_node = 210;
+    s = say("STATUS");
+    CHECK(has(s, "Link     WAIT     node 210, calling the far end"));
+    CHECK(has(s, "Healthy."));
+    g_node.up = true;
+    CHECK(has(say("STATUS"), "node 210, connected, getting ready"));
+    g_node.ready = true;
+    g_node.peer_node = 100;
+    g_node.frames_in = 9;
+    g_node.frames_out = 8;
+    g_node.datagrams_in = 4;
+    g_node.datagrams_out = 3;
+    s = say("STATUS");
+    CHECK(has(s, "Line     OK       307200 bit/s, 9 frames in, 8 out, 0 bad"));
+    CHECK(has(s, "Link     OK       node 210, up with node 100, 4 datagrams in, 3 out"));
+
+    /* A bad frame is a problem; the clock stopped on purpose is off. */
+    g_node.bad_crc = 2;
+    s = say("STATUS");
+    CHECK(has(s, "Line     PROBLEM  2 bad frames in"));
+    CHECK(has(s, "Look at: Line - 2 bad frames in"));
+    g_node.bad_crc = 0;
+    g_clock_on = false;
+    CHECK(has(say("STATUS"), "Line     off"));
+    g_clock_on = true;
+
+    /* WiFi: a stored network that is not up yet waits; joined is OK with the address. */
+    snprintf(g_ssid, sizeof g_ssid, "Net");
+    CHECK(has(say("STATUS"), "WiFi     WAIT     joining Net ..."));
+    g_tel.wifi_up = true;
+    g_tel.ip = (172u << 24) | (1u << 16) | (168u << 8) | 192u;
+    g_tel.rssi = -63;
+    g_tel.users_on = 2;
+    CHECK(has(say("STATUS"), "WiFi     OK       Net, IP 192.168.1.172, -63 dBm, 2 telnet users on"));
+
+    /* The full view adds a second line under a row; the short view does not. */
+    CHECK(!has(say("STATUS"), "reachability:"));
+    CHECK(has(say("ADVANCED ON"), "View: full"));
+    s = say("STATUS");
+    CHECK(has(s, "\r\n                  reachability: we asked 0"));
+    CHECK(has(s, "bad: FCS 0, odd bits 0"));
+    CHECK(has(say("HELP"), "PARITY"));
+    CHECK(has(say("ADVANCED OFF"), "View: short"));
+    CHECK(has(say("ADVANCED MAYBE"), "ADVANCED ON or ADVANCED OFF"));
+
+    /* WIFI JOIN stores both and joins; it does not wait. */
+    int before = g_reconnect;
+    s = say("WIFI JOIN Home secret pw ");
+    CHECK(has(s, "Joining \"Home\""));
+    CHECK(!has(s, "secret"));
+    CHECK_EQ(strcmp(g_ssid, "Home"), 0);
+    CHECK_EQ(strcmp(g_pass, "secret pw "), 0);
+    CHECK_EQ(g_reconnect, before + 1);
+    CHECK(has(say("WIFI JOIN"), "WIFI JOIN <name> <password>"));
+    /* A name longer than a name may be is refused whole, not cut with its tail as password. */
+    CHECK(has(say("WIFI JOIN ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGH pw"), "the name must be 1 to 32 characters"));
+    CHECK_EQ(strcmp(g_ssid, "Home"), 0);
+    CHECK_EQ(g_reconnect, before + 1);
+
+    /* The telnet console: STATUS is for every user, ADVANCED for the admin, SETUP (it asks
+     * questions) for the USB console only. */
+    char why[64];
+    CHECK_EQ(commands_shared_check("STATUS", false, false, why, sizeof why), 1);
+    CHECK_EQ(commands_shared_check("ADVANCED ON", true, false, why, sizeof why), 1);
+    CHECK_EQ(commands_shared_check("ADVANCED ON", false, false, why, sizeof why), -1);
+    CHECK_EQ(commands_shared_check("SETUP", true, false, why, sizeof why), -1);
+    CHECK(has(why, "SETUP is for the USB console only"));
+    CHECK_EQ(commands_shared_check("SETUP", true, true, why, sizeof why), 1);
+    /* A shortened word has exactly the rights of the full one, no more: the rules go by the
+     * command found. */
+    CHECK_EQ(commands_shared_check("STATU", false, false, why, sizeof why), 1);
+    CHECK_EQ(commands_shared_check("CLOC OFF", false, false, why, sizeof why), -1);   /* CLOCK: admin */
+    CHECK_EQ(commands_shared_check("TER CONNECT 100", true, false, why, sizeof why), -1);
+    CHECK(has(why, "TERM is for the USB console"));
+    CHECK_EQ(commands_shared_check("FIRMW", true, true, why, sizeof why), 0);        /* not of this list */
+    CHECK_EQ(commands_shared_check("ST", true, true, why, sizeof why), 0);           /* fits two: unknown */
+    CHECK_EQ(commands_shared_check("WIFI SH", false, false, why, sizeof why), -1);   /* user: look only */
+    /* For the admin off USB a shortened SHOW passes the check and is stopped by the engine,
+     * which runs SHOW and SETUP only when typed in full. */
+    CHECK_EQ(commands_shared_check("WIFI SH", true, false, why, sizeof why), 1);
+    CHECK(has(say("WIFI SH"), "Type SHOW in full"));
+    CHECK(!has(stub_console_text(), "SHOW-WIFI"));
+    CHECK(has(say("WIFI SETU"), "Type SETUP in full"));
+}
+
 int main(void)
 {
     printf("[commands]\n");
@@ -585,6 +703,7 @@ int main(void)
     shared_rules();
     shared_info();
     extra_spaces();
+    status_and_views();
     CHECK_EQ(stub_sem_held_count(), 0);
     CHECK_EQ(stub_nvs_open_handles(), 0);
     TEST_DONE();

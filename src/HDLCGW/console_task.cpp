@@ -752,6 +752,9 @@ static HOT_PATH_CODE void handle_forwarding_input(uint8_t c)
                 g_esc_count = 0;
                 g_console_mode = CONSOLE_DEBUG;
                 Serial.println("\r\n*** Debug console. EXIT returns to forwarding. ***");
+                /* A first-time user has nothing else to go by (Ronny, 2026-12-22). The PC
+                 * tool waits for the prompt, not for this text. */
+                Serial.println("HELP lists the commands, STATUS shows the health.");
                 /* Whoever opens the console is the admin: ask for the WiFi
                  * network if none is stored (../common/board.h). */
                 if (!board_ask_start(&ASK_OPS))

@@ -1,8 +1,9 @@
 /**************************************************************************
 ** COMMANDS - text commands of the debug console                         **
 **                                                                       **
-** One line in, one handler out. The table with the names and help text  **
-** is in commands.cpp; HELP on the device prints it.                     **
+** One line in, one handler out. The table of commands is in             **
+** commands.cpp; the shared engine (../common/cli.h) finds the command,  **
+** runs its handler and writes HELP from that table.                     **
 **                                                                       **
 ** Ronny Hansen                                                          **
 ***************************************************************************/
@@ -10,26 +11,13 @@
 #define COMMANDS_H
 
 /**
- * @brief Handler for one command.
- * @param[in] args  Rest of the line after the command name, or NULL.
- */
-typedef void (*command_handler)(const char *args);
-
-/** @brief One row of the command table. */
-typedef struct
-{
-    const char *name;           /**< command word, matched case-insensitively */
-    const char *help;           /**< one line for HELP */
-    command_handler handler;    /**< what runs */
-} command;
-
-/**
  * @brief Parse and run one console line.
  *
- * The first word is the command, the rest is passed to its handler. Prints
- * a message for an unknown command.
+ * The first word is the command (or a start of its name that fits only one), the rest
+ * is passed to its handler. "?" and HELP ask for help. Prints a message for an unknown
+ * command, with the closest name when there is one.
  *
- * @param[in,out] line  NUL-terminated line; modified in place by strtok.
+ * @param[in,out] line  NUL-terminated line. Not changed.
  */
 void commands_process(char *line);
 

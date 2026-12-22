@@ -1,8 +1,9 @@
 /**************************************************************************
 ** COMMANDS - text commands of the debug console                         **
 **                                                                       **
-** One line in, one handler out. The table with the names and help text  **
-** is in commands.cpp; HELP on the device prints it.                     **
+** One line in, one handler out. The table of commands is in             **
+** commands.cpp; the shared engine (../common/cli.h) finds the command,  **
+** runs its handler and writes HELP from that table.                     **
 **                                                                       **
 ** Ronny Hansen                                                          **
 ***************************************************************************/
@@ -16,26 +17,12 @@
 #include <libxmsg/console/console.h>
 
 /**
- * @brief Handler for one command.
- * @param[in] args  Rest of the line after the command name, or NULL.
- */
-typedef void (*command_handler)(const char *args);
-
-/** @brief One row of the command table. */
-typedef struct
-{
-    const char *name;           /**< command word, matched case-insensitively */
-    const char *help;           /**< one line for HELP */
-    command_handler handler;    /**< what runs */
-} command;
-
-/**
  * @brief Parse and run one console line.
  *
  * The first word is the command, the rest is passed to its handler. Prints
  * a message for an unknown command.
  *
- * @param[in,out] line  NUL-terminated line; modified in place by strtok.
+ * @param[in,out] line  NUL-terminated line. Not changed.
  */
 void commands_process(char *line);
 
@@ -61,9 +48,9 @@ int commands_shared_check(const char *line, bool admin, bool usb, char *why, siz
 
 /**
  * @brief The shared commands as rows for the console core's HELP, HELP
- *        <command> and TAB (libxmsg ConsoleCommandInfo). Each command's help
- *        text "USAGE - what it does" becomes the summary (the part after
- *        " - ") and the detail (the whole text). The detail lines are kept in
+ *        <command> and TAB (libxmsg ConsoleCommandInfo). Each table row gives
+ *        the summary, and the detail "NAME arguments - summary" followed by the
+ *        row's long help when it has one. The detail lines are kept in
  *        text (PSRAM, owned by the caller); the rows point into it.
  * @param[out] rows      Where the rows go.
  * @param[in]  max       Room in rows.

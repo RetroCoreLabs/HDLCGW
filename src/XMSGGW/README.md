@@ -297,6 +297,26 @@ commands below work on telnet too:
   (`WIFI SCAN`, a few seconds) does not hold up the line. One runs at a time; a second one from
   another place is answered "try again".
 
+**The same command engine as HDLCGW** (2026-12-22, `src/common/cli.cpp`). The gateway's own
+commands are rows of one table in `commands.cpp`, and the engine works them for every console
+place:
+
+- `<command> ?` explains a command, its sub-commands and an example: `WIFI ?`, `TERM ?`,
+  `WIFI JOIN ?`;
+- a command may be shortened to a start that fits only one (`STATU`); `RESET`, `DOWNLOAD`,
+  `WIFI SHOW` and `WIFI SETUP` must be typed in full. A shortened command has the rights of the
+  full one, no more;
+- a word a command does not take is answered with what it does take, and the closest word
+  (`LINK RESTART`: "Did you mean LINK START?");
+- `STATUS`: one screen with the line, the link, WiFi and the board, each `OK`, `WAIT`, `PROBLEM`
+  or `off`, and a last line `Healthy.` or `Look at: <first problem>`. Every user may run it;
+- `ADVANCED ON` (admin): `STATUS` adds a second line of counters under its rows;
+- `SETUP` (USB console only) and `WIFI JOIN <name> <password>`: the same words as on HDLCGW.
+
+Plain `HELP` on this console is still drawn by the telnet console's own code, from the same
+table rows. The short and the grouped list that HDLCGW's `HELP` shows are printed here only for
+`HELP` sent in a COMMAND control frame.
+
 `HELP`, `INFO` and `EXIT` are the shared console's own. COMMAND control frames from a host
 program still run the table below directly, `INFO` included.
 

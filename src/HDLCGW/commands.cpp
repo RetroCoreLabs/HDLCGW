@@ -1,14 +1,28 @@
 /**************************************************************************
 ** COMMANDS - text commands of the debug console                         **
 **                                                                       **
-** The command set is the one RC422Dev (the Pico version of this         **
+** This file holds HDLCGW's command TABLE and the handlers the rows name. **
+** Finding a command, sub-commands, HELP, "?", shortened words and the   **
+** "did you mean" answer are all done by the shared engine               **
+** (../common/cli.h), from the table alone. To add a command: write its  **
+** handler and add one row to the table at the END of this file (it sits **
+** there so no handler needs a declaration ahead of it).                 **
+**                                                                       **
+** The command set started as the one RC422Dev (the Pico version of this **
 ** gateway) has, so the same host software and the same habits work on   **
-** both: HELP SEND BAUD LOOPBACK ECHO DUMP CLEAR . HDLC F TASK INFO STAT **
-** RESET INSPECT DECODE EXIT PACKETGEN. The additions are marked in the  **
-** help text: F with no bytes sends a built-in test frame, STAT adds     **
-** lines with the receiver's and the control-frame counters, CLOCK,      **
-** RXDMA and LOG.                                                        **
-** HDLC and ECHO became DEBUG HDLC|ECHO ON|OFF (Ronny, 2026-11-12).      **
+** both: HELP SEND BAUD LOOPBACK DUMP CLEAR . F TASK INFO STAT RESET     **
+** INSPECT DECODE EXIT PACKETGEN. HDLC and ECHO became                   **
+** DEBUG HDLC|ECHO ON|OFF (Ronny, 2026-11-12).                           **
+**                                                                       **
+** Two kinds of reader (Ronny, 2026-12-22):                              **
+**   - a PERSON at the text console gets output made to be read: the     **
+**     short view by default, more in the full view (ADVANCED ON).       **
+**   - a PROGRAM that sends the line in a COMMAND control frame always   **
+**     gets the long-standing text of STAT and INFO, whatever the view,  **
+**     so the PC tool and scripts never break (wants_everything()).      **
+** These texts are read by the PC tool and must stay word for word:      **
+** "Baud rate set to", "Log level", and the WiFi:/TCP:/MIRROR: lines of  **
+** wifi_task_print_status().                                             **
 **                                                                       **
 ** Output goes through console_out (console_out.h), never to Serial      **
 ** directly: the same handler answers a person in the DEBUG console and  **
@@ -36,6 +50,7 @@
 #include "usb_tx_task.h"
 #include "wifi_task.h"
 #include "../common/board.h"
+#include "../common/cli.h"
 #include "../common/cli_view.h"
 
 /* Transmit clock range, same limits as RC422Dev's setTXBaudRate(). The
@@ -48,184 +63,15 @@
 /* Longest byte string a command accepts, before the FCS is added. */
 #define CMD_MAX_BYTES 256
 
-static void handle_help(const char *args);
-static void handle_send(const char *args);
-static void handle_baud(const char *args);
-static void handle_tz(const char *args);
-static void handle_cores(const char *args);
-static void handle_download(const char *args);
-static void handle_blink(const char *args);
-static void handle_loopback(const char *args);
-static void handle_debug(const char *args);
-static void handle_dump(const char *args);
-static void handle_clear(const char *args);
-static void handle_send_debug(const char *args);
-static void handle_frame(const char *args);
-static void handle_task(const char *args);
-static void handle_info(const char *args);
-static void handle_stat(const char *args);
-static void handle_reset(const char *args);
-static void handle_inspect(const char *args);
-static void handle_decode(const char *args);
-static void handle_exit(const char *args);
-static void handle_packet_gen(const char *args);
-static void handle_clock(const char *args);
-static void handle_rxdma(const char *args);
-static void handle_log(const char *args);
-static void handle_wifi(const char *args);
-static void handle_tcp(const char *args);
-static void handle_mirror(const char *args);
-static void handle_wireless(const char *args);
-static void handle_firmware(const char *args);
-static void handle_status(const char *args);
-static const char *take_word(const char *args, char *word, int max);
-static void handle_setup(const char *args);
-static void handle_remote(const char *args);
-static void handle_advanced(const char *args);
-
-// clang-format off
-static const command COMMANDS[] =
-{
-    { "HELP",      "HELP [ALL|WIFI] - The short list, every command, or only the WiFi and TCP ones", handle_help },
-    { "STATUS",    "STATUS - One screen: line, WiFi, remote link and board, each OK, WAIT or PROBLEM", handle_status },
-    { "SETUP",     "SETUP - Guided WiFi setup: pick a network, type its password", handle_setup },
-    { "REMOTE",    "REMOTE <host> <port>|SERVER [port]|OFF - Carry the HDLC frames over TCP", handle_remote },
-    { "ADVANCED",  "ADVANCED ON|OFF - The full command list in HELP (every command works in both views)", handle_advanced },
-    { "SEND",      "SEND <hex bytes> - Send raw bytes, no framing",          handle_send },
-    { "BAUD",      "BAUD <value>|MAX|DEFAULT - Set the transmit clock (stored, shared with XMSGGW)", handle_baud },
-    { "DOWNLOAD",  "DOWNLOAD - Restart into the ROM download mode (USB 303A:0002) to write a new firmware with no button", handle_download },
-    { "TZ",        "TZ [<posix zone>|DEFAULT] - Time zone for the date and time (stored, shared with XMSGGW; default CET)", handle_tz },
-    { "BLINK",     "BLINK VERYSLOW|SLOW|FAST|VERYFAST|ON|OFF - The board's own LED, to tell boards apart", handle_blink },
-    { "LOOPBACK",  "LOOPBACK ON|OFF - Enable or disable loopback mode",      handle_loopback },
-    { "DEBUG",     "DEBUG [HDLC|ECHO ON|OFF] - Frame decoding / line data on this console", handle_debug },
-    { "DUMP",      "Dump received buffer",                                   handle_dump },
-    { "CLEAR",     "Clear received buffer",                                  handle_clear },
-    { ".",         ". [count] - Send debug data, bytes 0..count-1",          handle_send_debug },
-    { "F",         "F <hex bytes> - Send HDLC frame, FCS added (F alone: test)", handle_frame },
-    { "TASK",      "List running tasks",                                     handle_task },
-    { "INFO",      "Show OS info",                                           handle_info },
-    { "STAT",      "Show HDLC stat",                                         handle_stat },
-    { "RESET",     "Reset CPU",                                              handle_reset },
-    { "FIRMWARE",  "FIRMWARE [SWITCH] - Show both firmware slots, or restart into XMSGGW", handle_firmware },
-    { "INSPECT",   "INSPECT [BAD [0..3]] - Last frame, or n-th newest bad one", handle_inspect },
-    { "DECODE",    "DECODE <hex bytes> - Decode an HDLC frame, nothing sent", handle_decode },
-    { "EXIT",      "Exit debug mode, back to forwarding frames",             handle_exit },
-    { "PACKETGEN", "Switch to packet generation mode",                       handle_packet_gen },
-    { "CLOCK",     "CLOCK ON|OFF - Run or stop the transmit clock (HDLCGW)",  handle_clock },
-    { "CORES",     "CORES [FLOAT|LINE1|LINE0|DEFAULT] - Which CPU core the tasks run on (two-core chips; after RESET)", handle_cores },
-    { "RXDMA",     "Dump the receive DMA ring (HDLCGW)",                      handle_rxdma },
-    { "WIFI",      "WIFI SSID <n>|PASS <p>|ON|OFF|CONNECT|STATUS|SCAN|SETUP|SHOW|CLEAR", handle_wifi },
-    { "TCP",       "TCP SERVER [port]|CLIENT <host> <port>|OFF (frames over TCP)", handle_tcp },
-    { "MIRROR",    "MIRROR ON|OFF - Line frames to USB too while a TCP peer is on", handle_mirror },
-    { "WIRELESS",  "WIRELESS ON|OFF - The TCP peer replaces the cable (USB frames go to it)",
-      handle_wireless },
-    { "LOG",       "LOG [0..5] - 0 off, 1 error, 2 warn, 3 info, 4 debug, 5 trace", handle_log },
-};
-// clang-format on
-
-#define NUM_COMMANDS ((int)(sizeof(COMMANDS) / sizeof(COMMANDS[0])))
-
 /**
- * @brief The commands HELP lists in the short view, in the order a newcomer needs them.
- *
- * Every command still works whatever this list says; the list only decides what HELP shows
- * (cli_view.h). Ronny, 2026-12-21.
+ * @brief Should a command print all it has? Yes in the full view (ADVANCED ON), and always
+ *        for a program that asked through a COMMAND control frame: its text must not
+ *        change with a view a person chose.
+ * @return true for the long form.
  */
-static const char *const SHORT_LIST[] = { "SETUP", "STATUS", "REMOTE", "BAUD", "TZ", "INFO",
-                                          "RESET", "DOWNLOAD", "ADVANCED", "HELP", NULL };
-
-/**
- * @brief The WiFi and TCP part of HELP, one line per subcommand.
- *
- * The command table has room for one line per command; WIFI alone has nine
- * subcommands, so they are spelled out here (Ronny asked 2026-11-09).
- */
-static void print_wifi_help(void)
+static bool wants_everything(void)
 {
-    console_out_println("  WIFI JOIN <name> <password> - Store, turn on and connect, then say if it worked");
-    console_out_println("                         (a name with spaces: use SETUP)");
-    console_out_println(
-        "WiFi and TCP (settings are kept in flash and survive a reset and a re-flash):");
-    console_out_println(
-        "  WIFI or WIFI STATUS  - State, SSID, IP, signal, host name, last disconnect reason,");
-    console_out_println("                         then the TCP mode and MIRROR");
-    console_out_println(
-        "  WIFI SCAN            - List the networks the board can see (a few s; 2.4 GHz only)");
-    console_out_println(
-        "  WIFI SETUP           - Scan, pick a network by number, type its password");
-    console_out_println(
-        "  WIFI SHOW            - Show the stored network name and password (USB console only)");
-    console_out_println(
-        "  WIFI SSID <name>     - Store the network name (up to 32; spaces at the ends dropped)");
-    console_out_println(
-        "  WIFI PASS <pass>     - Store the passphrase (up to 64; empty for an open network)");
-    console_out_println("  WIFI ON              - Turn WiFi on: connect now and after every reset");
-    console_out_println("  WIFI OFF             - Turn WiFi off: radio down, frames stay on USB");
-    console_out_println(
-        "  WIFI CONNECT         - Drop the current connection and connect again now");
-    console_out_println(
-        "  WIFI CLEAR           - Erase all settings: WiFi off, no SSID, TCP off, MIRROR off");
-    console_out_println(
-        "  TCP SERVER [port]    - Accept one TCP peer on port (default 1362, mDNS hdlcgw.local)");
-    console_out_println("  TCP CLIENT <host> <port> - Dial out to host:port, retry every 5 s");
-    console_out_println("  TCP OFF              - No TCP; line frames go to USB");
-    console_out_println(
-        "  MIRROR ON|OFF        - With a TCP peer, send line frames to USB as well");
-    console_out_println(
-        "  WIRELESS ON|OFF      - The TCP peer replaces the cable: frames from USB go to the");
-    console_out_println(
-        "                         peer, the peer's frames come out on USB; the line is unused");
-    console_out_println(
-        "  The TCP stream carries RFC 1662 frames with FCS, like USB; commands stay on USB.");
-}
-
-/**
- * @brief HELP command: every command, then the WiFi and TCP subcommands.
- *
- * HELP WIFI (or HELP TCP) prints only the WiFi and TCP part.
- *
- * @param[in] args  Rest of the line, or NULL.
- */
-static void handle_help(const char *args)
-{
-    if (args != NULL && (strcasecmp(args, "WIFI") == 0 || strcasecmp(args, "TCP") == 0))
-    {
-        print_wifi_help();
-        return;
-    }
-    if (args != NULL && strcasecmp(args, "ALL") == 0)
-    {
-        args = NULL;
-        console_out_println("Available commands:");
-        for (int i = 0; i < NUM_COMMANDS; i++)
-        {
-            console_out_printf("  %s: %s\r\n", COMMANDS[i].name, COMMANDS[i].help);
-        }
-        console_out_println("");
-        print_wifi_help();
-        return;
-    }
-    if (!cli_advanced() && (args == NULL || *args == '\0'))
-    {
-        console_out_println("Commands (HELP ALL lists every one; ADVANCED ON makes that the default):");
-        for (int i = 0; i < NUM_COMMANDS; i++)
-        {
-            if (cli_on_list(COMMANDS[i].name, SHORT_LIST))
-            {
-                console_out_printf("  %s: %s\r\n", COMMANDS[i].name, COMMANDS[i].help);
-            }
-        }
-        console_out_println("  WIFI JOIN <name> <password> - Connect to a WiFi network in one step");
-        console_out_println("First time: SETUP (or WIFI JOIN), then STATUS to see that all is OK.");
-        return;
-    }
-    console_out_println("Available commands:");
-    for (int i = 0; i < NUM_COMMANDS; i++)
-    {
-        console_out_printf("  %s: %s\r\n", COMMANDS[i].name, COMMANDS[i].help);
-    }
-    console_out_println("");
-    print_wifi_help();
+    return cli_advanced() || console_out_in_reply();
 }
 
 /**
@@ -569,7 +415,6 @@ static void baud_help(void)
     console_out_printf("  BAUD MAX        %u, the most the chip's clock divider gives\r\n",
                        (unsigned)MAX_BIT_RATE);
     console_out_printf("  BAUD DEFAULT    %u\r\n", (unsigned)DEFAULT_BIT_RATE);
-    console_out_println("  BAUD HELP       this text");
     console_out_println("The design rate is 307200. The rate is stored and used by HDLCGW and XMSGGW alike.");
 }
 
@@ -586,12 +431,6 @@ static void handle_baud(const char *args)
         console_out_println("BAUD HELP lists the options.");
         return;
     }
-    if (strcasecmp(args, "HELP") == 0 || strcmp(args, "?") == 0)
-    {
-        baud_help();
-        return;
-    }
-
     if (strcasecmp(args, "MAX") == 0)
     {
         if (set_bit_rate(MAX_BIT_RATE))
@@ -651,84 +490,56 @@ static void handle_loopback(const char *args)
 }
 
 /**
- * @brief DEBUG command (Ronny, 2026-11-12; replaces RC422Dev's HDLC and ECHO,
- *        which flipped the switch and left you guessing its state):
- *
- *   DEBUG                 show both switches
- *   DEBUG HDLC ON|OFF     cut the line bytes into frames while the console
- *                         is open: checked, counted (STAT), kept (INSPECT),
- *                         one line each. Outside the console decoding is
- *                         always on.
- *   DEBUG ECHO ON|OFF     with HDLC on: print each good frame's bytes too;
- *                         with HDLC off: each raw line byte, as a TRACE log
- *                         line (LOG 5).
- *
- * Neither lets frames pass to or from the PC: EXIT does that.
- * @param[in] args  Rest of the line, or NULL.
+ * @brief Set one of the two DEBUG switches from ON or OFF and say what it is now.
+ * @param[in]  args  ON or OFF.
+ * @param[out] flag  The switch.
+ * @param[in]  name  Its name in the answer.
+ */
+static void debug_switch(const char *args, bool *flag, const char *name)
+{
+    int on = cli_on_off(args);
+
+    if (on < 0)
+    {
+        console_out_println("Usage: DEBUG [HDLC|ECHO ON|OFF]");
+        return;
+    }
+    *flag = (on == 1);
+    console_out_printf("%s %s.\r\n", name, *flag ? "ON" : "OFF");
+}
+
+/**
+ * @brief DEBUG HDLC ON|OFF: cut the line bytes into frames while the console is open:
+ *        checked, counted (STAT), kept (INSPECT), one line each. Outside the console
+ *        decoding is always on.
+ * @param[in] args  ON or OFF.
+ */
+static void debug_hdlc(const char *args)
+{
+    debug_switch(args, &g_hdlc_mode, "HDLC decoding");
+}
+
+/**
+ * @brief DEBUG ECHO ON|OFF: with HDLC on, print each good frame's bytes too; with HDLC
+ *        off, each raw line byte as a TRACE log line (LOG 5).
+ * @param[in] args  ON or OFF.
+ */
+static void debug_echo(const char *args)
+{
+    debug_switch(args, &g_echo_enabled, "ECHO");
+}
+
+/**
+ * @brief DEBUG alone: show both switches (Ronny, 2026-11-12; replaces RC422Dev's HDLC and
+ *        ECHO, which flipped the switch and left you guessing its state). Neither switch
+ *        lets frames pass to or from the PC: EXIT does that.
+ * @param[in] args  Unused (the sub-commands HDLC and ECHO have their own handlers).
  */
 static void handle_debug(const char *args)
 {
-    char what[8];
-    char state[8];
-    bool on;
-    int n = 0;
-
-    /* Two words by hand: sscanf would link in 17.6 KB of scanf code (measured). */
-    what[0] = '\0';
-    state[0] = '\0';
-    if (args != NULL)
-    {
-        const char *p = args;
-        char *dst[2] = { what, state };
-        while (n < 2)
-        {
-            size_t k = 0;
-            while (*p == ' ')
-            {
-                p++;
-            }
-            if (*p == '\0')
-            {
-                break;
-            }
-            while (*p != '\0' && *p != ' ')
-            {
-                if (k < sizeof what - 1u)
-                {
-                    dst[n][k++] = *p;
-                }
-                p++;
-            }
-            dst[n][k] = '\0';
-            n++;
-        }
-    }
-    if (n <= 0)
-    {
-        console_out_printf("HDLC decoding %s, ECHO %s\r\n", g_hdlc_mode ? "ON" : "OFF",
-                           g_echo_enabled ? "ON" : "OFF");
-        return;
-    }
-    if (n != 2 || (strcasecmp(state, "ON") != 0 && strcasecmp(state, "OFF") != 0))
-    {
-        console_out_println("Usage: DEBUG [HDLC|ECHO ON|OFF]");
-        return;
-    }
-    on = (strcasecmp(state, "ON") == 0);
-    if (strcasecmp(what, "HDLC") == 0)
-    {
-        g_hdlc_mode = on;
-        console_out_printf("HDLC decoding %s.\r\n", on ? "ON" : "OFF");
-    }
-    else if (strcasecmp(what, "ECHO") == 0)
-    {
-        g_echo_enabled = on;
-        console_out_printf("ECHO %s.\r\n", on ? "ON" : "OFF");
-    }
-    else
-    {
-        console_out_println("Usage: DEBUG [HDLC|ECHO ON|OFF]");
-    }
+    (void)args;
+    console_out_printf("HDLC decoding %s, ECHO %s\r\n", g_hdlc_mode ? "ON" : "OFF",
+                       g_echo_enabled ? "ON" : "OFF");
 }
 
 /**
@@ -881,19 +692,32 @@ static void handle_task(const char *args)
 }
 
 /**
- * @brief INFO command: build time, FreeRTOS version, heap, chip.
- * @param[in] args  Rest of the line, or NULL.
+ * @brief INFO command: build time, restart reason, clock, chip and memory. A person in
+ *        the short view gets those; the full view and a program get every line INFO has
+ *        always had (wants_everything()).
+ * @param[in] args  Unused.
  */
 static void handle_info(const char *args)
 {
+    bool all = wants_everything();
+
     (void)args;
     console_out_printf("Build: %s %s\r\n", __DATE__, __TIME__);
     board_print_restart(console_out_print);
     board_print_time(console_out_print);
-    console_out_printf("FreeRTOS version: %s\r\n", tskKERNEL_VERSION_NUMBER);
-    console_out_printf("ESP-IDF: %s\r\n", ESP.getSdkVersion());
+    if (all)
+    {
+        console_out_printf("FreeRTOS version: %s\r\n", tskKERNEL_VERSION_NUMBER);
+        console_out_printf("ESP-IDF: %s\r\n", ESP.getSdkVersion());
+    }
     board_print_hardware(console_out_print);
     console_out_printf("Free Heap: %u bytes\r\n", (unsigned)ESP.getFreeHeap());
+    if (!all)
+    {
+        console_out_println("STATUS shows the network. ADVANCED ON adds the SDK versions, the lowest "
+                            "memory seen and the network lines here.");
+        return;
+    }
     console_out_printf("Minimum Ever Free Heap: %u bytes\r\n", (unsigned)ESP.getMinFreeHeap());
     /* What sits where, so the PSRAM line above can be read. Checked against the
      * allocations on 2026-11-23 (console_task.cpp, wifi_task.cpp, usb_tx_task.cpp). */
@@ -902,29 +726,29 @@ static void handle_info(const char *args)
     wifi_task_print_status();
 }
 
+/* ---------------------------------------------------------------- STATUS */
+
 /**
- * @brief STATUS command: one screen, four lines and a verdict (cli_view.h for the words).
- *
- * Line: the clock, the frames both ways and the errors. WiFi, Remote: from wifi_task_get_summary.
- * Board: up time and the DMA memory check STAT already makes (BUGS.md B2).
- *
- * @param[in] args  Unused.
+ * @brief In the full view, print a second line under a STATUS row, lined up under the
+ *        row's text (label 8 + state 8 + the two spaces between, cli_view.cpp).
+ * @param[in] text  The line, plain words and counters.
  */
-static void handle_status(const char *args)
+static void status_more(const char *text)
 {
-    char text[128];
+    if (cli_advanced())
+    {
+        console_out_printf("%18s%s\r\n", "", text);
+    }
+}
+
+/** @brief The Line row of STATUS: the clock, the frames both ways and the errors. */
+static void status_line_row(void)
+{
+    char text[160];
     spi_rx_task_stats rx;
-    wifi_task_summary w;
-    wifi_task_stats ws;
     unsigned line_errors;
-    uint32_t up = (uint32_t)(millis() / 1000u);
 
-    (void)args;
     spi_rx_task_get_stats(&rx);
-    wifi_task_get_summary(&w);
-    wifi_task_get_stats(&ws);
-    cli_status_begin();
-
     line_errors = (unsigned)(rx.fifo_full + rx.dma_errors + rx.overflow);
     if (!spi_tx_task_clock_enabled())
     {
@@ -947,64 +771,103 @@ static void handle_status(const char *args)
                  g_received_stats.total_frames, g_sent_stats.total_frames);
         cli_status_line(console_out_print, "Line", CLI_STATE_OK, text);
     }
+    snprintf(text, sizeof text, "in %u bytes, out %u data and %u idle bytes; %u FIFO overruns, %u DMA errors",
+             (unsigned)rx.bytes, (unsigned)spi_tx_task_data_bytes(), (unsigned)spi_tx_task_idle_bytes(),
+             (unsigned)rx.fifo_full, (unsigned)rx.dma_errors);
+    status_more(text);
+}
 
-    if (!w.wifi_on)
+/**
+ * @brief The WiFi row of STATUS.
+ * @param[in] w   The WiFi task's summary.
+ * @param[in] ws  Its counters.
+ */
+static void status_wifi_row(const wifi_task_summary *w, const wifi_task_stats *ws)
+{
+    char text[160];
+
+    if (!w->wifi_on)
     {
         cli_status_line(console_out_print, "WiFi", CLI_STATE_OFF, "off (WIFI JOIN <name> <password> or SETUP)");
+        return;
     }
-    else if (w.ssid[0] == '\0')
+    if (w->ssid[0] == '\0')
     {
         cli_status_line(console_out_print, "WiFi", CLI_STATE_PROBLEM, "on, but no network name stored (SETUP)");
     }
-    else if (w.wifi_connected)
+    else if (w->wifi_connected)
     {
-        snprintf(text, sizeof text, "%s, IP %s, %d dBm", w.ssid, w.ip, w.rssi);
+        snprintf(text, sizeof text, "%s, IP %s, %d dBm", w->ssid, w->ip, w->rssi);
         cli_status_line(console_out_print, "WiFi", CLI_STATE_OK, text);
     }
     else
     {
-        snprintf(text, sizeof text, "joining %s ...", w.ssid);
+        snprintf(text, sizeof text, "joining %s ...", w->ssid);
         cli_status_line(console_out_print, "WiFi", CLI_STATE_WAIT, text);
     }
+    snprintf(text, sizeof text, "joined %u times since the start", (unsigned)ws->wifi_connects);
+    status_more(text);
+}
 
-    if (w.tcp_mode == WIFI_TASK_TCP_OFF)
+/**
+ * @brief The Remote row of STATUS: the TCP link that carries the frames.
+ * @param[in] w   The WiFi task's summary.
+ * @param[in] ws  Its counters.
+ */
+static void status_remote_row(const wifi_task_summary *w, const wifi_task_stats *ws)
+{
+    char text[160];
+
+    if (w->tcp_mode == WIFI_TASK_TCP_OFF)
     {
         cli_status_line(console_out_print, "Remote", CLI_STATE_OFF, "off (REMOTE <host> <port> to carry the frames over TCP)");
+        return;
     }
-    else if (ws.dropped_to_peer > 0)
+    if (ws->dropped_to_peer > 0)
     {
         snprintf(text, sizeof text, "%u frames dropped on the way to the peer (STAT has the detail)",
-                 (unsigned)ws.dropped_to_peer);
+                 (unsigned)ws->dropped_to_peer);
         cli_status_line(console_out_print, "Remote", CLI_STATE_PROBLEM, text);
     }
-    else if (!w.wifi_connected)
+    else if (!w->wifi_connected)
     {
         cli_status_line(console_out_print, "Remote", CLI_STATE_WAIT, "waiting for WiFi");
     }
-    else if (w.peer_connected)
+    else if (w->peer_connected)
     {
-        if (w.tcp_mode == WIFI_TASK_TCP_CLIENT)
+        if (w->tcp_mode == WIFI_TASK_TCP_CLIENT)
         {
-            snprintf(text, sizeof text, "connected to %s:%u, %u frames to, %u from", w.host, (unsigned)w.port,
-                     (unsigned)ws.frames_to_peer, (unsigned)ws.frames_from_peer);
+            snprintf(text, sizeof text, "connected to %s:%u, %u frames to, %u from", w->host, (unsigned)w->port,
+                     (unsigned)ws->frames_to_peer, (unsigned)ws->frames_from_peer);
         }
         else
         {
-            snprintf(text, sizeof text, "server port %u, peer connected, %u frames to, %u from", (unsigned)w.port,
-                     (unsigned)ws.frames_to_peer, (unsigned)ws.frames_from_peer);
+            snprintf(text, sizeof text, "server port %u, peer connected, %u frames to, %u from", (unsigned)w->port,
+                     (unsigned)ws->frames_to_peer, (unsigned)ws->frames_from_peer);
         }
         cli_status_line(console_out_print, "Remote", CLI_STATE_OK, text);
     }
-    else if (w.tcp_mode == WIFI_TASK_TCP_CLIENT)
+    else if (w->tcp_mode == WIFI_TASK_TCP_CLIENT)
     {
-        snprintf(text, sizeof text, "dialling %s:%u, no answer yet", w.host, (unsigned)w.port);
+        snprintf(text, sizeof text, "dialling %s:%u, no answer yet", w->host, (unsigned)w->port);
         cli_status_line(console_out_print, "Remote", CLI_STATE_WAIT, text);
     }
     else
     {
-        snprintf(text, sizeof text, "listening on port %u, no peer yet", (unsigned)w.port);
+        snprintf(text, sizeof text, "listening on port %u, no peer yet", (unsigned)w->port);
         cli_status_line(console_out_print, "Remote", CLI_STATE_WAIT, text);
     }
+    snprintf(text, sizeof text, "%u bytes to the peer, %u peer connects, socket full %u times, %u stalled peers dropped",
+             (unsigned)ws->bytes_to_peer, (unsigned)ws->peer_connects, (unsigned)ws->send_full,
+             (unsigned)ws->stalled_peers);
+    status_more(text);
+}
+
+/** @brief The Board row of STATUS: up time and the DMA memory check STAT makes (BUGS.md B2). */
+static void status_board_row(void)
+{
+    char text[160];
+    uint32_t up = (uint32_t)(millis() / 1000u);
 
     if (board_dma_least() < BOARD_DMA_MARGIN)
     {
@@ -1016,74 +879,53 @@ static void handle_status(const char *args)
                  (unsigned)(ESP.getFreeHeap() / 1024u));
         cli_status_line(console_out_print, "Board", CLI_STATE_OK, text);
     }
+    snprintf(text, sizeof text, "DMA memory %u free, least %u, margin %u; internal heap lowest %u",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA), board_dma_least(), BOARD_DMA_MARGIN,
+             (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+    status_more(text);
+}
+
+/**
+ * @brief STATUS command: one screen, four rows and a verdict (cli_view.h for the words).
+ *        In the full view each row gets a second line of counters.
+ * @param[in] args  Unused.
+ */
+static void handle_status(const char *args)
+{
+    wifi_task_summary w;
+    wifi_task_stats ws;
+
+    (void)args;
+    wifi_task_get_summary(&w);
+    wifi_task_get_stats(&ws);
+    cli_status_begin();
+    status_line_row();
+    status_wifi_row(&w, &ws);
+    status_remote_row(&w, &ws);
+    status_board_row();
     cli_status_end(console_out_print);
 }
 
 /**
- * @brief SETUP command: the guided WiFi setup (the same as WIFI SETUP).
- * @param[in] args  Unused.
- */
-static void handle_setup(const char *args)
-{
-    (void)args;
-    handle_wifi("SETUP");
-}
-
-/**
- * @brief REMOTE command: plain words for TCP. REMOTE <host> <port> dials out (TCP CLIENT),
- *        REMOTE SERVER [port] listens, REMOTE OFF stops, REMOTE alone shows the state.
- * @param[in] args  See above.
- */
-static void handle_remote(const char *args)
-{
-    char word[16];
-    char line[WIFI_TASK_HOST_MAX + 24];
-    wifi_task_summary w;
-
-    if (args == NULL || *args == '\0')
-    {
-        wifi_task_print_status();
-        return;
-    }
-    (void)take_word(args, word, (int)sizeof word);
-    if (strcasecmp(word, "SERVER") == 0 || strcasecmp(word, "OFF") == 0)
-    {
-        handle_tcp(args);
-    }
-    else
-    {
-        snprintf(line, sizeof line, "CLIENT %s", args);
-        handle_tcp(line);
-    }
-    wifi_task_get_summary(&w);
-    if (w.tcp_mode != WIFI_TASK_TCP_OFF && !w.wifi_on)
-    {
-        console_out_println("WiFi is off, so the remote link cannot start: WIFI JOIN <name> <password> or SETUP.");
-    }
-}
-
-/**
- * @brief ADVANCED command: the full view (HELP lists every command) or the short one.
- *        Not stored; the board starts in the short view.
+ * @brief ADVANCED command: the full view or the short one. Not stored; the board starts
+ *        in the short view.
  * @param[in] args  ON, OFF, or empty to show the state.
  */
 static void handle_advanced(const char *args)
 {
-    if (args != NULL && strcasecmp(args, "ON") == 0)
-    {
-        cli_set_advanced(true);
-    }
-    else if (args != NULL && strcasecmp(args, "OFF") == 0)
-    {
-        cli_set_advanced(false);
-    }
-    else if (args != NULL && *args != '\0')
+    int on = cli_on_off(args);
+
+    if (on == -2)
     {
         console_out_println("ADVANCED ON or ADVANCED OFF");
         return;
     }
+    if (on >= 0)
+    {
+        cli_set_advanced(on == 1);
+    }
     console_out_printf("View: %s. %s\r\n", cli_advanced() ? "full" : "short",
-                       cli_advanced() ? "HELP lists every command; ADVANCED OFF goes back."
+                       cli_advanced() ? "HELP lists every command; STATUS, STAT and INFO show more. ADVANCED OFF goes back."
                                       : "Every command works; HELP ALL lists them, ADVANCED ON shows them by default.");
 }
 
@@ -1114,6 +956,8 @@ static const char *take_word(const char *args, char *word, int max)
     return args;
 }
 
+/* ------------------------------------------------------------------ WIFI */
+
 /** @brief How long WIFI JOIN waits for the station to get an address, ms. */
 #define JOIN_WAIT_MS 15000u
 
@@ -1126,7 +970,7 @@ static const char *take_word(const char *args, char *word, int max)
  *
  * @param[in] args  "<name> <password>", the password may be left out for an open network.
  */
-static void join_wifi(const char *args)
+static void wifi_join(const char *args)
 {
     char name[WIFI_TASK_SSID_MAX + 1];
     const char *pass;
@@ -1138,7 +982,10 @@ static void join_wifi(const char *args)
         return;
     }
     pass = take_word(args, name, (int)sizeof name);
-    if (wifi_task_set_ssid(name) != 0)
+    /* take_word stops when name is full. A longer first word must be refused here: its
+     * tail would otherwise be stored as the start of the password. */
+    if (strncmp(args, name, strlen(name)) != 0 || (args[strlen(name)] != ' ' && args[strlen(name)] != '\0')
+        || wifi_task_set_ssid(name) != 0)
     {
         console_out_printf("The name must be 1..%d characters.\r\n", WIFI_TASK_SSID_MAX);
         return;
@@ -1167,164 +1014,211 @@ static void join_wifi(const char *args)
 }
 
 /**
- * @brief WIFI command (HDLCGW addition): station settings and state.
- *        Settings are kept in NVS and survive a reset.
- * @param[in] args  SSID <name>, PASS <passphrase>, ON, OFF, CONNECT, STATUS,
- *                  CLEAR; NULL or empty shows the status.
+ * @brief WIFI SSID <name>: store the network name.
+ * @param[in] args  The name, or NULL.
  */
-static void handle_wifi(const char *args)
+static void wifi_ssid(const char *args)
 {
-    char word[16];
-    const char *rest;
-
-    if (args == NULL || *args == '\0')
+    if (wifi_task_set_ssid((args != NULL) ? args : "") != 0)
     {
-        wifi_task_print_status();
+        console_out_printf("SSID must be 1..%d characters.\r\n", WIFI_TASK_SSID_MAX);
         return;
     }
-    rest = take_word(args, word, (int)sizeof(word));
+    console_out_println("SSID stored. WIFI ON or WIFI CONNECT to use it.");
+}
 
-    if (strcasecmp(word, "JOIN") == 0)
+/**
+ * @brief WIFI PASS <password>: store the passphrase; none given stores an empty one (an
+ *        open network).
+ * @param[in] args  The passphrase as typed, or NULL.
+ */
+static void wifi_pass(const char *args)
+{
+    if (wifi_task_set_pass((args != NULL) ? args : "") != 0)
     {
-        join_wifi(rest);
+        console_out_printf("Passphrase is at most %d characters.\r\n", WIFI_TASK_PASS_MAX);
+        return;
     }
-    else if (strcasecmp(word, "SSID") == 0)
+    console_out_println("Passphrase stored.");
+}
+
+/** @brief WIFI ON. @param[in] args  Unused. */
+static void wifi_on(const char *args)
+{
+    (void)args;
+    wifi_task_set_enabled(true);
+    console_out_println("WiFi ON: connecting, and again after every reset.");
+}
+
+/** @brief WIFI OFF. @param[in] args  Unused. */
+static void wifi_off(const char *args)
+{
+    (void)args;
+    wifi_task_set_enabled(false);
+    console_out_println("WiFi OFF: radio down, frames stay on USB.");
+}
+
+/** @brief WIFI CONNECT: drop the connection and connect again. @param[in] args  Unused. */
+static void wifi_connect(const char *args)
+{
+    (void)args;
+    wifi_task_connect_now();
+    console_out_println("Reconnecting.");
+}
+
+/**
+ * @brief WIFI, WIFI STATUS, TCP and REMOTE with nothing after them: the state lines the
+ *        PC tool reads (WiFi:, TCP:, MIRROR:).
+ * @param[in] args  Unused.
+ */
+static void wifi_status(const char *args)
+{
+    (void)args;
+    wifi_task_print_status();
+}
+
+/** @brief WIFI CLEAR: erase every WiFi and TCP setting. @param[in] args  Unused. */
+static void wifi_clear(const char *args)
+{
+    (void)args;
+    wifi_task_clear_settings();
+    console_out_println("All WiFi and TCP settings erased; WiFi off, TCP off.");
+}
+
+/** @brief WIFI SCAN: list the networks the board can see. @param[in] args  Unused. */
+static void wifi_scan(const char *args)
+{
+    (void)args;
+    wifi_task_scan();
+}
+
+/**
+ * @brief WIFI SETUP and SETUP: the guided setup. It asks questions, so it runs only on the
+ *        text console; a program that sends it in a command frame is told so.
+ * @param[in] args  Unused.
+ */
+static void wifi_setup(const char *args)
+{
+    (void)args;
+    if (!console_task_wifi_setup())
     {
-        if (wifi_task_set_ssid(rest) != 0)
+        console_out_println("WIFI SETUP asks questions: open the text console (ESC ESC ESC) "
+                            "and type it there.");
+    }
+}
+
+/** @brief WIFI SHOW: the stored name and password. @param[in] args  Unused. */
+static void wifi_show(const char *args)
+{
+    (void)args;
+    wifi_task_show();
+}
+
+/* ----------------------------------------------------------- TCP, REMOTE */
+
+/**
+ * @brief TCP SERVER [port] and REMOTE SERVER [port]: wait for one peer to dial in.
+ * @param[in] args  The port, or NULL for the default.
+ */
+static void tcp_server(const char *args)
+{
+    uint16_t port = WIFI_TASK_DEFAULT_PORT;
+
+    if (args != NULL && *args != '\0')
+    {
+        char *end = NULL;
+        unsigned long value = strtoul(args, &end, 10);
+        if (end == args || *end != '\0' || value == 0 || value > 65535u)
         {
-            console_out_printf("SSID must be 1..%d characters.\r\n", WIFI_TASK_SSID_MAX);
+            console_out_println("Port must be 1..65535.");
             return;
         }
-        console_out_println("SSID stored. WIFI ON or WIFI CONNECT to use it.");
+        port = (uint16_t)value;
     }
-    else if (strcasecmp(word, "PASS") == 0)
+    (void)wifi_task_set_tcp(WIFI_TASK_TCP_SERVER, NULL, port);
+    console_out_printf("TCP SERVER on port %u: nd100x dials hdlcgw.local:%u.\r\n",
+                       (unsigned)port, (unsigned)port);
+}
+
+/**
+ * @brief TCP CLIENT <host> <port> and REMOTE <host> <port>: dial out, again every 5 s.
+ * @param[in] args  "<host> <port>", or NULL.
+ */
+static void tcp_client(const char *args)
+{
+    char host[WIFI_TASK_HOST_MAX + 1];
+    char number[8];
+    const char *rest = take_word((args != NULL) ? args : "", host, (int)sizeof(host));
+    char *end = NULL;
+    unsigned long value;
+
+    (void)take_word(rest, number, (int)sizeof(number));
+    value = strtoul(number, &end, 10);
+    if (host[0] == '\0' || number[0] == '\0' || end == number || *end != '\0' || value == 0
+        || value > 65535u)
     {
-        if (wifi_task_set_pass(rest) != 0)
-        {
-            console_out_printf("Passphrase is at most %d characters.\r\n", WIFI_TASK_PASS_MAX);
-            return;
-        }
-        console_out_println("Passphrase stored.");
+        console_out_println("Use TCP CLIENT <host> <port>.");
+        return;
     }
-    else if (strcasecmp(word, "ON") == 0)
+    if (wifi_task_set_tcp(WIFI_TASK_TCP_CLIENT, host, (uint16_t)value) != 0)
     {
-        wifi_task_set_enabled(true);
-        console_out_println("WiFi ON: connecting, and again after every reset.");
+        console_out_printf("Host name is at most %d characters.\r\n", WIFI_TASK_HOST_MAX);
+        return;
     }
-    else if (strcasecmp(word, "OFF") == 0)
+    console_out_printf("TCP CLIENT: dialing %s:%lu whenever WiFi is up.\r\n", host, value);
+}
+
+/** @brief TCP OFF and REMOTE OFF: no TCP. @param[in] args  Unused. */
+static void tcp_off(const char *args)
+{
+    (void)args;
+    (void)wifi_task_set_tcp(WIFI_TASK_TCP_OFF, NULL, WIFI_TASK_DEFAULT_PORT);
+    console_out_println("TCP OFF: frames stay on USB.");
+}
+
+/** @brief TCP DEBUG: the peer socket, buffers and lwIP state. @param[in] args  Unused. */
+static void tcp_debug(const char *args)
+{
+    (void)args;
+    wifi_task_peer_debug();
+}
+
+/**
+ * @brief After a REMOTE command that set a mode: say so when WiFi is off, because the link
+ *        then never starts and nothing else tells why.
+ */
+static void remote_warn_wifi_off(void)
+{
+    wifi_task_summary w;
+
+    wifi_task_get_summary(&w);
+    if (w.tcp_mode != WIFI_TASK_TCP_OFF && !w.wifi_on)
     {
-        wifi_task_set_enabled(false);
-        console_out_println("WiFi OFF: radio down, frames stay on USB.");
-    }
-    else if (strcasecmp(word, "CONNECT") == 0)
-    {
-        wifi_task_connect_now();
-        console_out_println("Reconnecting.");
-    }
-    else if (strcasecmp(word, "STATUS") == 0)
-    {
-        wifi_task_print_status();
-    }
-    else if (strcasecmp(word, "CLEAR") == 0)
-    {
-        wifi_task_clear_settings();
-        console_out_println("All WiFi and TCP settings erased; WiFi off, TCP off.");
-    }
-    else if (strcasecmp(word, "SCAN") == 0)
-    {
-        wifi_task_scan();
-    }
-    else if (strcasecmp(word, "SETUP") == 0)
-    {
-        if (!console_task_wifi_setup())
-        {
-            console_out_println("WIFI SETUP asks questions: open the text console (ESC ESC ESC) "
-                                "and type it there.");
-        }
-    }
-    else if (strcasecmp(word, "SHOW") == 0)
-    {
-        wifi_task_show();
-    }
-    else
-    {
-        console_out_println("Use WIFI SSID <name>, PASS <passphrase>, ON, OFF, CONNECT, STATUS, "
-                            "SCAN, SETUP, SHOW or CLEAR.");
+        console_out_println("WiFi is off, so the remote link cannot start: WIFI JOIN <name> <password> or SETUP.");
     }
 }
 
 /**
- * @brief TCP command (HDLCGW addition): how the line's frames travel over
- *        the network. Stored in NVS.
- * @param[in] args  SERVER [port], CLIENT <host> <port>, OFF; NULL or empty
- *                  shows the status.
+ * @brief REMOTE: plain words for the TCP link. REMOTE <host> <port> dials out; REMOTE alone
+ *        shows the state. (REMOTE SERVER and REMOTE OFF are sub-command rows.)
+ * @param[in] args  "<host> <port>", or NULL.
  */
-static void handle_tcp(const char *args)
+static void handle_remote(const char *args)
 {
-    char word[16];
-    char host[WIFI_TASK_HOST_MAX + 1];
-    char number[8];
-    const char *rest;
-
     if (args == NULL || *args == '\0')
     {
         wifi_task_print_status();
         return;
     }
-    rest = take_word(args, word, (int)sizeof(word));
+    tcp_client(args);
+    remote_warn_wifi_off();
+}
 
-    if (strcasecmp(word, "DEBUG") == 0)
-    {
-        wifi_task_peer_debug();
-        return;
-    }
-    if (strcasecmp(word, "SERVER") == 0)
-    {
-        uint16_t port = WIFI_TASK_DEFAULT_PORT;
-
-        if (*rest != '\0')
-        {
-            char *end = NULL;
-            unsigned long value = strtoul(rest, &end, 10);
-            if (end == rest || *end != '\0' || value == 0 || value > 65535u)
-            {
-                console_out_println("Port must be 1..65535.");
-                return;
-            }
-            port = (uint16_t)value;
-        }
-        (void)wifi_task_set_tcp(WIFI_TASK_TCP_SERVER, NULL, port);
-        console_out_printf("TCP SERVER on port %u: nd100x dials hdlcgw.local:%u.\r\n",
-                           (unsigned)port, (unsigned)port);
-    }
-    else if (strcasecmp(word, "CLIENT") == 0)
-    {
-        rest = take_word(rest, host, (int)sizeof(host));
-        (void)take_word(rest, number, (int)sizeof(number));
-        char *end = NULL;
-        unsigned long value = strtoul(number, &end, 10);
-        if (host[0] == '\0' || number[0] == '\0' || end == number || *end != '\0' || value == 0
-            || value > 65535u)
-        {
-            console_out_println("Use TCP CLIENT <host> <port>.");
-            return;
-        }
-        if (wifi_task_set_tcp(WIFI_TASK_TCP_CLIENT, host, (uint16_t)value) != 0)
-        {
-            console_out_printf("Host name is at most %d characters.\r\n", WIFI_TASK_HOST_MAX);
-            return;
-        }
-        console_out_printf("TCP CLIENT: dialing %s:%lu whenever WiFi is up.\r\n", host, value);
-    }
-    else if (strcasecmp(word, "OFF") == 0)
-    {
-        (void)wifi_task_set_tcp(WIFI_TASK_TCP_OFF, NULL, WIFI_TASK_DEFAULT_PORT);
-        console_out_println("TCP OFF: frames stay on USB.");
-    }
-    else
-    {
-        console_out_println("Use TCP SERVER [port], TCP CLIENT <host> <port> or TCP OFF.");
-    }
+/** @brief REMOTE SERVER [port]. @param[in] args  The port, or NULL. */
+static void remote_server(const char *args)
+{
+    tcp_server(args);
+    remote_warn_wifi_off();
 }
 
 /**
@@ -1383,10 +1277,12 @@ static void handle_mirror(const char *args)
 }
 
 /**
- * @brief STAT command.
- * @param[in] args  Rest of the line, or NULL.
+ * @brief STAT RAW, and STAT for a program: every counter in the long-standing layout.
+ *        Programs and the bench notes read this text, so lines are only ever ADDED at
+ *        the end, never changed. A person gets the groups below instead.
+ * @param[in] args  Unused.
  */
-static void handle_stat(const char *args)
+static void stat_raw(const char *args)
 {
     (void)args;
     console_out_println("HDLC frames   Total#   OK    BAD     BYTES");
@@ -1473,12 +1369,158 @@ static void handle_stat(const char *args)
                        (unsigned)g_console_out_stat_period_ms);
 }
 
+/* The same counters as stat_raw(), laid out for a person: one group per part of the
+ * board, one counter per line with its name in words. STAT LINE, USB, TCP and MEM print
+ * one group; STAT ALL every one. Adding a counter: add it to stat_raw() (append only,
+ * programs read it) AND to its group here. */
+
+/** @brief STAT: the frame counts both ways. @param[in] args  Unused. */
+static void stat_frames(const char *args)
+{
+    (void)args;
+    console_out_println("Frames          total       ok      bad        bytes");
+    console_out_printf("  sent        %7d  %7d  %7d  %11d\r\n", g_sent_stats.total_frames,
+                       g_sent_stats.ok_frames, g_sent_stats.bad_frames, g_sent_stats.bytes);
+    console_out_printf("  received    %7d  %7d  %7d  %11d\r\n", g_received_stats.total_frames,
+                       g_received_stats.ok_frames, g_received_stats.bad_frames, g_received_stats.bytes);
+}
+
+/** @brief STAT LINE: the synchronous line, both directions. @param[in] args  Unused. */
+static void stat_line(const char *args)
+{
+    spi_rx_task_stats rx;
+
+    (void)args;
+    spi_rx_task_get_stats(&rx);
+    cli_heading(console_out_print, "Line");
+    cli_field(console_out_print, "Transmit clock", "%u bit/s, %s", (unsigned)spi_tx_task_bit_rate(),
+              spi_tx_task_clock_enabled() ? "running" : "stopped");
+    cli_field(console_out_print, "Bytes received", "%u", (unsigned)rx.bytes);
+    cli_field(console_out_print, "Idle bytes dropped", "%u", (unsigned)rx.idle_dropped);
+    cli_field(console_out_print, "FIFO overruns", "%u", (unsigned)rx.fifo_full);
+    cli_field(console_out_print, "DMA errors", "%u", (unsigned)rx.dma_errors);
+    cli_field(console_out_print, "Ring overflow", "%u", (unsigned)rx.overflow);
+    cli_field(console_out_print, "Words peeked", "%u", (unsigned)rx.peeked);
+    cli_field(console_out_print, "Longest gap between reads", "%u us (%u gaps over %u us)",
+              (unsigned)rx.pass_gap_max_us, (unsigned)rx.pass_gaps_over, (unsigned)SPI_RX_GAP_WARN_US);
+    cli_field(console_out_print, "Most words in one read", "%u of %d", (unsigned)rx.desc_max, 512);
+    cli_field(console_out_print, "Bytes sent", "%u data, %u idle", (unsigned)spi_tx_task_data_bytes(),
+              (unsigned)spi_tx_task_idle_bytes());
+    cli_field(console_out_print, "Short runs ignored", "%u", (unsigned)console_task_short_frames());
+    cli_field(console_out_print, "Too long, dropped", "%u (over %d bytes)", (unsigned)console_task_line_overlong(),
+              GW_FRAME_MAX);
+    cli_field(console_out_print, "Time spent reading", "%u us (wraps)", (unsigned)console_task_line_drain_us());
+}
+
+/** @brief STAT USB: the port to the PC, and the control frames on it. @param[in] args  Unused. */
+static void stat_usb(const char *args)
+{
+    console_out_stats co;
+
+    (void)args;
+    console_out_get_stats(&co);
+    cli_heading(console_out_print, "USB");
+    cli_field(console_out_print, "Bytes from the PC", "%u (%u dropped by the core, queue full)",
+              (unsigned)console_task_usb_rx_bytes(), (unsigned)console_task_usb_rx_dropped());
+    cli_field(console_out_print, "Frames dropped to the PC", "%u (PC slower than the line)",
+              (unsigned)usb_tx_task_dropped());
+    cli_field(console_out_print, "Short writes resumed", "%u", (unsigned)usb_tx_task_short_writes());
+    cli_field(console_out_print, "Flushes, port closed", "%u", (unsigned)usb_tx_task_host_closed_flushes());
+    cli_field(console_out_print, "Too long, dropped", "%u (over %d bytes)", (unsigned)console_task_host_overlong(),
+              GW_FRAME_MAX);
+    cli_field(console_out_print, "No buffer, bytes dropped", "%u", (unsigned)console_task_host_no_buffer());
+    cli_field(console_out_print, "Write time", "%u us for %u bytes (wraps)", (unsigned)usb_tx_task_write_us(),
+              (unsigned)usb_tx_task_written_bytes());
+    cli_field(console_out_print, "Longest write", "%u us (%u over 20 ms)", (unsigned)usb_tx_task_write_max_us(),
+              (unsigned)usb_tx_task_writes_slow());
+    cli_field(console_out_print, "Longest run of slow writes", "%u us (writes over 1 ms each)",
+              (unsigned)usb_tx_task_slow_run_max_us());
+    cli_field(console_out_print, "Write sleeps", "%u after 0 taken, %u ring empty",
+              (unsigned)usb_tx_task_zero_write_sleeps(), (unsigned)usb_tx_task_empty_sleeps());
+    cli_field(console_out_print, "Input handling time", "%u us (wraps)", (unsigned)console_task_host_input_us());
+    cli_field(console_out_print, "Longest gap between reads", "%u us (%u over 10 ms)",
+              (unsigned)console_task_read_gap_max_us(), (unsigned)console_task_read_gaps_over_limit());
+    cli_field(console_out_print, "Control frames", "%u replies, %u logs, %u dropped", (unsigned)co.replies,
+              (unsigned)co.logs, (unsigned)co.dropped);
+    cli_field(console_out_print, "Log level, stat push", "%u, every %u ms", (unsigned)g_console_out_log_level,
+              (unsigned)g_console_out_stat_period_ms);
+}
+
+/** @brief STAT TCP: the remote link over WiFi. @param[in] args  Unused. */
+static void stat_tcp(const char *args)
+{
+    wifi_task_stats wf;
+
+    (void)args;
+    wifi_task_get_stats(&wf);
+    cli_heading(console_out_print, "TCP (remote link)");
+    cli_field(console_out_print, "Frames to the peer", "%u (%u bytes)", (unsigned)wf.frames_to_peer,
+              (unsigned)wf.bytes_to_peer);
+    cli_field(console_out_print, "Frames from the peer", "%u", (unsigned)wf.frames_from_peer);
+    cli_field(console_out_print, "Frames dropped", "%u", (unsigned)wf.dropped_to_peer);
+    cli_field(console_out_print, "Connects", "%u peer, %u WiFi", (unsigned)wf.peer_connects,
+              (unsigned)wf.wifi_connects);
+    cli_field(console_out_print, "Socket full", "%u times", (unsigned)wf.send_full);
+    cli_field(console_out_print, "Waited for line room", "%u times", (unsigned)wf.line_full_waits);
+    cli_field(console_out_print, "Stalled peers dropped", "%u", (unsigned)wf.stalled_peers);
+    cli_field(console_out_print, "Send ring, most used", "%u of %u", (unsigned)wf.ring_high_water,
+              (unsigned)wf.ring_size);
+    cli_field(console_out_print, "Too long, dropped", "%u (over %d bytes)", (unsigned)wf.overlong_from_peer,
+              GW_FRAME_MAX);
+    cli_field(console_out_print, "No buffer, bytes dropped", "%u", (unsigned)wf.no_buffer_from_peer);
+}
+
+/** @brief STAT MEM: memory and how full the byte rings have been. @param[in] args  Unused. */
+static void stat_mem(const char *args)
+{
+    (void)args;
+    cli_heading(console_out_print, "Memory");
+    cli_field(console_out_print, "DMA memory (WiFi sends)", "%u free, least %u, margin %u%s",
+              (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA), board_dma_least(), BOARD_DMA_MARGIN,
+              (board_dma_least() < BOARD_DMA_MARGIN) ? " - BELOW (BUGS.md B2)" : "");
+    cli_field(console_out_print, "Internal heap", "%u free, %u lowest since the start",
+              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+              (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+    cli_field(console_out_print, "Line receive ring, most used", "%d of %d", ring_buffer_high_water(&g_rx_buffer),
+              ring_buffer_size(&g_rx_buffer));
+    cli_field(console_out_print, "Line send ring, most used", "%d of %d", ring_buffer_high_water(&g_tx_buffer),
+              ring_buffer_size(&g_tx_buffer));
+    cli_field(console_out_print, "USB send ring, most used", "%d of %d", ring_buffer_high_water(&g_usb_tx_buffer),
+              ring_buffer_size(&g_usb_tx_buffer));
+}
+
+/** @brief STAT ALL: the frame counts and every group. @param[in] args  Unused. */
+static void stat_all(const char *args)
+{
+    stat_frames(args);
+    stat_line(args);
+    stat_usb(args);
+    stat_tcp(args);
+    stat_mem(args);
+}
+
 /**
- * @brief RESET command: restart the chip. The reply is closed and the USB
- *        ring drained first, so a host that asked through a control frame
- *        sees the answer.
- * @param[in] args  Rest of the line, or NULL.
+ * @brief STAT alone. A program (COMMAND control frame) gets stat_raw(), always. A person
+ *        gets the frame counts, with every group in the full view and a pointer to the
+ *        groups in the short one.
+ * @param[in] args  Unused (LINE, USB, TCP, MEM, ALL and RAW are sub-command rows).
  */
+static void handle_stat(const char *args)
+{
+    if (console_out_in_reply())
+    {
+        stat_raw(args);
+        return;
+    }
+    if (cli_advanced())
+    {
+        stat_all(args);
+        return;
+    }
+    stat_frames(args);
+    console_out_println("More: STAT LINE, STAT USB, STAT TCP, STAT MEM, or STAT ALL. STATUS gives the verdict.");
+}
+
 /**
  * @brief FIRMWARE command: show what both slots hold, or (SWITCH) restart
  *        into the other one (../common/board.h).
@@ -1509,6 +1551,12 @@ static void handle_firmware(const char *args)
     ESP.restart();
 }
 
+/**
+ * @brief RESET command: restart the chip. The reply is closed and the USB
+ *        ring drained first, so a host that asked through a control frame
+ *        sees the answer.
+ * @param[in] args  Rest of the line, or NULL.
+ */
 static void handle_reset(const char *args)
 {
     (void)args;
@@ -1633,6 +1681,15 @@ static void handle_exit(const char *args)
 static void handle_packet_gen(const char *args)
 {
     (void)args;
+    if (console_out_in_reply())
+    {
+        /* A program has no keys to type and no ESC ESC ESC to get back. Refused HERE, by what
+         * the command is: a check on the typed word (console_task.cpp has one) misses a
+         * shortened PACKETGEN, which the engine accepts. */
+        console_out_println("PACKETGEN is not available through a control frame; "
+                            "use the text console.");
+        return;
+    }
     console_out_println("Switching to Packet Generation mode...");
     console_out_println("Every character you type will generate an HDLC frame.");
     console_out_println("Press ESC three times to return to FORWARDING mode.");
@@ -1683,38 +1740,210 @@ static void handle_rxdma(const char *args)
     spi_rx_task_print_dma(print_text);
 }
 
+/* ------------------------------------------------------------ the table */
+
+static void handle_help(const char *args);
+
+/** @brief The group headings of HELP ALL, in the order they are printed. */
+enum
+{
+    G_START = 0,   /**< what a newcomer needs first */
+    G_NET,         /**< WiFi and the TCP link */
+    G_LINE,        /**< the synchronous line and what is seen on it */
+    G_BENCH,       /**< sending test data, looking inside */
+    G_BOARD        /**< the board itself */
+};
+
+static const char *const GROUPS[] = { "Start here", "WiFi and remote link", "Line", "Frames and bench tools",
+                                      "Board", NULL };
+
+// clang-format off
+/* Row: name, group, flags, arguments, summary, long help, handler, sub-commands, run-time help.
+ * Keep a summary under about 62 characters so a HELP line fits 80 columns. */
+
+static const cli_command WIFI_SUBS[] =
+{
+    { "JOIN",    0, 0,           "<name> <password>", "Store both, turn WiFi on, connect, say if it worked",
+      "A name with spaces cannot be typed here: use SETUP.\nLeave the password out for an open network.",
+      wifi_join, NULL, NULL },
+    { "SETUP",   0, 0,           "",           "Scan, pick a network by number, type its password", NULL, wifi_setup, NULL, NULL },
+    { "SCAN",    0, 0,           "",           "List the networks the board can see (a few seconds)", NULL, wifi_scan, NULL, NULL },
+    { "STATUS",  0, 0,           "",           "State, name, IP, signal, then the TCP mode and MIRROR", NULL, wifi_status, NULL, NULL },
+    { "ON",      0, 0,           "",           "Turn WiFi on: connect now and after every reset", NULL, wifi_on, NULL, NULL },
+    { "OFF",     0, 0,           "",           "Turn WiFi off: radio down, frames stay on USB", NULL, wifi_off, NULL, NULL },
+    { "CONNECT", 0, 0,           "",           "Drop the connection and connect again now", NULL, wifi_connect, NULL, NULL },
+    { "SHOW",    0, 0,           "",           "Show the stored name and password (USB console only)", NULL, wifi_show, NULL, NULL },
+    { "SSID",    0, 0,           "<name>",     "Store the network name only (up to 32 characters)", NULL, wifi_ssid, NULL, NULL },
+    { "PASS",    0, CLI_LITERAL, "<password>", "Store the password only (up to 64; none: open network)", NULL, wifi_pass, NULL, NULL },
+    { "CLEAR",   0, CLI_EXACT,   "",           "Erase all settings: WiFi off, no name, TCP off, MIRROR off", NULL, wifi_clear, NULL, NULL },
+    CLI_END
+};
+
+static const cli_command REMOTE_SUBS[] =
+{
+    { "SERVER", 0, 0, "[port]", "Wait for the host to dial in instead (default port 1362)", NULL, remote_server, NULL, NULL },
+    { "OFF",    0, 0, "",       "No TCP; line frames go to USB", NULL, tcp_off, NULL, NULL },
+    CLI_END
+};
+
+static const cli_command TCP_SUBS[] =
+{
+    { "SERVER", 0, 0, "[port]",        "Accept one TCP peer (default port 1362, mDNS hdlcgw.local)", NULL, tcp_server, NULL, NULL },
+    { "CLIENT", 0, 0, "<host> <port>", "Dial out to host:port, again every 5 s", NULL, tcp_client, NULL, NULL },
+    { "OFF",    0, 0, "",              "No TCP; line frames go to USB", NULL, tcp_off, NULL, NULL },
+    { "DEBUG",  0, 0, "",              "The peer socket, the buffers and the network stack's state", NULL, tcp_debug, NULL, NULL },
+    CLI_END
+};
+
+static const cli_command STAT_SUBS[] =
+{
+    { "LINE", 0, 0, "", "The line: bytes, overruns, gaps, what was sent", NULL, stat_line, NULL, NULL },
+    { "USB",  0, 0, "", "The port to the PC and the control frames on it", NULL, stat_usb, NULL, NULL },
+    { "TCP",  0, 0, "", "The remote link: frames, drops, connects", NULL, stat_tcp, NULL, NULL },
+    { "MEM",  0, 0, "", "Memory, and how full the byte rings have been", NULL, stat_mem, NULL, NULL },
+    { "ALL",  0, 0, "", "The frame counts and every group", NULL, stat_all, NULL, NULL },
+    { "RAW",  0, 0, "", "The long-standing layout that programs read", NULL, stat_raw, NULL, NULL },
+    CLI_END
+};
+
+static const cli_command DEBUG_SUBS[] =
+{
+    { "HDLC", 0, 0, "ON|OFF", "Cut line bytes into frames while this console is open", NULL, debug_hdlc, NULL, NULL },
+    { "ECHO", 0, 0, "ON|OFF", "Also print each good frame's bytes (or raw bytes, LOG 5)", NULL, debug_echo, NULL, NULL },
+    CLI_END
+};
+
+static const cli_command COMMANDS[] =
+{
+    /* Start here */
+    { "SETUP",     G_START, CLI_SHORT, "", "Join a WiFi network step by step (pick it, type its password)",
+      "Scans, lists the networks with numbers, asks which one and for its password, then joins.\n"
+      "It asks questions, so it needs the text console.\n"
+      "In one line instead: WIFI JOIN <name> <password>",
+      wifi_setup, NULL, NULL },
+    { "STATUS",    G_START, CLI_SHORT, "", "Health on one screen: line, WiFi, remote link, board",
+      "Each row ends in OK, WAIT, PROBLEM or off (off: switched off by you, not a fault).\n"
+      "The last line says Healthy, or names the first problem.\n"
+      "In the full view (ADVANCED ON) each row gets a second line of counters.\n"
+      "STAT has every counter.",
+      handle_status, NULL, NULL },
+    { "HELP",      G_START, CLI_SHORT, "[ALL|<command>]", "This list; HELP <command> or <command> ? explains one",
+      "HELP ALL lists every command by group.\n"
+      "HELP WIFI JOIN (or WIFI JOIN ?) explains a sub-command.\n"
+      "A command can be shortened to a start that fits only one: STATU, ADV.\n"
+      "RESET, DOWNLOAD and WIFI CLEAR cannot be undone and must be typed in full.",
+      handle_help, NULL, NULL },
+    { "ADVANCED",  G_START, CLI_SHORT, "[ON|OFF]", "Full view: HELP lists all; STATUS, STAT, INFO show more",
+      "Every command works in both views; the view only changes what is shown.\n"
+      "Not stored: after a restart the board is in the short view again.",
+      handle_advanced, NULL, NULL },
+    { "EXIT",      G_START, CLI_SHORT, "", "Leave the text console; frames pass PC to line again", NULL,
+      handle_exit, NULL, NULL },
+
+    /* WiFi and remote link */
+    { "WIFI",      G_NET, CLI_SHORT, "", "The WiFi network: JOIN, SCAN, ON, OFF and more (WIFI ?)",
+      "WIFI alone shows the state.\n"
+      "Settings are kept in flash: they survive a reset and a new firmware.\n"
+      "The radio is 2.4 GHz only: a 5 GHz network is never seen.\n"
+      "Example: WIFI JOIN HomeNet my-password",
+      wifi_status, WIFI_SUBS, NULL },
+    { "REMOTE",    G_NET, CLI_SHORT | CLI_FREE, "<host> <port>", "Carry the HDLC frames over TCP to a host (an emulator)",
+      "REMOTE alone shows the state.\n"
+      "Stored: the board dials again after a reset, and again every 5 s until it gets through.\n"
+      "Needs WiFi (SETUP or WIFI JOIN).\n"
+      "Example: REMOTE 192.168.1.180 10362",
+      handle_remote, REMOTE_SUBS, NULL },
+    { "TCP",       G_NET, 0, "", "The remote link by its first names: SERVER, CLIENT, OFF",
+      "TCP alone shows the state.\n"
+      "The TCP stream carries RFC 1662 frames with FCS, like USB; commands stay on USB.",
+      wifi_status, TCP_SUBS, NULL },
+    { "MIRROR",    G_NET, 0, "[ON|OFF]", "With a TCP peer on, send line frames to USB as well", NULL,
+      handle_mirror, NULL, NULL },
+    { "WIRELESS",  G_NET, 0, "[ON|OFF]", "The TCP peer replaces the cable: USB frames go to the peer",
+      "Frames from USB go to the peer and the peer's frames come out on USB; the line is unused.",
+      handle_wireless, NULL, NULL },
+
+    /* Line */
+    { "BAUD",      G_LINE, CLI_SHORT, "[<bit/s>|MAX|DEFAULT]", "Show or set the speed this board sends at (stored)", NULL,
+      handle_baud, NULL, baud_help },
+    { "CLOCK",     G_LINE, 0, "[ON|OFF]", "Run or stop the transmit clock (OFF makes the line quiet)",
+      "With the clock off, frames wait until CLOCK ON.",
+      handle_clock, NULL, NULL },
+    { "LOOPBACK",  G_LINE, 0, "[ON|OFF]", "Send what comes from the line straight back out", NULL,
+      handle_loopback, NULL, NULL },
+    { "STAT",      G_LINE, 0, "", "Counters: frames, line, USB, TCP, memory (STAT ?)",
+      "STAT alone: the frame counts; in the full view (ADVANCED ON) every group as well.\n"
+      "A program that asks through a command frame always gets the STAT RAW text.",
+      handle_stat, STAT_SUBS, NULL },
+    { "INSPECT",   G_LINE, 0, "[BAD [0..3]]", "Show the last frame from the line, or a recent bad one",
+      "INSPECT BAD shows the newest frame that failed its check, BAD 1..3 older ones.\n"
+      "Bad frames are never passed on, so this is the only way to see one.",
+      handle_inspect, NULL, NULL },
+    { "DEBUG",     G_LINE, 0, "", "Show frames and line data on this console (DEBUG ?)",
+      "DEBUG alone shows both switches.\n"
+      "Neither lets frames pass to or from the PC: EXIT does that.",
+      handle_debug, DEBUG_SUBS, NULL },
+    { "LOG",       G_LINE, 0, "[0..5]", "Log level: 0 off, 1 error, 2 warn, 3 info, 4 debug, 5 trace", NULL,
+      handle_log, NULL, NULL },
+
+    /* Frames and bench tools */
+    { "F",         G_BENCH, 0, "[<hex bytes>]", "Send an HDLC frame, check bytes added; F alone: a test frame",
+      "Example: F 01 3F 00 64\nF alone sends address 55, control 00 and the letters A to T.",
+      handle_frame, NULL, NULL },
+    { "SEND",      G_BENCH, 0, "<hex bytes>", "Send raw bytes on the line, no framing", NULL, handle_send, NULL, NULL },
+    { ".",         G_BENCH, 0, "[count]", "Send the bytes 0, 1, 2 ... (10 of them when no count is given)", NULL,
+      handle_send_debug, NULL, NULL },
+    { "DECODE",    G_BENCH, 0, "<hex bytes>", "Decode a frame and show it; nothing is sent", NULL, handle_decode, NULL, NULL },
+    { "DUMP",      G_BENCH, 0, "", "Print the bytes waiting in the receive buffer", NULL, handle_dump, NULL, NULL },
+    { "CLEAR",     G_BENCH, 0, "", "Empty the receive buffer", NULL, handle_clear, NULL, NULL },
+    { "PACKETGEN", G_BENCH, 0, "", "Every key typed becomes a frame; ESC ESC ESC ends it", NULL, handle_packet_gen, NULL, NULL },
+    { "RXDMA",     G_BENCH, 0, "", "Dump the receive DMA ring", NULL, handle_rxdma, NULL, NULL },
+    { "TASK",      G_BENCH, 0, "", "The running tasks: state, priority, free stack, CPU time", NULL, handle_task, NULL, NULL },
+
+    /* Board */
+    { "INFO",      G_BOARD, CLI_SHORT, "", "Firmware build, restart reason, clock, chip and memory",
+      "The full view (ADVANCED ON) adds the SDK versions, the lowest memory seen and the network lines.",
+      handle_info, NULL, NULL },
+    { "TZ",        G_BOARD, CLI_SHORT, "[<posix zone>|DEFAULT]", "Time zone for the date and time (stored; default CET)",
+      "A POSIX zone text. Example: TZ CET-1CEST,M3.5.0,M10.5.0/3\n"
+      "The time itself comes from the network (NTP) once WiFi is up. Shared with XMSGGW.",
+      handle_tz, NULL, NULL },
+    { "RESET",     G_BOARD, CLI_SHORT | CLI_EXACT, "", "Restart the board", NULL, handle_reset, NULL, NULL },
+    { "DOWNLOAD",  G_BOARD, CLI_SHORT | CLI_EXACT, "", "Restart ready for new firmware over USB, no button needed",
+      "The board then shows as USB 303A:0002 until new firmware is written and it is reset.",
+      handle_download, NULL, NULL },
+    { "FIRMWARE",  G_BOARD, 0, "[SWITCH]", "Show both firmware slots, or restart into XMSGGW", NULL,
+      handle_firmware, NULL, NULL },
+    { "CORES",     G_BOARD, 0, "[FLOAT|LINE1|LINE0|DEFAULT]", "Which CPU core the tasks run on (two-core chips)",
+      "A new setting is used after RESET. CORES alone explains each choice.",
+      handle_cores, NULL, NULL },
+    { "BLINK",     G_BOARD, 0, "[VERYSLOW|SLOW|FAST|VERYFAST|ON|OFF]", "Blink the board's own LED, to tell boards apart", NULL,
+      handle_blink, NULL, NULL },
+    CLI_END
+};
+// clang-format on
+
+/** @brief HDLCGW's command set, as the shared engine reads it (../common/cli.h). */
+static const cli_table TABLE = {
+    "HDLCGW",
+    COMMANDS,
+    GROUPS,
+    console_out_print,
+    "HELP <command>, or <command> ?   explains one command, with an example\n"
+    "ADVANCED ON                      adds the bench and fault-finding commands\n"
+    "First time: SETUP, then STATUS.",
+};
+
+/**
+ * @brief HELP command: the list, or one command (the engine writes all of it from TABLE).
+ * @param[in] args  Nothing, ALL, or a command and its sub-command.
+ */
+static void handle_help(const char *args)
+{
+    cli_help(&TABLE, args);
+}
+
 void commands_process(char *line)
 {
-    char *name = strtok(line, " ");
-    char *args = strtok(NULL, "");
-
-    if (name == NULL)
-    {
-        return;
-    }
-    /* strtok(line, " ") cuts only ONE space, so "CLOCK   OFF" would reach the handler as " OFF"
-     * and fail to match (the PC test of XMSGGW's twin of this function found it, 2026-12-19).
-     * Only LEADING spaces go: a trailing space can be part of a WiFi name or password. */
-    if (args != NULL)
-    {
-        while (*args == ' ')
-        {
-            args++;
-        }
-        if (*args == '\0')
-        {
-            args = NULL;
-        }
-    }
-
-    for (int i = 0; i < NUM_COMMANDS; i++)
-    {
-        if (strcasecmp(name, COMMANDS[i].name) == 0)
-        {
-            COMMANDS[i].handler(args);
-            return;
-        }
-    }
-
-    console_out_printf("Unknown command '%s'. Type HELP for a list of commands.\r\n", name);
+    cli_run(&TABLE, line);
 }

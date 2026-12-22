@@ -34,6 +34,10 @@ void console_out_log(uint8_t level, const char *fmt, ...)
     (void)fmt;   /* log lines are not part of what the tests check */
 }
 
+/** Test control: true plays a program that sent the line in a COMMAND control frame. */
+bool stub_console_in_reply = false;
+bool console_out_in_reply(void) { return stub_console_in_reply; }
+
 /** Test control: what was printed since the last clear. */
 const char *stub_console_text(void) { return g_out; }
 void stub_console_clear(void) { g_len = 0; g_out[0] = '\0'; }

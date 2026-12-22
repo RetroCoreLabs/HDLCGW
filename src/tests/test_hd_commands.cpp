@@ -110,10 +110,11 @@ static void switches(void)
     CHECK(has(run("DEBUG"), "HDLC decoding ON, ECHO ON"));
     CHECK(has(run("DEBUG HDLC"), "Usage: DEBUG [HDLC|ECHO ON|OFF]"));
     CHECK(has(run("DEBUG HDLC MAYBE"), "Usage: DEBUG"));
-    CHECK(has(run("DEBUG FOO ON"), "Usage: DEBUG"));
-    CHECK(has(run("DEBUG HDLC ON X"), "HDLC decoding ON."));     /* a third word is not looked at */
-    /* A long word is cut, not run past the buffer. */
-    CHECK(has(run("DEBUG HDLCHDLCHDLC ON"), "Usage: DEBUG"));
+    CHECK(has(run("DEBUG FOO ON"), "DEBUG has no 'FOO'. It takes: HDLC, ECHO."));
+    CHECK(has(run("DEBUG HDLC ON X"), "Usage: DEBUG"));           /* ON or OFF and nothing else */
+    CHECK(g_hdlc_mode);                                           /* the refused line changed nothing */
+    /* A long word is not cut down to a name it starts with. */
+    CHECK(has(run("DEBUG HDLCHDLCHDLC ON"), "DEBUG has no 'HDLCHDLCHDLC'"));
     CHECK(has(run("MIRROR"), "MIRROR is OFF"));
     CHECK(has(run("MIRROR ON"), "MIRROR ON:"));
     CHECK(hd_mirror);
@@ -154,7 +155,7 @@ static void wifi_and_tcp(void)
     CHECK(has(run("WIFI SCAN"), ""));
     CHECK(has(run("WIFI SHOW"), ""));
     CHECK(hd_wifi_calls == "enable;disable;connect;clear;scan;show;");
-    CHECK(has(run("WIFI BOGUS"), "Use WIFI SSID <name>"));
+    CHECK(has(run("WIFI BOGUS"), "WIFI has no 'BOGUS'. It takes: JOIN, SETUP, SCAN"));
     CHECK(has(run("WIFI SETUP"), ""));                           /* the console task takes it */
     hd_wifi_setup_ok = false;
     CHECK(has(run("WIFI SETUP"), "WIFI SETUP asks questions"));
@@ -183,7 +184,7 @@ static void wifi_and_tcp(void)
     CHECK(has(hd_wifi_calls, "tcp=0,,1362;"));
     CHECK(has(run("TCP"), "wifi-status"));
     CHECK(has(run("TCP DEBUG"), ""));
-    CHECK(has(run("TCP WHAT"), "Use TCP SERVER [port]"));
+    CHECK(has(run("TCP WHAT"), "TCP has no 'WHAT'. It takes: SERVER, CLIENT, OFF, DEBUG."));
 }
 
 static void send_and_dump(void)
@@ -208,13 +209,16 @@ static void views_and_status(void)
 
     /* HELP: the short list by default, every command with ALL, and after ADVANCED ON. */
     std::string h = run("HELP");
-    CHECK(has(h, "STATUS:"));
-    CHECK(has(h, "SETUP:"));
+    CHECK(has(h, "  STATUS    Health on one screen"));
+    CHECK(has(h, "  SETUP     Join a WiFi network"));
     CHECK(has(h, "HELP ALL"));
+    CHECK(has(h, "First time: SETUP, then STATUS."));
     CHECK(!has(h, "RXDMA"));
     CHECK(!has(h, "PACKETGEN"));
     h = run("HELP ALL");
-    CHECK(has(h, "RXDMA") && has(h, "PACKETGEN") && has(h, "STATUS:"));
+    CHECK(has(h, "RXDMA") && has(h, "PACKETGEN") && has(h, "  STATUS "));
+    CHECK(has(h, "\r\nFrames and bench tools\r\n"));            /* the group headings */
+    CHECK(has(h, "\r\nWiFi and remote link\r\n"));
     CHECK(has(run("ADVANCED ON"), "View: full"));
     CHECK(cli_advanced());
     CHECK(has(run("HELP"), "RXDMA"));
@@ -313,6 +317,12 @@ static void join_remote_setup(void)
     CHECK(has(r, "The name must be"));
     CHECK(!has(hd_wifi_calls, "enable"));
 
+    /* A name longer than a name may be is refused whole: its tail must not become the password. */
+    fresh();
+    r = run("WIFI JOIN ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGH pw");
+    CHECK(has(r, "The name must be 1..32 characters."));
+    CHECK(hd_wifi_calls.empty());
+
     /* REMOTE: plain words for the TCP modes. */
     fresh();
     run("REMOTE 192.168.1.180 10362");
@@ -335,6 +345,125 @@ static void join_remote_setup(void)
     CHECK(!has(run("SETUP"), "asks questions"));
 }
 
+/* The table-driven console (Ronny, 2026-12-22): help for every command and sub-command,
+ * shortened words, typos, and output that differs for a person and for a program. */
+extern bool stub_console_in_reply;
+
+static void help_and_short_forms(void)
+{
+    fresh();
+    cli_set_advanced(false);
+
+    /* HELP <command>, <command> ? and ? <command> give the same text. */
+    std::string w = run("HELP WIFI");
+    CHECK(has(w, "WIFI\r\n  The WiFi network"));
+    CHECK(has(w, "  WIFI JOIN <name> <password>  Store both, turn WiFi on, connect"));
+    CHECK(has(w, "  WIFI CLEAR "));
+    CHECK(has(w, "Example: WIFI JOIN HomeNet my-password"));
+    CHECK(run("WIFI ?") == w);
+    CHECK(run("? WIFI") == w);
+    CHECK(hd_wifi_calls.empty());                       /* asking ran nothing */
+    CHECK(has(run("WIFI JOIN ?"), "WIFI JOIN <name> <password>\r\n"));
+    CHECK(hd_wifi_calls.empty());
+    CHECK(has(run("HELP TCP"), "  TCP CLIENT <host> <port>  Dial out"));
+    CHECK(has(run("REMOTE ?"), "Example: REMOTE 192.168.1.180 10362"));
+    CHECK(has(run("STAT ?"), "  STAT RAW "));
+    CHECK(has(run("?"), "HDLCGW - the commands you need"));
+    /* Every row of the table has help: ask each command of HELP ALL for it. */
+    CHECK(has(run("HELP RXDMA"), "RXDMA\r\n  Dump the receive DMA ring"));
+    CHECK(has(run("HELP ."), ". [count]\r\n"));
+    CHECK(has(run("F ?"), "Example: F 01 3F 00 64"));
+    CHECK_EQ(hd_sent_count, 0);                         /* F ? sent no frame */
+
+    /* Shortened words; an unclear one is listed; a typo gets the closest name. */
+    CHECK(has(run("STATU"), "Healthy."));
+    CHECK(has(run("ADV"), "View: short"));
+    CHECK(has(run("wifi stat"), "wifi-status"));
+    std::string r = run("ST");
+    CHECK(has(r, "'ST' fits more than one: STATUS, STAT."));
+    CHECK(has(run("STATSU"), "Did you mean STATUS?"));
+    CHECK(has(run("WIFI JION a b"), "Did you mean WIFI JOIN?"));
+    CHECK(hd_wifi_calls.empty());
+
+    /* What cannot be undone is not run from a short form. */
+    CHECK(has(run("WIFI CLE"), "Type CLEAR in full"));
+    CHECK(has(run("DOWN"), "Type DOWNLOAD in full"));
+    CHECK(hd_wifi_calls.empty());
+
+    /* A password may be a question mark; a host may be called "of". */
+    CHECK(has(run("WIFI PASS ?"), "Passphrase stored."));
+    run("REMOTE of 1362");
+    CHECK(has(hd_wifi_calls, "tcp=2,of,1362;"));
+}
+
+static void person_and_program(void)
+{
+    fresh();
+    cli_set_advanced(false);
+    stub_console_in_reply = false;
+    g_sent_stats.total_frames = g_sent_stats.ok_frames = 3;
+    hd_rx_stats.bytes = 4711;
+
+    /* A person, short view: the frame counts and where the rest is. */
+    std::string s = run("STAT");
+    CHECK(has(s, "Frames          total       ok      bad        bytes"));
+    CHECK(has(s, "  sent              3        3        0"));
+    CHECK(has(s, "More: STAT LINE"));
+    CHECK(!has(s, "Bytes received"));
+    /* One group. */
+    s = run("STAT LINE");
+    CHECK(has(s, "Line\r\n  Transmit clock"));
+    CHECK(has(s, "  Bytes received               4711\r\n"));
+    CHECK(!has(s, "Frames dropped to the PC"));
+    CHECK(has(run("STAT USB"), "  Frames dropped to the PC "));
+    CHECK(has(run("STAT TCP"), "  Frames to the peer "));
+    CHECK(has(run("STAT MEM"), "  Internal heap "));
+    /* The full view: STAT alone prints every group. */
+    run("ADVANCED ON");
+    s = run("STAT");
+    CHECK(has(s, "Bytes received") && has(s, "TCP (remote link)") && has(s, "Memory\r\n"));
+    CHECK(run("STAT ALL") == s);
+    run("ADVANCED OFF");
+
+    /* The long-standing text: STAT RAW for a person, and ALWAYS for a program. */
+    std::string raw = run("STAT RAW");
+    CHECK(has(raw, "HDLC frames   Total#   OK    BAD     BYTES"));
+    CHECK(has(raw, "Line RX: 4711 bytes, "));
+    CHECK(has(raw, "Control frames: "));
+    stub_console_in_reply = true;
+    CHECK(run("STAT") == raw);
+    run("ADVANCED ON");
+    CHECK(run("STAT") == raw);                           /* whatever the view */
+    run("ADVANCED OFF");
+    stub_console_in_reply = false;
+
+    /* A program cannot enter the mode where every key is a frame, by any spelling. */
+    stub_console_in_reply = true;
+    CHECK(has(run("PACKETG"), "PACKETGEN is not available through a control frame"));
+    CHECK(g_console_mode != CONSOLE_PACKET_GEN);
+    stub_console_in_reply = false;
+
+    /* INFO: short for a person in the short view, everything in the full view and for a program. */
+    std::string i = run("INFO");
+    CHECK(has(i, "Build: ") && has(i, "Free Heap: "));
+    CHECK(!has(i, "FreeRTOS version") && !has(i, "wifi-status"));
+    CHECK(has(i, "ADVANCED ON adds"));
+    stub_console_in_reply = true;
+    i = run("INFO");
+    CHECK(has(i, "FreeRTOS version") && has(i, "Minimum Ever Free Heap") && has(i, "wifi-status"));
+    stub_console_in_reply = false;
+    run("ADVANCED ON");
+    CHECK(has(run("INFO"), "FreeRTOS version"));
+
+    /* STATUS in the full view: a second line of counters under each row. */
+    s = run("STATUS");
+    CHECK(has(s, "Line     WAIT"));
+    CHECK(has(s, "\r\n                  in 4711 bytes, out "));
+    CHECK(has(s, "DMA memory "));
+    run("ADVANCED OFF");
+    CHECK(!has(run("STATUS"), "in 4711 bytes"));
+}
+
 int main(void)
 {
     printf("[hd_commands]\n");
@@ -346,6 +475,8 @@ int main(void)
     send_and_dump();
     views_and_status();
     join_remote_setup();
+    help_and_short_forms();
+    person_and_program();
     CHECK_EQ(stub_nvs_open_handles(), 0);
     CHECK(stub_heap_guards_ok());
     TEST_DONE();

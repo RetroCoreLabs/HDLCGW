@@ -182,11 +182,34 @@ the reply; repeat `--command` for several. The full wire format is described in 
 between frames. The prompt is `HDLC#` (`HDLC@` while `DEBUG HDLC` is on, with `>` after it while `DEBUG ECHO` is on). `EXIT` goes back to forwarding mode. Programs should not
 use this; use control frames.
 
-## Short and full command list
+## The text console
 
-The text console starts in the short view. `HELP` lists only what a newcomer needs, and every
-other command still works. `HELP ALL` lists everything; `ADVANCED ON` makes that the default
-until the next restart (the view is not stored on purpose).
+Open it with ESC ESC ESC from a terminal program; `EXIT` leaves it. It is made to be learned
+from the board itself:
+
+| Type | You get |
+|---|---|
+| `HELP` or `?` | The short list: the commands a newcomer needs |
+| `HELP ALL` | Every command, under group headings |
+| `HELP WIFI`, `WIFI ?` | One command: what it takes, its sub-commands, an example |
+| `HELP WIFI JOIN`, `WIFI JOIN ?` | One sub-command |
+| `STATU`, `ADV` | A command may be shortened to a start that fits only one command |
+| `ST` | A start that fits several lists them (`STATUS, STAT`); nothing runs |
+| `STATSU` | A typo gets `Did you mean STATUS?`; nothing runs |
+
+`RESET`, `DOWNLOAD` and `WIFI CLEAR` cannot be undone and must be typed in full.
+
+**Short and full view.** The console starts in the short view after every restart (the view is
+not stored on purpose). Every command works in both views; the view only changes what is shown:
+
+| | Short view | Full view (`ADVANCED ON`) |
+|---|---|---|
+| `HELP` | the short list | every command by group |
+| `STATUS` | four rows and a verdict | a second line of counters under each row |
+| `STAT` | the frame counts | the frame counts and every group |
+| `INFO` | build, restart reason, clock, chip, memory | plus SDK versions, lowest memory seen, the network lines |
+
+**The commands to start with**
 
 - `SETUP`: guided WiFi setup (scan, pick a network, type the password).
 - `WIFI JOIN <name> <password>`: store, turn WiFi on, connect, and say if it worked, in one step.
@@ -194,25 +217,38 @@ until the next restart (the view is not stored on purpose).
 - `REMOTE <host> <port>`, `REMOTE SERVER [port]`, `REMOTE OFF`: carry the HDLC frames over TCP
   (the same as `TCP CLIENT`, `TCP SERVER`, `TCP OFF`).
 - `STATUS`: one screen with the line, WiFi, the remote link and the board, each `OK`, `WAIT`,
-  `PROBLEM` or `off`, and a last line `Healthy.` or `Look at: <first problem>`. `STAT` is
-  unchanged and has the detail.
+  `PROBLEM` or `off`, and a last line `Healthy.` or `Look at: <first problem>`.
+- `STAT LINE`, `STAT USB`, `STAT TCP`, `STAT MEM`: one group of counters, one counter per line
+  with its name in words. `STAT ALL` prints every group.
 
-Not done yet: grouped `STAT` topics, XMSGGW's version of the short view, firmware update from GitHub.
+**A person and a program get different text.** `STAT` and `INFO` typed at the console are laid
+out to be read. The same commands sent in a COMMAND control frame (the PC tool, scripts) always
+give the long-standing text, whatever the view, so nothing that reads it breaks. `STAT RAW`
+shows that text at the console.
+
+**How it is built.** Each firmware has one table of commands (`commands.cpp`): name, group,
+arguments, a one-line summary, the long help, the handler and its sub-commands. The engine in
+`src/common/cli.cpp` is shared by HDLCGW and XMSGGW; it finds the command and writes every kind
+of help from that table. A new command is one handler and one table row.
+
+Not done yet: firmware update from GitHub.
 
 ## Commands
 
 The same commands work in the text console and in a COMMAND control frame. Names are not case
-sensitive. `HELP` prints this list on the board.
+sensitive. `HELP ALL` prints the list on the board, `HELP <command>` explains one.
 
 | Command | What it does |
 |---|---|
-| `HELP [WIFI]` | All commands, or only the WiFi and TCP ones |
+| `HELP [ALL\|<command>]` | The short list, every command, or one command explained. `?` is the same |
+| `STATUS` | Health on one screen: line, WiFi, remote link, board |
+| `ADVANCED [ON\|OFF]` | The full view or the short one (not stored) |
 | `INFO` | Build date, why the board last started (power on, crash, watchdog, a restart by the firmware...) and how long it has run, the chip's own reset cause (which watchdog, brownout), FreeRTOS and ESP-IDF versions, chip, heap and PSRAM free |
-| `STAT` | Frame counts sent and received, line and USB byte counters, drops, ring high water, timing |
+| `STAT [LINE\|USB\|TCP\|MEM\|ALL\|RAW]` | Frame counts sent and received; one group of counters, or all. `RAW`, and `STAT` in a control frame: the long-standing layout with line and USB byte counters, drops, ring high water, timing |
 | `TASK` | Each FreeRTOS task: state, priority, stack high water, CPU time |
 | `BAUD <rate>\|MAX\|DEFAULT` | Set the transmit clock, 9600..983000 bit/s (default 38400); on the S3 78125..983000 (default 307200, BUGS.md B7). No argument shows it |
 | `CLOCK ON\|OFF` | Run or stop the transmit clock; frames wait in the buffer meanwhile |
-| `BAUD HELP` | What each form of `BAUD` does and the limits |
+| `BAUD ?` (or `BAUD HELP`) | What each form of `BAUD` does and the limits |
 | `TZ [<posix zone>\|DEFAULT]` | Time zone (stored, shared with XMSGGW; default CET with summer time) |
 | `CORES [FLOAT\|LINE1\|LINE0\|DEFAULT]` | Which CPU core each task is made on, two-core chips only (stored, used after `RESET`). Not measured on an S3: [docs/S3-CORES.md](../../docs/S3-CORES.md) |
 | `DOWNLOAD` | Restart into the ROM download mode (USB 303A:0002), to write a new firmware with no button |

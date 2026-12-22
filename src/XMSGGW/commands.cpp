@@ -1,9 +1,15 @@
 /**************************************************************************
 ** COMMANDS - text commands, typed or sent in a COMMAND control frame    **
 **                                                                       **
-** The same table and handlers as HDLCGW commands.cpp for what applies   **
-** to a gateway that runs its own node (HELP, BAUD, CLOCK, TASK, INFO,   **
-** STAT, LOG, RESET, INSPECT, EXIT), plus NODE and LINK. HDLCGW's        **
+** This file holds XMSGGW's command TABLE and the handlers the rows name. **
+** Finding a command, sub-commands, HELP, "?", shortened words and the   **
+** "did you mean" answer are done by the engine both firmwares share     **
+** (../common/cli.h), from the table alone. To add a command: write its  **
+** handler and add one row to the table near the END of this file.       **
+**                                                                       **
+** The commands are HDLCGW's for what applies to a gateway that runs its **
+** own node (HELP, STATUS, BAUD, CLOCK, TASK, INFO, STAT, LOG, RESET,    **
+** INSPECT, EXIT), plus NODE, LINK, TERM and ALIAS. HDLCGW's             **
 ** frame-sending and test commands are left out: here the node, not a    **
 ** person, talks to the line.                                            **
 **                                                                       **
@@ -33,89 +39,14 @@
 #include "usb_tx_task.h"
 #include "users.h"
 #include "../common/board.h"
+#include "../common/cli.h"
+#include "../common/cli_view.h"
 
 /* Same limits as HDLCGW: 983000 is the most the SPI clock divider gives
  * cleanly; the design rate is 307200. */
 #define MIN_BIT_RATE     BOARD_RATE_MIN
 #define MAX_BIT_RATE     BOARD_RATE_MAX
 #define DEFAULT_BIT_RATE BOARD_RATE_DEFAULT
-
-static void handle_help(const char *args);
-static void handle_baud(const char *args);
-static void handle_tz(const char *args);
-static void handle_clock(const char *args);
-static void handle_task(const char *args);
-static void handle_info(const char *args);
-static void handle_stat(const char *args);
-static void handle_log(const char *args);
-static void handle_reset(const char *args);
-static void handle_download(const char *args);
-static void handle_firmware(const char *args);
-static void handle_inspect(const char *args);
-static void handle_exit(const char *args);
-static void handle_node(const char *args);
-static void handle_link(const char *args);
-static void handle_reach(const char *args);
-static void handle_term(const char *args);
-static void handle_wifi(const char *args);
-static void handle_ttyp(const char *args);
-static void handle_parity(const char *args);
-static void handle_alias(const char *args);
-static void handle_cores(const char *args);
-
-/* Help text: "USAGE - what it does". The console core shows the part after
- * " - " in plain HELP and the whole text in HELP <command> (commands_shared_info). */
-static const command COMMANDS[] =
-{
-    { "HELP",    "HELP - All commands",                                         handle_help },
-    { "STAT",    "STAT - Line, link, node and USB counters",                    handle_stat },
-    { "NODE",    "NODE [n] - Show or store our node number (used after RESET)", handle_node },
-    { "LINK",    "LINK START|STOP - Start the XMSG link, or take it down",      handle_link },
-    { "REACH",   "REACH - Ask the peer whether it is there; STAT shows the answer", handle_reach },
-    { "TERM",    "TERM CONNECT <system>|TYPE <text>|SHOW|STATUS|HANGUP - A terminal session "
-                 "to a SINTRAN system, from the USB console",                   handle_term },
-    { "WIFI",    "WIFI [STATUS]|SCAN|SETUP|SHOW|SSID <name>|PASS <password>|CONNECT - The "
-                 "WiFi network: state, list, pick from a list, set, join",                    handle_wifi },
-    { "TTYP",    "TTYP [n] - Terminal type for new sessions (0 default, 93 = TDV 2200)", handle_ttyp },
-    { "PARITY",  "PARITY [ON|OFF] - Even parity on typed keys for new sessions (ON default)",
-      handle_parity },
-    { "ALIAS",   "ALIAS [<name> <system number>|DEL <name>] - Extra system names CONNECT knows",
-      handle_alias },
-    { "BAUD",    "BAUD <bit/s>|MAX|DEFAULT - Line speed (stored, shared with HDLCGW)", handle_baud },
-    { "TZ",      "TZ [<posix zone>|DEFAULT] - Time zone for the date and time (stored, shared with "
-                 "HDLCGW; default CET)",                                         handle_tz },
-    { "CLOCK",   "CLOCK ON|OFF - Run or stop the line clock",                   handle_clock },
-    { "CORES",   "CORES [FLOAT|LINE1|LINE0|DEFAULT] - Which CPU core the tasks run on (two-core chips; after RESET)",
-      handle_cores },
-    { "INSPECT", "INSPECT [BAD [0..3]] - The last frame, or one of the 4 newest bad frames, in hex",
-      handle_inspect },
-    { "LOG",     "LOG [0..5] - How much the gateway logs: 0 off, 1 errors ... 5 everything",
-      handle_log },
-    { "TASK",    "TASK - The running tasks and their free stack",               handle_task },
-    { "INFO",    "INFO - Build, chip and memory",                               handle_info },
-    { "RESET",   "RESET - Restart the gateway; every session ends",             handle_reset },
-    { "DOWNLOAD", "DOWNLOAD - Restart into the ROM download mode (USB 303A:0002) to write a new "
-                  "firmware with no button; needs RST afterwards to run",       handle_download },
-    { "FIRMWARE", "FIRMWARE [SWITCH] - Show both firmware slots, or restart into HDLCGW",
-      handle_firmware },
-    { "EXIT",    "EXIT - Leave the text console, back to control frames",       handle_exit },
-};
-
-#define NUM_COMMANDS ((int)(sizeof(COMMANDS) / sizeof(COMMANDS[0])))
-
-/**
- * @brief HELP command.
- * @param[in] args  Unused.
- */
-static void handle_help(const char *args)
-{
-    (void)args;
-    console_out_println("Available commands:");
-    for (int i = 0; i < NUM_COMMANDS; i++)
-    {
-        console_out_printf("  %s\r\n", COMMANDS[i].help);   /* the help starts with the usage */
-    }
-}
 
 /**
  * @brief Set and store the transmit bit rate.
@@ -190,11 +121,6 @@ static void handle_baud(const char *args)
     {
         console_out_printf("Current baud rate: %u\r\n", (unsigned)spi_tx_task_bit_rate());
         console_out_println("BAUD HELP lists the options.");
-        return;
-    }
-    if (strcasecmp(args, "HELP") == 0 || strcmp(args, "?") == 0)
-    {
-        baud_help();
         return;
     }
     if (strcasecmp(args, "MAX") == 0)
@@ -620,26 +546,30 @@ static void handle_node(const char *args)
     console_out_printf("Node number %u stored; RESET to use it.\r\n", (unsigned)value);
 }
 
+/** @brief LINK START: call the far end (SABM). @param[in] args  Unused. */
+static void link_start(const char *args)
+{
+    (void)args;
+    node_task_request_start();
+    console_out_println("Link start asked for.");
+}
+
+/** @brief LINK STOP: take the link down (DISC). @param[in] args  Unused. */
+static void link_stop(const char *args)
+{
+    (void)args;
+    node_task_request_stop();
+    console_out_println("Link stop asked for.");
+}
+
 /**
- * @brief LINK command: start the link (SABM) or take it down (DISC).
- * @param[in] args  START or STOP.
+ * @brief LINK with no word: say what it takes (START and STOP are sub-command rows).
+ * @param[in] args  Unused.
  */
 static void handle_link(const char *args)
 {
-    if (args != NULL && strcasecmp(args, "START") == 0)
-    {
-        node_task_request_start();
-        console_out_println("Link start asked for.");
-    }
-    else if (args != NULL && strcasecmp(args, "STOP") == 0)
-    {
-        node_task_request_stop();
-        console_out_println("Link stop asked for.");
-    }
-    else
-    {
-        console_out_println("Usage: LINK START|STOP");
-    }
+    (void)args;
+    console_out_println("Usage: LINK START|STOP");
 }
 
 /**
@@ -696,190 +626,267 @@ static void term_show(void)
 }
 
 /**
- * @brief TERM command: one terminal session to a system on the peer.
- * @param[in] args  CONNECT <system>, TYPE <text> (CR added), SHOW, STATUS
- *                  or HANGUP.
+ * @brief TERM CONNECT <system>: open the USB console's terminal session.
+ * @param[in] args  A system number or an alias, or NULL.
  */
-static void handle_term(const char *args)
+static void term_cmd_connect(const char *args)
 {
-    if (args == NULL)
+    if (args == NULL || *args == '\0')
     {
-        args = "";
+        console_out_println("Usage: TERM CONNECT <system number or alias>, e.g. TERM CONNECT 100");
     }
-    if (strncasecmp(args, "CONNECT", 7) == 0)
+    else if (int rc = term_open(TERM_CONSOLE_SLOT, args, NULL); rc == -2)
     {
-        const char *sys = args + 7;
-        while (*sys == ' ')
-        {
-            sys++;
-        }
-        if (*sys == '\0')
-        {
-            console_out_println("Usage: TERM CONNECT <system number or alias>, e.g. TERM CONNECT 100");
-        }
-        else if (int rc = term_open(TERM_CONSOLE_SLOT, sys, NULL); rc == -2)
-        {
-            console_out_printf("%s is not a system number, and not an alias (ALIAS lists them).\r\n",
-                               sys);
-        }
-        else if (rc != 0)
-        {
-            console_out_println("Not started: a session is open, or the name is too long.");
-        }
-        else
-        {
-            console_out_printf("Connect to %s asked for; TERM STATUS and TERM SHOW follow it.\r\n",
-                               sys);
-        }
+        console_out_printf("%s is not a system number, and not an alias (ALIAS lists them).\r\n",
+                           args);
     }
-    else if (strncasecmp(args, "TYPE", 4) == 0)
+    else if (rc != 0)
     {
-        const char *text = args + 4;
-        uint8_t line[200];
-        int len;
-        if (*text == ' ')
-        {
-            text++;
-        }
-        len = (int)strlen(text);
-        if (len > (int)sizeof line - 1)
-        {
-            len = (int)sizeof line - 1;
-        }
-        memcpy(line, text, (size_t)len);
-        line[len++] = '\r';
-        int took = term_type(TERM_CONSOLE_SLOT, line, len);
-        if (took < 0)
-        {
-            console_out_println("No session open.");
-        }
-        else
-        {
-            console_out_printf("%d of %d bytes queued (CR included).\r\n", took, len);
-        }
-    }
-    else if (strcasecmp(args, "SHOW") == 0)
-    {
-        term_show();
-    }
-    else if (strcasecmp(args, "HANGUP") == 0)
-    {
-        term_hangup(TERM_CONSOLE_SLOT);
-        console_out_println("Hangup asked for.");
-    }
-    else if (strcasecmp(args, "STATUS") == 0 || *args == '\0')
-    {
-        term_status ts;
-        term_get_status(TERM_CONSOLE_SLOT, &ts);
-        console_out_printf("Session %s, error %d, %s; host text in %u bytes (lost %u), typed out "
-                           "%u bytes, %d waiting\r\n",
-                           ts.state, ts.error, ts.may_type ? "may type" : "may not type",
-                           (unsigned)ts.bytes_in, (unsigned)ts.lost_in, (unsigned)ts.bytes_out,
-                           ts.queued_out);
+        console_out_println("Not started: a session is open, or the name is too long.");
     }
     else
     {
-        console_out_println("Usage: TERM CONNECT <system>|TYPE <text>|SHOW|STATUS|HANGUP");
+        console_out_printf("Connect to %s asked for; TERM STATUS and TERM SHOW follow it.\r\n",
+                           args);
     }
 }
 
 /**
- * @brief WIFI command. Only WIFI SHOW prints the password (USB console only).
- * @param[in] args  STATUS (or nothing), SSID <name>, PASS <password> or
- *                  CONNECT (read the settings again and join).
+ * @brief TERM TYPE <text>: type a line into the session; CR is added. No text types a
+ *        bare CR.
+ * @param[in] args  The text as typed, or NULL.
+ */
+static void term_cmd_type(const char *args)
+{
+    const char *text = (args != NULL) ? args : "";
+    uint8_t line[200];
+    int len = (int)strlen(text);
+
+    if (len > (int)sizeof line - 1)
+    {
+        len = (int)sizeof line - 1;
+    }
+    memcpy(line, text, (size_t)len);
+    line[len++] = '\r';
+    int took = term_type(TERM_CONSOLE_SLOT, line, len);
+    if (took < 0)
+    {
+        console_out_println("No session open.");
+    }
+    else
+    {
+        console_out_printf("%d of %d bytes queued (CR included).\r\n", took, len);
+    }
+}
+
+/** @brief TERM SHOW: the host text since the last SHOW. @param[in] args  Unused. */
+static void term_cmd_show(const char *args)
+{
+    (void)args;
+    term_show();
+}
+
+/** @brief TERM HANGUP: end the session. @param[in] args  Unused. */
+static void term_cmd_hangup(const char *args)
+{
+    (void)args;
+    term_hangup(TERM_CONSOLE_SLOT);
+    console_out_println("Hangup asked for.");
+}
+
+/**
+ * @brief TERM and TERM STATUS: the state of the USB console's terminal session to a
+ *        system on the peer. (CONNECT, TYPE, SHOW and HANGUP are sub-command rows.)
+ * @param[in] args  Unused.
+ */
+static void handle_term(const char *args)
+{
+    term_status ts;
+
+    (void)args;
+    term_get_status(TERM_CONSOLE_SLOT, &ts);
+    console_out_printf("Session %s, error %d, %s; host text in %u bytes (lost %u), typed out "
+                       "%u bytes, %d waiting\r\n",
+                       ts.state, ts.error, ts.may_type ? "may type" : "may not type",
+                       (unsigned)ts.bytes_in, (unsigned)ts.lost_in, (unsigned)ts.bytes_out,
+                       ts.queued_out);
+}
+
+/**
+ * @brief WIFI and WIFI STATUS: the network and the telnet port. Only WIFI SHOW prints the
+ *        password (USB console only). The other WIFI words are sub-command rows.
+ * @param[in] args  Unused.
  */
 static void handle_wifi(const char *args)
 {
-    if (args == NULL || *args == '\0' || strcasecmp(args, "STATUS") == 0)
+    telnet_task_stats ts;
+    char ssid[BOARD_SSID_SIZE];
+    char pass[BOARD_PASS_SIZE];
+    int src = board_wifi(ssid, pass);
+
+    (void)args;
+    telnet_task_get_stats(&ts);
+    memset(pass, 0, sizeof pass);
+    if (src < 0)
     {
-        telnet_task_stats ts;
-        char ssid[BOARD_SSID_SIZE];
-        char pass[BOARD_PASS_SIZE];
-        int src = board_wifi(ssid, pass);
-        telnet_task_get_stats(&ts);
-        memset(pass, 0, sizeof pass);
-        if (src < 0)
+        console_out_println("WiFi: no network stored (WIFI SSID <name>, WIFI PASS <p>, "
+                            "WIFI CONNECT)");
+    }
+    else
+    {
+        console_out_printf("WiFi network %s (shared with HDLCGW), %s", ssid,
+                           ts.wifi_up ? "joined" : "not joined");
+        if (ts.wifi_up)
         {
-            console_out_println("WiFi: no network stored (WIFI SSID <name>, WIFI PASS <p>, "
-                                "WIFI CONNECT)");
+            console_out_printf(", ip %u.%u.%u.%u, rssi %d dBm",
+                               (unsigned)(ts.ip & 0xFFu), (unsigned)((ts.ip >> 8u) & 0xFFu),
+                               (unsigned)((ts.ip >> 16u) & 0xFFu), (unsigned)(ts.ip >> 24u),
+                               ts.rssi);
         }
-        else
-        {
-            console_out_printf("WiFi network %s (shared with HDLCGW), %s", ssid,
-                               ts.wifi_up ? "joined" : "not joined");
-            if (ts.wifi_up)
-            {
-                console_out_printf(", ip %u.%u.%u.%u, rssi %d dBm",
-                                   (unsigned)(ts.ip & 0xFFu), (unsigned)((ts.ip >> 8u) & 0xFFu),
-                                   (unsigned)((ts.ip >> 16u) & 0xFFu), (unsigned)(ts.ip >> 24u),
-                                   ts.rssi);
-            }
-            console_out_println();
-        }
-        console_out_printf("Telnet port %u: %u of %u users on; users so far %u, turned away %u, "
-                           "WiFi joins %u, typed %u bytes, sent %u bytes\r\n",
-                           (unsigned)TELNET_TASK_PORT, (unsigned)ts.users_on,
-                           (unsigned)TELNET_TASK_USERS,
-                           (unsigned)ts.users, (unsigned)ts.refused, (unsigned)ts.wifi_connects,
-                           (unsigned)ts.bytes_from_user, (unsigned)ts.bytes_to_user);
-        return;
+        console_out_println();
     }
-    if (strncasecmp(args, "SSID ", 5) == 0)
+    console_out_printf("Telnet port %u: %u of %u users on; users so far %u, turned away %u, "
+                       "WiFi joins %u, typed %u bytes, sent %u bytes\r\n",
+                       (unsigned)TELNET_TASK_PORT, (unsigned)ts.users_on,
+                       (unsigned)TELNET_TASK_USERS,
+                       (unsigned)ts.users, (unsigned)ts.refused, (unsigned)ts.wifi_connects,
+                       (unsigned)ts.bytes_from_user, (unsigned)ts.bytes_to_user);
+}
+
+/** @brief WIFI SSID <name>: store the network name. @param[in] args  The name, or NULL. */
+static void wifi_ssid(const char *args)
+{
+    if (board_set_wifi_ssid((args != NULL) ? args : "") != 0)
     {
-        if (board_set_wifi_ssid(args + 5) != 0)
-        {
-            console_out_println("Not stored: 1 to 32 characters.");
-            return;
-        }
-        console_out_println("Network name stored; WIFI CONNECT to use it.");
+        console_out_println("Not stored: 1 to 32 characters.");
         return;
     }
-    if (strncasecmp(args, "PASS", 4) == 0 && (args[4] == ' ' || args[4] == '\0'))
-    {
-        const char *p = (args[4] == ' ') ? args + 5 : "";
-        if (board_set_wifi_pass(p) != 0)
-        {
-            console_out_println("Not stored: at most 64 characters.");
-            return;
-        }
-        console_out_println("Password stored (not shown); WIFI CONNECT to use it.");
-        return;
-    }
-    if (strcasecmp(args, "SCAN") == 0)
-    {
-        board_wifi_scan(console_out_print);
-        return;
-    }
-    if (strcasecmp(args, "SETUP") == 0)
-    {
-        if (!console_task_wifi_setup())
-        {
-            console_out_println("WIFI SETUP asks questions: open the USB text console "
-                                "(ESC ESC ESC) and type it there.");
-        }
-        return;
-    }
-    if (strcasecmp(args, "SHOW") == 0)
-    {
-        /* Ronny, 2026-11-12: the password may be shown on the USB console.
-         * This command table only runs from the USB console; the telnet
-         * console (gw_console.cpp) has no WIFI command. */
-        board_wifi_show(console_out_print);
-        return;
-    }
-    if (strcasecmp(args, "CONNECT") == 0)
-    {
-        telnet_task_reconnect();
-        console_out_println("Joining the network again; WIFI STATUS shows when it is up.");
-        return;
-    }
-    console_out_println("Usage: WIFI [STATUS]|SCAN|SETUP|SHOW|SSID <name>|PASS <password>|CONNECT");
+    console_out_println("Network name stored; WIFI CONNECT to use it.");
 }
 
 /**
- * @brief ALIAS: list, add or remove the names CONNECT takes in place of a
- *        system number (settings.h says why the list is kept by hand).
- * @param[in] args  "", "<name> <number>" or "DEL <name>".
+ * @brief WIFI PASS <password>: store the password; none given stores an empty one (an
+ *        open network).
+ * @param[in] args  The password as typed, or NULL.
+ */
+static void wifi_pass(const char *args)
+{
+    if (board_set_wifi_pass((args != NULL) ? args : "") != 0)
+    {
+        console_out_println("Not stored: at most 64 characters.");
+        return;
+    }
+    console_out_println("Password stored (not shown); WIFI CONNECT to use it.");
+}
+
+/** @brief WIFI SCAN: list the networks the board can see. @param[in] args  Unused. */
+static void wifi_scan(const char *args)
+{
+    (void)args;
+    board_wifi_scan(console_out_print);
+}
+
+/**
+ * @brief WIFI SETUP and SETUP: the guided setup. It asks questions, so it runs on the USB
+ *        text console only.
+ * @param[in] args  Unused.
+ */
+static void wifi_setup(const char *args)
+{
+    (void)args;
+    if (!console_task_wifi_setup())
+    {
+        console_out_println("WIFI SETUP asks questions: open the USB text console "
+                            "(ESC ESC ESC) and type it there.");
+    }
+}
+
+/**
+ * @brief WIFI SHOW: the stored name and password. Ronny, 2026-11-12: the password may be
+ *        shown on the USB console; commands_shared_check() refuses it everywhere else.
+ * @param[in] args  Unused.
+ */
+static void wifi_show(const char *args)
+{
+    (void)args;
+    board_wifi_show(console_out_print);
+}
+
+/** @brief WIFI CONNECT: read the settings again and join. @param[in] args  Unused. */
+static void wifi_connect(const char *args)
+{
+    (void)args;
+    telnet_task_reconnect();
+    console_out_println("Joining the network again; WIFI STATUS shows when it is up.");
+}
+
+/**
+ * @brief WIFI JOIN <name> <password>: store both and join, in one line (the same words as
+ *        HDLCGW). It does not wait for the result: a command may run in the task that
+ *        serves the line, which must not stand still. STATUS shows when the network is up.
+ * @param[in] args  "<name> <password>"; the password may be left out for an open network.
+ */
+static void wifi_join(const char *args)
+{
+    char name[BOARD_SSID_SIZE];
+    size_t n = 0;
+
+    if (args == NULL || *args == '\0')
+    {
+        console_out_println("WIFI JOIN <name> <password> (a name with spaces: use SETUP)");
+        return;
+    }
+    while (args[n] != '\0' && args[n] != ' ' && n + 1u < sizeof name)
+    {
+        name[n] = args[n];
+        n++;
+    }
+    name[n] = '\0';
+    if (args[n] != '\0' && args[n] != ' ')
+    {
+        /* Longer than a name may be: refused here, or its tail would become the password. */
+        console_out_println("Not stored: the name must be 1 to 32 characters.");
+        return;
+    }
+    args += n;
+    while (*args == ' ')
+    {
+        args++;
+    }
+    if (board_set_wifi_ssid(name) != 0)
+    {
+        console_out_println("Not stored: the name must be 1 to 32 characters.");
+        return;
+    }
+    if (board_set_wifi_pass(args) != 0)
+    {
+        console_out_println("Not stored: the password is at most 64 characters.");
+        return;
+    }
+    telnet_task_reconnect();
+    console_out_printf("Joining \"%s\" ... STATUS shows when it is up (a few seconds). "
+                       "The radio is 2.4 GHz only.\r\n", name);
+}
+
+/** @brief ALIAS READ: read the host's name table again. @param[in] args  Unused. */
+static void alias_read(const char *args)
+{
+    (void)args;
+    names_refresh();
+    console_out_println("The host's name table is read again; ALIAS shows it.");
+}
+
+/** @brief ALIAS DEL <name>: remove a name set by hand. @param[in] args  The name, or NULL. */
+static void alias_del(const char *args)
+{
+    console_out_printf("%s\r\n", (settings_alias_delete((args != NULL) ? args : "") == 0) ? "Deleted."
+                                                                                            : "No such alias.");
+}
+
+/**
+ * @brief ALIAS: list or add the names CONNECT takes in place of a system number
+ *        (settings.h says why the list is kept by hand). DEL and READ are sub-command rows.
+ * @param[in] args  "" or "<name> <number>".
  */
 static void handle_alias(const char *args)
 {
@@ -911,19 +918,6 @@ static void handle_alias(const char *args)
         (void)names_list(text, size);
         console_out_println("From the host's name table (ALIAS READ reads it again):");
         console_out_printf("%s", text);
-        return;
-    }
-    if (strcasecmp(args, "READ") == 0)
-    {
-        names_refresh();
-        console_out_println("The host's name table is read again; ALIAS shows it.");
-        return;
-    }
-    if (strncasecmp(args, "DEL ", 4) == 0)
-    {
-        const char *del = args + 4;
-        console_out_printf("%s\r\n", (settings_alias_delete(del) == 0) ? "Deleted."
-                                                                         : "No such alias.");
         return;
     }
     const char *space = strchr(args, ' ');
@@ -1005,13 +999,349 @@ static void handle_parity(const char *args)
                        settings_parity() ? "with even" : "without");
 }
 
+/* ---------------------------------------------------------------- STATUS */
+
+/**
+ * @brief In the full view, print a second line under a STATUS row, lined up under the
+ *        row's text (label 8 + state 8 + the two spaces between, cli_view.cpp).
+ * @param[in] text  The line, plain words and counters.
+ */
+static void status_more(const char *text)
+{
+    if (cli_advanced())
+    {
+        console_out_printf("%18s%s\r\n", "", text);
+    }
+}
+
+/**
+ * @brief The Line row of STATUS: the clock, the frames both ways and the errors.
+ * @param[in] st  The node task's status.
+ */
+static void status_line_row(const node_status *st)
+{
+    char text[160];
+    spi_rx_task_stats rx;
+    unsigned bad = (unsigned)(st->bad_crc + st->odd_bits + st->too_long);
+    unsigned errors;
+
+    spi_rx_task_get_stats(&rx);
+    errors = (unsigned)(rx.fifo_full + rx.dma_errors + rx.overflow);
+    if (!spi_tx_task_clock_enabled())
+    {
+        cli_status_line(console_out_print, "Line", CLI_STATE_OFF, "transmit clock stopped (CLOCK ON starts it)");
+    }
+    else if (bad > 0 || errors > 0)
+    {
+        snprintf(text, sizeof text, "%u bad frames in, %u receive errors (STAT has the detail)", bad, errors);
+        cli_status_line(console_out_print, "Line", CLI_STATE_PROBLEM, text);
+    }
+    else if (st->frames_in == 0)
+    {
+        snprintf(text, sizeof text, "%u bit/s, no frame from the far end yet", (unsigned)spi_tx_task_bit_rate());
+        cli_status_line(console_out_print, "Line", CLI_STATE_WAIT, text);
+    }
+    else
+    {
+        snprintf(text, sizeof text, "%u bit/s, %u frames in, %u out, 0 bad", (unsigned)spi_tx_task_bit_rate(),
+                 (unsigned)st->frames_in, (unsigned)st->frames_out);
+        cli_status_line(console_out_print, "Line", CLI_STATE_OK, text);
+    }
+    snprintf(text, sizeof text, "bad: FCS %u, odd bits %u, too long %u, aborts %u; send ring full %u times",
+             (unsigned)st->bad_crc, (unsigned)st->odd_bits, (unsigned)st->too_long, (unsigned)st->aborts,
+             (unsigned)st->tx_full);
+    status_more(text);
+}
+
+/**
+ * @brief The Link row of STATUS: our node and the XMSG link to the far end.
+ * @param[in] st  The node task's status.
+ */
+static void status_link_row(const node_status *st)
+{
+    char text[160];
+
+    if (st->own_node == 0)
+    {
+        cli_status_line(console_out_print, "Link", CLI_STATE_PROBLEM, "no node number stored (NODE <n>, then RESET)");
+        return;
+    }
+    if (st->ready)
+    {
+        snprintf(text, sizeof text, "node %u, up with node %ld, %u datagrams in, %u out", (unsigned)st->own_node,
+                 (long)st->peer_node, (unsigned)st->datagrams_in, (unsigned)st->datagrams_out);
+        cli_status_line(console_out_print, "Link", CLI_STATE_OK, text);
+    }
+    else if (st->up)
+    {
+        snprintf(text, sizeof text, "node %u, connected, getting ready", (unsigned)st->own_node);
+        cli_status_line(console_out_print, "Link", CLI_STATE_WAIT, text);
+    }
+    else
+    {
+        snprintf(text, sizeof text, "node %u, calling the far end, no answer yet", (unsigned)st->own_node);
+        cli_status_line(console_out_print, "Link", CLI_STATE_WAIT, text);
+    }
+    snprintf(text, sizeof text, "reachability: we asked %u, answered %u, the far end asked us %u; bad headers %u",
+             (unsigned)st->resyncs_asked, (unsigned)st->resyncs_done, (unsigned)st->reach_in,
+             (unsigned)st->bad_headers);
+    status_more(text);
+}
+
+/** @brief The WiFi row of STATUS: the network and the telnet users. */
+static void status_wifi_row(void)
+{
+    char text[160];
+    telnet_task_stats ts;
+    char ssid[BOARD_SSID_SIZE];
+    char pass[BOARD_PASS_SIZE];
+    int src = board_wifi(ssid, pass);
+
+    memset(pass, 0, sizeof pass);
+    telnet_task_get_stats(&ts);
+    if (src < 0)
+    {
+        cli_status_line(console_out_print, "WiFi", CLI_STATE_OFF, "no network stored (WIFI JOIN <name> <password> or SETUP)");
+        return;
+    }
+    if (ts.wifi_up)
+    {
+        snprintf(text, sizeof text, "%s, IP %u.%u.%u.%u, %d dBm, %u telnet users on", ssid, (unsigned)(ts.ip & 0xFFu),
+                 (unsigned)((ts.ip >> 8u) & 0xFFu), (unsigned)((ts.ip >> 16u) & 0xFFu), (unsigned)(ts.ip >> 24u),
+                 ts.rssi, (unsigned)ts.users_on);
+        cli_status_line(console_out_print, "WiFi", CLI_STATE_OK, text);
+    }
+    else
+    {
+        snprintf(text, sizeof text, "joining %s ...", ssid);
+        cli_status_line(console_out_print, "WiFi", CLI_STATE_WAIT, text);
+    }
+    snprintf(text, sizeof text, "joined %u times; telnet users so far %u, turned away %u", (unsigned)ts.wifi_connects,
+             (unsigned)ts.users, (unsigned)ts.refused);
+    status_more(text);
+}
+
+/** @brief The Board row of STATUS: up time and free memory. */
+static void status_board_row(void)
+{
+    char text[96];
+    uint32_t up = (uint32_t)(millis() / 1000u);
+
+    snprintf(text, sizeof text, "up %uh %02um, %u KB heap free", (unsigned)(up / 3600u), (unsigned)((up / 60u) % 60u),
+             (unsigned)(ESP.getFreeHeap() / 1024u));
+    cli_status_line(console_out_print, "Board", CLI_STATE_OK, text);
+}
+
+/**
+ * @brief STATUS command: one screen, four rows and a verdict, the same shape as HDLCGW's
+ *        (../common/cli_view.h for the words). In the full view each row that has
+ *        counters gets a second line.
+ * @param[in] args  Unused.
+ */
+static void handle_status(const char *args)
+{
+    node_status st;
+
+    (void)args;
+    node_task_get_status(&st);
+    cli_status_begin();
+    status_line_row(&st);
+    status_link_row(&st);
+    status_wifi_row();
+    status_board_row();
+    cli_status_end(console_out_print);
+}
+
+/**
+ * @brief ADVANCED command: the full view or the short one. Not stored; the board starts
+ *        in the short view.
+ * @param[in] args  ON, OFF, or empty to show the state.
+ */
+static void handle_advanced(const char *args)
+{
+    int on = cli_on_off(args);
+
+    if (on == -2)
+    {
+        console_out_println("ADVANCED ON or ADVANCED OFF");
+        return;
+    }
+    if (on >= 0)
+    {
+        cli_set_advanced(on == 1);
+    }
+    console_out_printf("View: %s. %s\r\n", cli_advanced() ? "full" : "short",
+                       cli_advanced() ? "HELP lists every command; STATUS shows more. ADVANCED OFF goes back."
+                                      : "Every command works; HELP ALL lists them, ADVANCED ON shows them by default.");
+}
+
+/* ------------------------------------------------------------ the table */
+
+static void handle_help(const char *args);
+
+/** @brief The group headings of HELP ALL, in the order they are printed. */
+enum
+{
+    G_START = 0,   /**< what a newcomer needs first */
+    G_NODE,        /**< our node and the XMSG link */
+    G_NET,         /**< WiFi, telnet and terminal sessions */
+    G_LINE,        /**< the synchronous line */
+    G_BOARD        /**< the board itself */
+};
+
+static const char *const GROUPS[] = { "Start here", "Node and link", "WiFi and terminals", "Line", "Board", NULL };
+
+// clang-format off
+/* Row: name, group, flags, arguments, summary, long help, handler, sub-commands, run-time help.
+ * Keep a summary under about 62 characters so a HELP line fits 80 columns. The telnet
+ * console's HELP shows the summary, and "NAME arguments - summary" plus the long help in
+ * HELP <command> (commands_shared_info). */
+
+static const cli_command LINK_SUBS[] =
+{
+    { "START", 0, 0, "", "Call the far end (SABM) and bring the link up", NULL, link_start, NULL, NULL },
+    { "STOP",  0, 0, "", "Take the link down (DISC)", NULL, link_stop, NULL, NULL },
+    CLI_END
+};
+
+/* SHOW and SETUP must be typed in full: commands_shared_check() lets them run on the USB
+ * console only and compares the whole word, so a short form may never reach them. */
+static const cli_command WIFI_SUBS[] =
+{
+    { "JOIN",    0, 0,           "<name> <password>", "Store both and join; STATUS shows when it is up",
+      "A name with spaces cannot be typed here: use SETUP.\nLeave the password out for an open network.",
+      wifi_join, NULL, NULL },
+    { "SETUP",   0, CLI_EXACT,   "",           "Scan, pick a network by number, type its password", NULL, wifi_setup, NULL, NULL },
+    { "SCAN",    0, 0,           "",           "List the networks the board can see (a few seconds)", NULL, wifi_scan, NULL, NULL },
+    { "STATUS",  0, 0,           "",           "The network, the IP address and the telnet users", NULL, handle_wifi, NULL, NULL },
+    { "CONNECT", 0, 0,           "",           "Read the settings again and join now", NULL, wifi_connect, NULL, NULL },
+    { "SHOW",    0, CLI_EXACT,   "",           "Show the stored name and password (USB console only)", NULL, wifi_show, NULL, NULL },
+    { "SSID",    0, 0,           "<name>",     "Store the network name only (1 to 32 characters)", NULL, wifi_ssid, NULL, NULL },
+    { "PASS",    0, CLI_LITERAL, "<password>", "Store the password only (up to 64; none: open network)", NULL, wifi_pass, NULL, NULL },
+    CLI_END
+};
+
+static const cli_command TERM_SUBS[] =
+{
+    { "CONNECT", 0, 0,           "<system>", "Open a session to a system number or alias", "Example: TERM CONNECT 100", term_cmd_connect, NULL, NULL },
+    { "TYPE",    0, CLI_LITERAL, "<text>",   "Type a line into the session (CR is added)", NULL, term_cmd_type, NULL, NULL },
+    { "SHOW",    0, 0,           "",         "Print the host's text since the last SHOW", NULL, term_cmd_show, NULL, NULL },
+    { "STATUS",  0, 0,           "",         "The state of the session and its byte counts", NULL, handle_term, NULL, NULL },
+    { "HANGUP",  0, 0,           "",         "End the session", NULL, term_cmd_hangup, NULL, NULL },
+    CLI_END
+};
+
+static const cli_command ALIAS_SUBS[] =
+{
+    { "DEL",  0, 0, "<name>", "Remove a name set by hand", NULL, alias_del, NULL, NULL },
+    { "READ", 0, 0, "",       "Read the host's name table again", NULL, alias_read, NULL, NULL },
+    CLI_END
+};
+
+static const cli_command COMMANDS[] =
+{
+    /* Start here */
+    { "SETUP",    G_START, CLI_SHORT, "", "Join a WiFi network step by step (pick it, type its password)",
+      "Scans, lists the networks with numbers, asks which one and for its password, then joins.\n"
+      "It asks questions, so it needs the USB text console.\n"
+      "In one line instead: WIFI JOIN <name> <password>",
+      wifi_setup, NULL, NULL },
+    { "STATUS",   G_START, CLI_SHORT, "", "Health on one screen: line, link, WiFi, board",
+      "Each row ends in OK, WAIT, PROBLEM or off (off: switched off by you, not a fault).\n"
+      "The last line says Healthy, or names the first problem.\n"
+      "In the full view (ADVANCED ON) the rows get a second line of counters.\n"
+      "STAT has every counter.",
+      handle_status, NULL, NULL },
+    { "HELP",     G_START, CLI_SHORT, "[ALL|<command>]", "This list; HELP <command> or <command> ? explains one",
+      "HELP ALL lists every command by group.\n"
+      "HELP WIFI JOIN (or WIFI JOIN ?) explains a sub-command.\n"
+      "A command can be shortened to a start that fits only one: STATU, ADV.\n"
+      "RESET and DOWNLOAD must be typed in full.",
+      handle_help, NULL, NULL },
+    { "ADVANCED", G_START, CLI_SHORT, "[ON|OFF]", "Full view: HELP lists all, STATUS shows more",
+      "Every command works in both views; the view only changes what is shown.\n"
+      "Not stored: after a restart the board is in the short view again.",
+      handle_advanced, NULL, NULL },
+    { "EXIT",     G_START, CLI_SHORT, "", "Leave the text console, back to control frames", NULL, handle_exit, NULL, NULL },
+
+    /* Node and link */
+    { "NODE",     G_NODE, CLI_SHORT, "[n]", "Show or store our node number (used after RESET)",
+      "A number from 1 to 65535, the one the SINTRAN side knows this gateway by.\nExample: NODE 210",
+      handle_node, NULL, NULL },
+    { "LINK",     G_NODE, CLI_SHORT, "START|STOP", "Start the XMSG link to the far end, or take it down", NULL,
+      handle_link, LINK_SUBS, NULL },
+    { "REACH",    G_NODE, 0, "", "Ask the far end whether it is there; STAT shows the answer", NULL, handle_reach, NULL, NULL },
+    { "STAT",     G_NODE, 0, "", "Line, link, node and USB counters", NULL, handle_stat, NULL, NULL },
+    { "ALIAS",    G_NODE, CLI_FREE, "[<name> <system number>]", "Extra system names CONNECT knows",
+      "ALIAS alone lists the names set by hand and the ones from the host's name table.\n"
+      "Example: ALIAS D102 102",
+      handle_alias, ALIAS_SUBS, NULL },
+
+    /* WiFi and terminals */
+    { "WIFI",     G_NET, CLI_SHORT, "", "The WiFi network: JOIN, SCAN, STATUS and more (WIFI ?)",
+      "WIFI alone shows the state. The settings are shared with HDLCGW.\n"
+      "The radio is 2.4 GHz only: a 5 GHz network is never seen.\n"
+      "Example: WIFI JOIN HomeNet my-password",
+      handle_wifi, WIFI_SUBS, NULL },
+    { "TERM",     G_NET, 0, "", "A terminal session to a SINTRAN system, from the USB console",
+      "TERM alone shows the state of the session.",
+      handle_term, TERM_SUBS, NULL },
+    { "TTYP",     G_NET, 0, "[n]", "Terminal type for new sessions (0 default, 93 = TDV 2200)", NULL, handle_ttyp, NULL, NULL },
+    { "PARITY",   G_NET, 0, "[ON|OFF]", "Even parity on typed keys for new sessions (ON default)", NULL, handle_parity, NULL, NULL },
+
+    /* Line */
+    { "BAUD",     G_LINE, CLI_SHORT, "[<bit/s>|MAX|DEFAULT]", "Line speed (stored, shared with HDLCGW)", NULL,
+      handle_baud, NULL, baud_help },
+    { "CLOCK",    G_LINE, 0, "[ON|OFF]", "Run or stop the line clock", NULL, handle_clock, NULL, NULL },
+    { "INSPECT",  G_LINE, 0, "[BAD [0..3]]", "The last frame, or one of the 4 newest bad frames, in hex", NULL, handle_inspect, NULL, NULL },
+    { "LOG",      G_LINE, 0, "[0..5]", "How much the gateway logs: 0 off, 1 errors ... 5 everything", NULL, handle_log, NULL, NULL },
+
+    /* Board */
+    { "INFO",     G_BOARD, CLI_SHORT, "", "Build, restart reason, clock, chip and memory", NULL, handle_info, NULL, NULL },
+    { "TZ",       G_BOARD, CLI_SHORT, "[<posix zone>|DEFAULT]", "Time zone for the date and time (stored; default CET)",
+      "A POSIX zone text. Example: TZ CET-1CEST,M3.5.0,M10.5.0/3\n"
+      "The time itself comes from the network (NTP) once WiFi is up. Shared with HDLCGW.",
+      handle_tz, NULL, NULL },
+    { "RESET",    G_BOARD, CLI_SHORT | CLI_EXACT, "", "Restart the gateway; every session ends", NULL, handle_reset, NULL, NULL },
+    { "DOWNLOAD", G_BOARD, CLI_SHORT | CLI_EXACT, "", "Restart ready for new firmware over USB, no button needed",
+      "The board then shows as USB 303A:0002 until new firmware is written and it is reset.",
+      handle_download, NULL, NULL },
+    { "FIRMWARE", G_BOARD, 0, "[SWITCH]", "Show both firmware slots, or restart into HDLCGW", NULL, handle_firmware, NULL, NULL },
+    { "CORES",    G_BOARD, 0, "[FLOAT|LINE1|LINE0|DEFAULT]", "Which CPU core the tasks run on (two-core chips)",
+      "A new setting is used after RESET.",
+      handle_cores, NULL, NULL },
+    { "TASK",     G_BOARD, 0, "", "The running tasks and their free stack", NULL, handle_task, NULL, NULL },
+    CLI_END
+};
+// clang-format on
+
+/** @brief XMSGGW's command set, as the shared engine reads it (../common/cli.h). */
+static const cli_table TABLE = {
+    "XMSGGW",
+    COMMANDS,
+    GROUPS,
+    console_out_print,
+    "HELP <command>, or <command> ?   explains one command, with an example\n"
+    "ADVANCED ON                      adds the fault-finding commands\n"
+    "First time: SETUP, NODE <n>, RESET, then STATUS.",
+};
+
+/**
+ * @brief HELP command: the list, or one command (the engine writes all of it from TABLE).
+ * @param[in] args  Nothing, ALL, or a command and its sub-command.
+ */
+static void handle_help(const char *args)
+{
+    cli_help(&TABLE, args);
+}
+
 /* Commands the shared list leaves to the console core or gw_console.cpp
  * (commands.h): the core takes HELP, INFO and EXIT before the application
  * sees a line, and gw_console.cpp answers NODE and FIRMWARE itself. */
 static const char *const NOT_SHARED[] = { "HELP", "INFO", "EXIT", "NODE", "FIRMWARE" };
 
 /** Commands an ordinary (not admin) user may run; WIFI only to look. */
-static const char *const FOR_USERS[] = { "STAT", "INSPECT", "TASK", "WIFI" };
+static const char *const FOR_USERS[] = { "STAT", "STATUS", "INSPECT", "TASK", "WIFI" };
 
 /** @brief Copy the first word of line (upper or lower case kept) into word. */
 static const char *first_word(const char *line, char *word, size_t cap)
@@ -1046,40 +1376,41 @@ static bool in_list(const char *name, const char *const *list, size_t count)
     return false;
 }
 
-/** @brief The table row for name, or NULL. */
-static const command *find_command(const char *name)
-{
-    for (int i = 0; i < NUM_COMMANDS; i++)
-    {
-        if (strcasecmp(name, COMMANDS[i].name) == 0)
-        {
-            return &COMMANDS[i];
-        }
-    }
-    return NULL;
-}
-
 int commands_shared_check(const char *line, bool admin, bool usb, char *why, size_t cap)
 {
-    char word[16];
+    char typed[16];
+    const char *word;
     const char *args;
+    const cli_command *c;
 
     if (line == NULL || why == NULL || cap == 0u)
     {
         return 0;
     }
     why[0] = '\0';
-    args = first_word(line, word, sizeof word);
-    if (find_command(word) == NULL
-        || in_list(word, NOT_SHARED, sizeof NOT_SHARED / sizeof NOT_SHARED[0]))
+    args = first_word(line, typed, sizeof typed);
+    /* The same lookup the engine makes when the line runs (a full name, or a start of one
+     * that fits a single command). Every rule below goes by the name of the row FOUND, not
+     * by what was typed, so a shortened word gets exactly the rights of the full one. */
+    c = cli_find(&TABLE, typed, NULL);
+    if (c == NULL || in_list(c->name, NOT_SHARED, sizeof NOT_SHARED / sizeof NOT_SHARED[0]))
     {
         return 0;
+    }
+    word = c->name;
+    if (!usb && strcasecmp(word, "SETUP") == 0)
+    {
+        /* The questions are answered on the USB text console (board_ask_wifi). */
+        (void)snprintf(why, cap, "SETUP is for the USB console only\r\n");
+        return -1;
     }
     if (!usb && strcasecmp(word, "TERM") == 0)
     {
         (void)snprintf(why, cap, "TERM is for the USB console; here use CONNECT <system>\r\n");
         return -1;
     }
+    /* The WIFI words below are compared whole. That is safe because the engine runs SHOW
+     * and SETUP only when typed in full (CLI_EXACT in WIFI_SUBS). */
     if (strcasecmp(word, "WIFI") == 0 && strncasecmp(args, "SETUP", 5) == 0
         && (args[5] == '\0' || args[5] == ' ') && !usb)
     {
@@ -1108,7 +1439,7 @@ int commands_shared_check(const char *line, bool admin, bool usb, char *why, siz
         return -1;
     }
     if (strcasecmp(word, "WIFI") == 0 && *args != '\0' && strcasecmp(args, "STATUS") != 0
-        && strcasecmp(args, "SCAN") != 0)
+        && strcasecmp(args, "SCAN") != 0 && strcmp(args, "?") != 0)
     {
         (void)snprintf(why, cap, "not allowed: WIFI, WIFI STATUS and WIFI SCAN only\r\n");
         return -1;
@@ -1125,16 +1456,17 @@ int commands_shared_info(ConsoleCommandInfo *rows, int max, char *text, size_t t
     {
         return 0;
     }
-    for (int i = 0; i < NUM_COMMANDS && count < max; i++)
+    for (const cli_command *c = COMMANDS; c->name != NULL && count < max; c++)
     {
-        const command *c = &COMMANDS[i];
-        const char *dash;
         int n;
         if (in_list(c->name, NOT_SHARED, sizeof NOT_SHARED / sizeof NOT_SHARED[0]))
         {
             continue;
         }
-        n = snprintf(&text[used], text_cap - used, "%s\r\n", c->help);
+        /* The detail: "NAME arguments - summary", then the long help when the row has one. */
+        n = snprintf(&text[used], text_cap - used, "%s%s%s - %s\r\n%s%s", c->name,
+                     (c->args[0] != '\0') ? " " : "", c->args, c->summary,
+                     (c->detail != NULL) ? c->detail : "", (c->detail != NULL) ? "\r\n" : "");
         if (n < 0 || (size_t)n >= text_cap - used)
         {
             break;   /* no room: the rest are left out of HELP, still runnable */
@@ -1142,8 +1474,7 @@ int commands_shared_info(ConsoleCommandInfo *rows, int max, char *text, size_t t
         rows[count].name = c->name;
         rows[count].level = in_list(c->name, FOR_USERS, sizeof FOR_USERS / sizeof FOR_USERS[0])
                                 ? AUTH_LEVEL_USER : AUTH_LEVEL_ADMIN;
-        dash = strstr(c->help, " - ");
-        rows[count].summary = (dash != NULL) ? dash + 3 : c->help;
+        rows[count].summary = c->summary;
         rows[count].detail = &text[used];
         used = used + (size_t)n + 1u;   /* keep the zero */
         count++;
@@ -1153,36 +1484,5 @@ int commands_shared_info(ConsoleCommandInfo *rows, int max, char *text, size_t t
 
 void commands_process(char *line)
 {
-    char *name = strtok(line, " ");
-    char *args = strtok(NULL, "");
-
-    if (name == NULL)
-    {
-        return;
-    }
-    /* strtok(line, " ") cuts only ONE space, so "WIFI  SHOW" or "CLOCK   OFF" would reach the
-     * handler as " SHOW" and fail to match. commands_shared_check() ignores those spaces
-     * (first_word), so the handler must too: a line the check approved has to do what it says.
-     * Found by the PC test, 2026-12-19. Only LEADING spaces go: a trailing space can be part of
-     * a WiFi name or password ("WIFI PASS abc "), so it is kept. */
-    if (args != NULL)
-    {
-        while (*args == ' ')
-        {
-            args++;
-        }
-        if (*args == '\0')
-        {
-            args = NULL;
-        }
-    }
-    for (int i = 0; i < NUM_COMMANDS; i++)
-    {
-        if (strcasecmp(name, COMMANDS[i].name) == 0)
-        {
-            COMMANDS[i].handler(args);
-            return;
-        }
-    }
-    console_out_printf("Unknown command '%s'. Type HELP for a list of commands.\r\n", name);
+    cli_run(&TABLE, line);
 }

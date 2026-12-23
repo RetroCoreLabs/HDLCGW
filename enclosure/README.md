@@ -4,7 +4,8 @@
 (KiCad project `F:\KiCad\ND\HDLCGateway\HDLCGateway-2026\`, board 61.84 x 61.84 mm,
 ordered from JLCPCB 2026-11-25). Built in FreeCAD 1.1.3. Version 1, 2026-11-25; version 2, 2026-12-23:
 6 mm under the board instead of 2, so the ESP32 module's header pins fit without trimming (see
-[Room under the board](#room-under-the-board)).
+[Room under the board](#room-under-the-board)); later the same day a guide rim for the lid, a USB-C
+lip on the base and a lid that prints without supports (see [Lid fit and printing without supports](#lid-fit-and-printing-without-supports)).
 
 ![Enclosure with the board inside](enclosure-isometric.png)
 
@@ -15,6 +16,7 @@ ordered from JLCPCB 2026-11-25). Built in FreeCAD 1.1.3. Version 1, 2026-11-25; 
 - [Size and coordinates](#size-and-coordinates)
 - [Room under the board](#room-under-the-board)
 - [DB-25 marking inside the base](#db-25-marking-inside-the-base)
+- [Lid fit and printing without supports](#lid-fit-and-printing-without-supports)
 - [Hardware](#hardware)
 - [Printing](#printing)
   - [Bambu Studio project HDLCGateway_Print.3mf](#bambu-studio-project-hdlcgateway_print3mf)
@@ -30,8 +32,8 @@ ordered from JLCPCB 2026-11-25). Built in FreeCAD 1.1.3. Version 1, 2026-11-25; 
 |---|---|---|
 | `HDLCGateway_Enclosure.FCStd` | The FreeCAD model. Parametric: every dimension is a cell in the `Params` spreadsheet. Contains `Base`, `Lid`, the imported board (`HDLCGateway-board.step`) and `Board_print_dummy` (hidden). | Changing the design: edit a cell in `Params`, press Recompute (Ctrl+R), then export again. |
 | `HDLCGateway_Enclosure.FCMacro` | FreeCAD macro that builds the whole model from nothing, with the same parameters and defaults as the FCStd. | Rebuilding from scratch (Macro → Macros… → Execute). Creates a new document and overwrites the FCStd and the STLs in this folder. |
-| `Base.stl` | Bottom part: floor, side walls up to the PCB top, 3 standoffs 6 mm tall with M3 heat-set insert holes, 2 support rings under the DB-25 board-lock holes, a DB-25 marking on the floor inside. Watertight mesh. | Printing. |
-| `Lid.stl` | Top part: lid plate, walls down to the PCB top, 3 screw bosses that clamp the PCB, DB-25 flange window, DIP-switch window, USB-C opening, engraved text. Watertight mesh. | Printing. |
+| `Base.stl` | Bottom part: floor, side walls up to the PCB top, a 1.5 mm guide rim on the left, right and back walls, the USB-C lip, 3 standoffs 6 mm tall with M3 heat-set insert holes, 2 support rings under the DB-25 board-lock holes, a DB-25 marking on the floor inside. Watertight mesh. | Printing. |
+| `Lid.stl` | Top part: lid plate, walls down to the PCB top with a rebate for the guide rim, 3 screw bosses (8.6 mm) that clamp the PCB, DB-25 flange window, DIP-switch window, USB-C notch, engraved text. Watertight mesh. | Printing. |
 | `Base.step`, `Lid.step` | The same two parts as exact CAD solids. | Importing into other CAD programs or a slicer that reads STEP (Bambu Studio does). |
 | `HDLCGateway-board.step` | The real board as KiCad exports it (KiCad stock 3D models), in the enclosure's coordinates. DB-25 pins trimmed to 1 mm under the board. No ESP32 module (it has no 3D model in KiCad). | Checking the fit in CAD. Not for printing. |
 | `HDLCGateway-board-dummy.stl` | Printable stand-in for the assembled board: PCB 1.6 mm with the 3 mounting holes, all parts on top, nothing below the underside (flat bottom), plus a block model of the WEMOS S3 mini on its headers with the USB-C receptacle. One solid. | Printing a test board and trying it in the printed enclosure before the real boards arrive. |
@@ -40,6 +42,7 @@ ordered from JLCPCB 2026-11-25). Built in FreeCAD 1.1.3. Version 1, 2026-11-25; 
 | `enclosure-isometric.png`, `enclosure-front.png` | Views from FreeCAD: enclosure (lid transparent) with the board inside; front view on the DB-25. | Looking. |
 | `enclosure-pin-clearance.png` | Section through a module header row: header pins against the floor. | Looking. |
 | `enclosure-base-marking.png` | The open base with the DB-25 marking on its floor. | Looking. |
+| `enclosure-guide-rim.png`, `enclosure-lid-underside.png` | The base with its guide rim and USB-C lip; the lid from below with the rebate and the USB-C notch. | Looking. |
 | `board-dummy-isometric.png` | View of the print dummy. | Looking. |
 | `HDLCGateway_Enclosure.*.FCBak` | FreeCAD's automatic backup of the previous save. Not in git. | Can be deleted. |
 
@@ -78,11 +81,42 @@ Its size and place are parameters (`mark_*` in `Params`); it follows the flange 
 
 ![The open base with the DB-25 marking](enclosure-base-marking.png)
 
+## Lid fit and printing without supports
+
+Changed 2026-12-23 after the first two-colour slice:
+
+- **USB-C notch and lip.** The lid wall had a 1.6 mm strip under the USB-C opening. Printed upside
+  down that strip was a 12 mm roof over the opening, hanging in the air. The opening in the lid
+  now goes down to the split (a notch), and the base wall comes up into it as a lip
+  (`B_usb_lip`, 11.7 mm wide, top at the old opening edge, 0.15 mm side clearance `usb_lip_clr`).
+  The USB-C opening is the same size and place as before when the box is closed.
+- **Guide rim.** The inner 0.9 mm (`rim_w`) of the base's left, right and back walls stands
+  1.5 mm (`rim_h`) above the split. The lid walls have a matching rebate (0.15 mm clearance,
+  `rim_clr`; outer skin left 0.95 mm), so the lid drops into place and cannot slide. No rim
+  at the front: the DB-25 flange already locates the lid there.
+- **Screw bosses 8.6 mm** (`lid_boss_od`, was 7.0 = the base standoff `so_od`). Around the
+  6.2 mm counterbore the old boss was only 0.4 mm thick, with a 0.5 mm gap to the back wall.
+  The slicer dropped that thin ring, so the material above it started in mid-air: Bambu Studio
+  reported "Lid has floating regions" (also on the version 1 lid). The bosses now have a 1.2 mm
+  wall and merge into the side and back walls. Checked against the board: no part under the
+  larger bosses.
+- **45° under the counterbores.** The step from the 6.2 mm counterbore to the 3.4 mm screw hole
+  is a 45° cone (`L_cb_cone_H1..3`), not a flat ring, so it prints upside down without support.
+  A 5.6 to 6 mm pan head seats on the cone 0.1 to 0.3 mm deeper than on the old flat step;
+  M3 x 16 still ends about 3 mm into the insert.
+
+Check (Bambu Studio CLI 02.09.02.62, plate 2): before, "It seems object Lid has floating
+regions"; now no warning. Supports stay off.
+
+![The base with the guide rim and the USB-C lip](enclosure-guide-rim.png)
+
+![The lid from below: rebate for the rim, USB-C notch, 8.6 mm bosses](enclosure-lid-underside.png)
+
 ## Hardware
 
 | Qty | Part | Where |
 |---|---|---|
-| 3 | M3 x 16 screw, pan or cylinder head (head up to 6 mm, sits in a 6.2 mm counterbore) | Through the lid bosses and the PCB holes H1-H3 into the base |
+| 3 | M3 x 16 screw, pan or cylinder head (head up to 6 mm, sits in a 6.2 mm counterbore with a 45° bottom) | Through the lid bosses and the PCB holes H1-H3 into the base |
 | 3 | M3 heat-set insert, **length up to 5 mm**, for a 4.0 mm hole | In the base standoffs (hole 5 mm deep; 3 mm of standoff left under it) |
 | 0-2 | M3 screw from below | Only if the real XUNPU DB-25 has threaded board-lock brackets: through the floor holes under the two support rings |
 
@@ -92,6 +126,7 @@ Its size and place are parameters (`mark_*` in `Params`); it follows the flange 
   (WiFi antenna).
 - `Base.stl`: as exported, floor on the bed.
 - `Lid.stl`: flip it upside down, lid plate on the bed. The text is engraved 0.5 mm into the top.
+  No supports needed (see [Lid fit and printing without supports](#lid-fit-and-printing-without-supports)).
 - `HDLCGateway-board-dummy.stl`: flat underside on the bed. The DB-25 shell and the module block
   overhang: use supports for those.
 - Walls, floor and lid plate are 2.0 mm.
@@ -115,26 +150,24 @@ Two colours by default (filament 1 white Bambu PLA Basic, filament 2 blue Generi
 | `Lid` | `Lid text inlay` (fills the engraved letters, flush with the top) | 2, blue |
 
 The parts do not overlap: `Base body` + `DB-25 marking` has the same volume as `Base.stl`
-(13234.7 mm³), and the inlay is the text cut ∩ the lid plate (90.4 mm³), so the lid top prints
+(13508.2 mm³), and the inlay is the text cut ∩ the lid plate (90.4 mm³), so the lid top prints
 flat with blue letters. The colour parts only exist in this project; `Base.stl` and `Lid.stl`
 stay single-part for one-colour printing. To print in one colour, set both parts to the same
 filament (or delete filament 2) in Bambu Studio.
 
-Why the lid is flipped (overhang check on the STL, 2026-11-25): top-up it has about 3500 mm²
-of overhang (the whole roof) that needs support; flipped it has 268 mm², all short flat
-bridges: the bottom of the engraved letters (0.5 mm up), the steps in the 3 screw-head
-counterbores (3 mm up) and the top edge of the USB-C opening (12 mm wide). The base floor-down
-has no overhang at all. Supports are off on plate 2 so the slicer does not fill the letters and
-counterbores with support material.
+Why the lid is flipped: top-up the whole roof (about 3500 mm²) would need support. Flipped, the
+only downward faces are the bottoms of the engraved letters, 0.5 mm up, and in the two-colour
+project the blue inlay fills those. The USB-C roof and the flat counterbore steps of version 1
+are gone (see above). The base floor-down has no overhang at all. Supports are off on plate 2.
 
 Settings saved in the project (2026-12-23):
 
 - Process `0.20mm Standard @BBL X1C` (Bambu's 0.20 mm process for the P1S), printer
   `Bambu Lab P1S 0.4 nozzle`. Heights round to 0.2 mm steps. 0.12 or 0.16 mm for a nicer
   final print.
-- Plate 2 sliced in Bambu Studio 02.09.02.62: 74 layers, about 75 min, 37 g
-  (35.0 g white, 2.1 g blue, including the prime tower), no slicer warnings. In one colour
-  the same plate is about 56 min, 31 g.
+- Plate 2 sliced in Bambu Studio 02.09.02.62: 74 layers, about 1 h 18 min, 37.3 g
+  (35.2 g white, 2.1 g blue, including purge and the prime tower), no slicer warnings and no
+  floating regions.
 - PLA is fine for the test fit; for the real enclosure use PETG or ASA (see Material above)
   and select that filament preset for filament 1.
 
@@ -143,7 +176,8 @@ Settings saved in the project (2026-12-23):
 1. Press the 3 inserts into the base standoffs with a soldering iron.
 2. Nothing to trim under the PCB: the module's header pins (4.4 mm) and the DB-25 tails fit as they are.
 3. Drop the PCB into the base, DB-25 to the front: the side with the "DB-25" bar and arrow on the floor.
-4. Put the lid on: its front edge goes over the top of the DB-25 flange.
+4. Put the lid on: its front edge goes over the top of the DB-25 flange, the rebate in its walls
+   drops over the guide rim and the USB-C notch over the lip.
 5. 3 x M3 x 16 through the lid into the inserts.
 
 ## Not verified yet - measure the real parts, then edit `Params`
@@ -157,12 +191,12 @@ Settings saved in the project (2026-12-23):
 | Module block (dummy only) | 34.3 x 25.4 x 1.0 mm board, 2.5 mm spacer, USB-C 8.94 x 7.35 x 3.16 mm | WEMOS S3 mini nominal size and a standard USB-C receptacle; not measured. |
 | DIP switch height (board STEP and dummy) | 8.6 mm above the PCB | KiCad stock look-alike model, not the YE DSIC switch. The real switch is probably lower; the lid window only needs to give access. |
 
-Checked in FreeCAD (2026-11-25, again 2026-12-23 for version 2): Base and Lid each one valid
-solid; no overlap with the board STEP or the print dummy; STLs watertight (no open or non-manifold
+Checked in FreeCAD (2026-11-25, again 2026-12-23 for version 2 and the lid-fit changes): Base and
+Lid each one valid solid; no overlap with the board STEP or the print dummy; rim, lip and lid
+walls do not overlap; STLs watertight (no open or non-manifold
 edges). Version 2: the header pin tips, modelled 4.6 mm below the PCB, are 1.4 mm above the floor.
 
 ## Not in version 1
 
-- No locating lip between lid and base (the 3 screws align them).
 - No holes for the module's BOOT/RESET buttons or LED (positions not measured).
 - The requirements behind this design: `F:\KiCad\ND\HDLCGateway\HDLCGateway-2026\Enclosure-Spec.md`.

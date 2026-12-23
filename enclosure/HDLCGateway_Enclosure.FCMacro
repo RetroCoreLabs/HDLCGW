@@ -79,6 +79,10 @@ PARAMS = [
     ("mark_bar_w", 1.2, "floor marking: bar width (Y)"),
     ("mark_arrow_r", 3.0, "floor marking: arrow triangle circumradius"),
     ("mark_text", 5.0, "floor marking: text height"),
+    ("usb_lip_clr", 0.15, "USB-C lip on the base: side clearance to the notch in the lid wall"),
+    ("rim_w", 0.9, "lid guide rim on the base walls: width (inner part of the wall)"),
+    ("rim_h", 1.5, "lid guide rim: height above the split"),
+    ("rim_clr", 0.15, "lid guide rim: clearance to the rebate in the lid walls"),
     # --- derived ---
     ("front_y", "=-(flange_rear + flange_t)", "front face = flange front face"),
     ("x_min", "=-(clr + wall)", ""),
@@ -92,6 +96,7 @@ PARAMS = [
     ("outer_w", "=x_max - x_min", "outside width"),
     ("outer_d", "=y_max - y_min", "outside depth"),
     ("outer_h", "=z_top - z_bot", "outside height"),
+    ("lid_boss_od", "=cb_d + 2.4", "lid screw boss: 1.2 mm wall around the counterbore; H1/H2 merge into the walls"),
 ]
 
 doc = App.newDocument("HDLCGateway_Enclosure")
@@ -226,6 +231,21 @@ try:
     base_parts.append(ext)
 except Exception as error:
     print("Floor text skipped: %s" % error)
+# USB-C lip: the base wall comes up into the notch in the lid wall, so the lid has no 12 mm
+# bridge over the USB-C opening when it prints upside down.
+base_parts.append(box("B_usb_lip", "{x_max} - {wall}", "{usb_y} - {usb_w} / 2 + {usb_lip_clr}", "{split_z} - 0.01",
+                      "{wall}", "{usb_w} - 2 * {usb_lip_clr}", "{usb_zc} - {usb_h} / 2 - {split_z} + 0.01"))
+# Lid guide rims: the inner part of the left, right and back base walls stands rim_h above the
+# split; the lid walls have a matching rebate, so the lid drops into place.
+RIM_Y0 = "{y_min} + {front_low_t}"
+base_parts += [
+    box("B_rim_left", "{x_min} + {wall} - {rim_w}", RIM_Y0, "{split_z} - 0.01",
+        "{rim_w}", "{y_max} - {wall} + {rim_w} - (" + RIM_Y0 + ")", "{rim_h} + 0.01"),
+    box("B_rim_right", "{x_max} - {wall}", RIM_Y0, "{split_z} - 0.01",
+        "{rim_w}", "{y_max} - {wall} + {rim_w} - (" + RIM_Y0 + ")", "{rim_h} + 0.01"),
+    box("B_rim_back", "{x_min} + {wall} - {rim_w}", "{y_max} - {wall}", "{split_z} - 0.01",
+        "{outer_w} - 2 * {wall} + 2 * {rim_w}", "{rim_w}", "{rim_h} + 0.01"),
+]
 base = cut("Base", fuse("Base_solid", base_parts), fuse("Base_cutters", base_cutters))
 
 # ---------------- Lid ----------------
@@ -237,19 +257,38 @@ lid_parts = [
     box("L_wall_front", "{x_min}", "{y_min}", "{split_z}", "{outer_w}", "{front_t}", "{z_top} - {split_z}"),
 ]
 for i, (x, y) in enumerate(holes, start=1):
-    lid_parts.append(cyl("L_boss_H%d" % i, x, y, "{pcb_t}", "{so_od} / 2", "{z_top} - {lid_t} - {pcb_t} + 0.01"))
+    lid_parts.append(cyl("L_boss_H%d" % i, x, y, "{pcb_t}", "{lid_boss_od} / 2", "{z_top} - {lid_t} - {pcb_t} + 0.01"))
 lid_cutters = [
     box("L_flange_window", "{flange_x0} - {fl_clr}", "{y_min} - 1", "{split_z} - 0.1",
         "{flange_x1} - {flange_x0} + 2 * {fl_clr}", "{front_t} + 2",
         "{pcb_t} + {flange_top} + {fl_clr} - {split_z} + 0.1"),
     box("L_dip_window", "{sw_x0}", "{sw_y0}", "{z_top} - {lid_t} - 0.1",
         "{sw_x1} - {sw_x0}", "{sw_y1} - {sw_y0}", "{lid_t} + 0.2"),
-    box("L_usb_opening", "{x_max} - {wall} - 0.5", "{usb_y} - {usb_w} / 2", "{usb_zc} - {usb_h} / 2",
-        "{wall} + 1", "{usb_w}", "{usb_h}"),
+    box("L_usb_opening", "{x_max} - {wall} - 0.5", "{usb_y} - {usb_w} / 2", "{split_z} - 0.1",
+        "{wall} + 1", "{usb_w}", "{usb_zc} + {usb_h} / 2 - {split_z} + 0.1"),
 ]
 for i, (x, y) in enumerate(holes, start=1):
     lid_cutters.append(cyl("L_screw_H%d" % i, x, y, "{pcb_t} - 0.1", "{screw_d} / 2", "{z_top} - {pcb_t} + 0.2"))
     lid_cutters.append(cyl("L_counterbore_H%d" % i, x, y, "{z_top} - {cb_depth}", "{cb_d} / 2", "{cb_depth} + 0.1"))
+    # 45 degree step from the counterbore to the screw hole: prints without support upside down.
+    cone = doc.addObject("Part::Cone", "L_cb_cone_H%d" % i)
+    for prop, value in (("Radius1", "{screw_d} / 2"), ("Radius2", "{cb_d} / 2 + 0.01"),
+                        ("Height", "({cb_d} - {screw_d}) / 2 + 0.01"),
+                        ("Placement.Base.x", x), ("Placement.Base.y", y),
+                        ("Placement.Base.z", "{z_top} - {cb_depth} - ({cb_d} - {screw_d}) / 2")):
+        bind(cone, prop, value)
+    lid_cutters.append(cone)
+REBATE_Y0 = "{y_min} + {front_low_t} - {rim_clr}"
+REBATE_LEN = "{y_max} - {wall} + {rim_w} + {rim_clr} - (" + REBATE_Y0 + ")"
+REBATE_H = "{rim_h} + {rim_clr} + 0.1"
+lid_cutters += [
+    box("L_rebate_left", "{x_min} + {wall} - {rim_w} - {rim_clr}", REBATE_Y0, "{split_z} - 0.1",
+        "{rim_w} + {rim_clr} + 0.1", REBATE_LEN, REBATE_H),
+    box("L_rebate_right", "{x_max} - {wall} - 0.1", REBATE_Y0, "{split_z} - 0.1",
+        "{rim_w} + {rim_clr} + 0.1", REBATE_LEN, REBATE_H),
+    box("L_rebate_back", "{x_min} + {wall} - {rim_w} - {rim_clr}", "{y_max} - {wall} - 0.1", "{split_z} - 0.1",
+        "{outer_w} - 2 * {wall} + 2 * ({rim_w} + {rim_clr})", "{rim_w} + {rim_clr} + 0.1", REBATE_H),
+]
 
 # Engraved text on the lid top (skipped with a message if Draft or a font is missing).
 TEXTS = [  # (string, x, y, size)

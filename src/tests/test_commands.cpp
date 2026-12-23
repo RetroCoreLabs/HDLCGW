@@ -638,6 +638,16 @@ static void status_and_views(void)
     s = say("STATUS");
     CHECK(has(s, "\r\n                  reachability: we asked 0"));
     CHECK(has(s, "bad: FCS 0, odd bits 0"));
+    /* A count of one reads "1 time", every other count "times". */
+    CHECK(has(s, "joined 0 times; telnet users so far"));
+    CHECK(has(s, "send ring full 0 times"));
+    g_tel.wifi_connects = 1;
+    g_node.tx_full = 1;
+    s = say("STATUS");
+    CHECK(has(s, "joined 1 time; telnet users so far"));
+    CHECK(has(s, "send ring full 1 time\r\n"));
+    g_tel.wifi_connects = 0;
+    g_node.tx_full = 0;
     CHECK(has(say("HELP"), "PARITY"));
     CHECK(has(say("ADVANCED OFF"), "View: short"));
     CHECK(has(say("ADVANCED MAYBE"), "ADVANCED ON or ADVANCED OFF"));

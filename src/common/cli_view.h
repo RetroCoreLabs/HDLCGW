@@ -75,6 +75,17 @@ void cli_status_end(void (*print)(const char *text));
 void cli_status_begin(void);
 
 /**
+ * @brief The word that follows a count in a sentence for a person:
+ *        "time" for exactly one, "times" for every other count
+ *        ("joined 1 time", "joined 0 times", "joined 2 times").
+ *        Only for text a person reads; the lines a program reads keep
+ *        their fixed wording.
+ * @param[in] count  How many.
+ * @return "time" or "times", a constant string.
+ */
+const char *cli_times(unsigned count);
+
+/**
  * @brief Is name on a list of command names?
  * @param[in] name  The command word, any case.
  * @param[in] list  NULL-terminated array of names, upper case.

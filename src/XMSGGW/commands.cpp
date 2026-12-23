@@ -1073,9 +1073,9 @@ static void status_line_row(const node_status *st)
                  (unsigned)st->frames_in, (unsigned)st->frames_out);
         cli_status_line(console_out_print, "Line", CLI_STATE_OK, text);
     }
-    snprintf(text, sizeof text, "bad: FCS %u, odd bits %u, too long %u, aborts %u; send ring full %u times",
+    snprintf(text, sizeof text, "bad: FCS %u, odd bits %u, too long %u, aborts %u; send ring full %u %s",
              (unsigned)st->bad_crc, (unsigned)st->odd_bits, (unsigned)st->too_long, (unsigned)st->aborts,
-             (unsigned)st->tx_full);
+             (unsigned)st->tx_full, cli_times((unsigned)st->tx_full));
     status_more(text);
 }
 
@@ -1142,8 +1142,8 @@ static void status_wifi_row(void)
         snprintf(text, sizeof text, "joining %s ...", ssid);
         cli_status_line(console_out_print, "WiFi", CLI_STATE_WAIT, text);
     }
-    snprintf(text, sizeof text, "joined %u times; telnet users so far %u, turned away %u", (unsigned)ts.wifi_connects,
-             (unsigned)ts.users, (unsigned)ts.refused);
+    snprintf(text, sizeof text, "joined %u %s; telnet users so far %u, turned away %u", (unsigned)ts.wifi_connects,
+             cli_times((unsigned)ts.wifi_connects), (unsigned)ts.users, (unsigned)ts.refused);
     status_more(text);
 }
 

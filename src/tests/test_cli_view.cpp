@@ -58,6 +58,12 @@ int main(void)
     cli_status_end(say);
     CHECK_EQ(strcmp(g_out.c_str(), "Healthy.\r\n"), 0);
 
+    /* "1 time", every other count "times" (0 too). */
+    CHECK_EQ(strcmp(cli_times(1), "time"), 0);
+    CHECK_EQ(strcmp(cli_times(0), "times"), 0);
+    CHECK_EQ(strcmp(cli_times(2), "times"), 0);
+    CHECK_EQ(strcmp(cli_times(4000000000u), "times"), 0);
+
     /* NULL arguments do not crash. */
     cli_status_line(NULL, NULL, CLI_STATE_OK, NULL);
     cli_status_end(NULL);

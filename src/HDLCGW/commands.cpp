@@ -830,7 +830,8 @@ static void status_wifi_row(const wifi_task_summary *w, const wifi_task_stats *w
         snprintf(text, sizeof text, "joining %s ...", w->ssid);
         cli_status_line(console_out_print, "WiFi", CLI_STATE_WAIT, text);
     }
-    snprintf(text, sizeof text, "joined %u times since the start", (unsigned)ws->wifi_connects);
+    snprintf(text, sizeof text, "joined %u %s since the start", (unsigned)ws->wifi_connects,
+             cli_times((unsigned)ws->wifi_connects));
     status_more(text);
 }
 
@@ -882,9 +883,9 @@ static void status_remote_row(const wifi_task_summary *w, const wifi_task_stats 
         snprintf(text, sizeof text, "listening on port %u, no peer yet", (unsigned)w->port);
         cli_status_line(console_out_print, "Remote", CLI_STATE_WAIT, text);
     }
-    snprintf(text, sizeof text, "%u bytes to the peer, %u peer connects, socket full %u times, %u stalled peers dropped",
+    snprintf(text, sizeof text, "%u bytes to the peer, %u peer connects, socket full %u %s, %u stalled peers dropped",
              (unsigned)ws->bytes_to_peer, (unsigned)ws->peer_connects, (unsigned)ws->send_full,
-             (unsigned)ws->stalled_peers);
+             cli_times((unsigned)ws->send_full), (unsigned)ws->stalled_peers);
     status_more(text);
 }
 
@@ -1485,8 +1486,9 @@ static void stat_tcp(const CliCall *, const char *args)
     cli_field(&OUT_CALL, "Frames dropped", "%u", (unsigned)wf.dropped_to_peer);
     cli_field(&OUT_CALL, "Connects", "%u peer, %u WiFi", (unsigned)wf.peer_connects,
               (unsigned)wf.wifi_connects);
-    cli_field(&OUT_CALL, "Socket full", "%u times", (unsigned)wf.send_full);
-    cli_field(&OUT_CALL, "Waited for line room", "%u times", (unsigned)wf.line_full_waits);
+    cli_field(&OUT_CALL, "Socket full", "%u %s", (unsigned)wf.send_full, cli_times((unsigned)wf.send_full));
+    cli_field(&OUT_CALL, "Waited for line room", "%u %s", (unsigned)wf.line_full_waits,
+              cli_times((unsigned)wf.line_full_waits));
     cli_field(&OUT_CALL, "Stalled peers dropped", "%u", (unsigned)wf.stalled_peers);
     cli_field(&OUT_CALL, "Send ring, most used", "%u of %u", (unsigned)wf.ring_high_water,
               (unsigned)wf.ring_size);

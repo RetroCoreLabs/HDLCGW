@@ -95,6 +95,11 @@ void cli_status_end(void (*print)(const char *text))
     }
 }
 
+const char *cli_times(unsigned count)
+{
+    return count == 1u ? "time" : "times";
+}
+
 bool cli_on_list(const char *name, const char *const *list)
 {
     if (name == NULL || list == NULL)

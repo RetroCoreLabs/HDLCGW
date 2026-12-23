@@ -460,6 +460,24 @@ static void person_and_program(void)
     CHECK(has(s, "Line     WAIT"));
     CHECK(has(s, "\r\n                  in 4711 bytes, out "));
     CHECK(has(s, "DMA memory "));
+    /* A count of one reads "1 time", every other count "times". */
+    wifi_task_summary keep = hd_wifi_summary;
+    hd_wifi_summary.wifi_on = true;
+    snprintf(hd_wifi_summary.ssid, sizeof hd_wifi_summary.ssid, "Net");
+    hd_wifi_summary.tcp_mode = WIFI_TASK_TCP_SERVER;
+    hd_wifi_stats.wifi_connects = 1;
+    hd_wifi_stats.send_full = 1;
+    s = run("STATUS");
+    CHECK(has(s, "joined 1 time since the start"));
+    CHECK(has(s, "socket full 1 time, "));
+    CHECK(has(run("STAT TCP"), "  Socket full                  1 time\r\n"));
+    hd_wifi_stats.wifi_connects = 2;
+    hd_wifi_stats.send_full = 0;
+    s = run("STATUS");
+    CHECK(has(s, "joined 2 times since the start"));
+    CHECK(has(s, "socket full 0 times, "));
+    hd_wifi_stats.wifi_connects = 0;
+    hd_wifi_summary = keep;
     run("ADVANCED OFF");
     CHECK(!has(run("STATUS"), "in 4711 bytes"));
 }

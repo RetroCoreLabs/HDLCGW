@@ -17,6 +17,7 @@ lip on the base and a lid that prints without supports (see [Lid fit and printin
 - [Room under the board](#room-under-the-board)
 - [DB-25 marking inside the base](#db-25-marking-inside-the-base)
 - [Lid fit and printing without supports](#lid-fit-and-printing-without-supports)
+- [Screwless variant (pins and snap lid)](#screwless-variant-pins-and-snap-lid)
 - [Hardware](#hardware)
 - [Printing](#printing)
   - [Bambu Studio project HDLCGateway_Print.3mf](#bambu-studio-project-hdlcgateway_print3mf)
@@ -31,17 +32,20 @@ lip on the base and a lid that prints without supports (see [Lid fit and printin
 | File | What it is | Use it for |
 |---|---|---|
 | `HDLCGateway_Enclosure.FCStd` | The FreeCAD model. Parametric: every dimension is a cell in the `Params` spreadsheet. Contains `Base`, `Lid`, the imported board (`HDLCGateway-board.step`) and `Board_print_dummy` (hidden). | Changing the design: edit a cell in `Params`, press Recompute (Ctrl+R), then export again. |
-| `HDLCGateway_Enclosure.FCMacro` | FreeCAD macro that builds the whole model from nothing, with the same parameters and defaults as the FCStd. | Rebuilding from scratch (Macro → Macros… → Execute). Creates a new document and overwrites the FCStd and the STLs in this folder. |
+| `HDLCGateway_Enclosure.FCMacro` | FreeCAD macro that builds the whole model from nothing, with the same parameters and defaults as the FCStd. | Rebuilding from scratch (Macro → Macros… → Execute). Creates a new document and overwrites the FCStd and the STLs in this folder. Builds the screw version only: the screwless `Base_pins`/`Lid_pins` objects exist only in the FCStd so far. |
 | `Base.stl` | Bottom part: floor, side walls up to the PCB top, a 1.5 mm guide rim on the left, right and back walls, the USB-C lip, 3 standoffs 6 mm tall with M3 heat-set insert holes, 2 support rings under the DB-25 board-lock holes, a DB-25 marking on the floor inside. Watertight mesh. | Printing. |
 | `Lid.stl` | Top part: lid plate, walls down to the PCB top with a rebate for the guide rim, 3 screw bosses (8.6 mm) that clamp the PCB, DB-25 flange window, DIP-switch window, USB-C notch, engraved text. Watertight mesh. | Printing. |
 | `Base.step`, `Lid.step` | The same two parts as exact CAD solids. | Importing into other CAD programs or a slicer that reads STEP (Bambu Studio does). |
 | `HDLCGateway-board.step` | The real board as KiCad exports it (KiCad stock 3D models), in the enclosure's coordinates. DB-25 pins trimmed to 1 mm under the board. No ESP32 module (it has no 3D model in KiCad). | Checking the fit in CAD. Not for printing. |
 | `HDLCGateway-board-dummy.stl` | Printable stand-in for the assembled board: PCB 1.6 mm with the 3 mounting holes, all parts on top, nothing below the underside (flat bottom), plus a block model of the WEMOS S3 mini on its headers with the USB-C receptacle. One solid. | Printing a test board and trying it in the printed enclosure before the real boards arrive. |
 | `HDLCGateway-board-dummy.step` | The same dummy as a CAD solid. | Same, or for other CAD. |
+| `Base-pins.stl`, `Lid-pins.stl`, `Base-pins.step`, `Lid-pins.step` | Screwless variant: the base has a pin on each standoff through the PCB holes and a snap bead on the left and right guide rim; the lid has sleeves over the pin tips, snap grooves and no screw holes. See [Screwless variant](#screwless-variant-pins-and-snap-lid). | Printing without screws or inserts. |
+| `HDLCGateway_Print-pins.3mf` | Bambu Studio project for the screwless variant, set up like `HDLCGateway_Print.3mf` (two colours, plate 2 = base + flipped lid). | Printing the screwless variant. |
 | `HDLCGateway_Print.3mf` | Bambu Studio project (P1S, 0.4 mm nozzle, 0.20 mm), ready to slice, two colours (white body, blue lid text and DB-25 floor marking). Plate 1: the board dummy, flat side down, supports on for this object only. Plate 2: `Base` floor down and `Lid` flipped (lid plate on the bed), no supports. | Printing: open in Bambu Studio, pick the process preset, slice each plate. |
 | `enclosure-isometric.png`, `enclosure-front.png` | Views from FreeCAD: enclosure (lid transparent) with the board inside; front view on the DB-25. | Looking. |
 | `enclosure-pin-clearance.png` | Section through a module header row: header pins against the floor. | Looking. |
 | `enclosure-base-marking.png` | The open base with the DB-25 marking on its floor. | Looking. |
+| `enclosure-pins-base.png`, `enclosure-pins-lid-underside.png`, `enclosure-pins-section.png` | Screwless variant: base with pins and snap beads, lid from below with sleeves and grooves, section through two pins. | Looking. |
 | `enclosure-guide-rim.png`, `enclosure-lid-underside.png` | The base with its guide rim and USB-C lip; the lid from below with the rebate and the USB-C notch. | Looking. |
 | `board-dummy-isometric.png` | View of the print dummy. | Looking. |
 | `HDLCGateway_Enclosure.*.FCBak` | FreeCAD's automatic backup of the previous save. Not in git. | Can be deleted. |
@@ -112,12 +116,45 @@ regions"; now no warning. Supports stay off.
 
 ![The lid from below: rebate for the rim, USB-C notch, 8.6 mm bosses](enclosure-lid-underside.png)
 
+## Screwless variant (pins and snap lid)
+
+Like the TDV2USB case: no screws and no heat-set inserts. In the FreeCAD model these are the
+objects `Base_pins` and `Lid_pins` (hidden). They are built from the same parts and the same
+`Params` as `Base` and `Lid`, so every change to the enclosure carries over.
+
+- **Base:** each standoff gets a pin through the PCB hole: `pin_d` 2.9 mm in the 3.2 mm hole
+  (0.15 mm all round), standing `pin_above` 1.4 mm over the board, with a 0.5 mm tapered tip.
+  No insert holes.
+- **Lid:** the three bosses become sleeves (8.6 mm, bore `sleeve_id` 3.4 mm, 0.25 mm around the
+  pin) that slip over the pin tips and end `hold_gap` 0.15 mm above the board, so the board
+  cannot lift off the pins. No screw holes in the lid top.
+- **Snap:** a round bead (`snap_r` 0.45 mm, `snap_len` 20 mm) on the outside of the guide rim, on
+  the left wall (centred) and the right wall (in front of the USB-C lip). It reaches 0.3 mm into
+  a groove (`groove_r` 0.5 mm) inside the lid wall. Press the lid down until both sides click.
+  The lid wall is 0.6 mm thick at the groove, so it can flex.
+- The DB-25 board-lock rings and their optional screw holes under the base are unchanged.
+
+Checks (FreeCAD): Base_pins and Lid_pins are each one valid solid; closed, the pins, beads, rim
+and USB-C lip do not overlap the lid walls or sleeves; no board part touches a pin or a sleeve.
+Bambu Studio CLI 02.09.02.62, plate 2: no floating regions, no warnings; 74 layers, about
+1 h 18 min, 37.8 g (35.7 g white, 2.1 g blue).
+
+Not tested on a print yet: how hard the snap is. Too stiff to close: lower `snap_r` (0.4 gives
+0.25 mm of snap). Falls off: raise it (0.5). The lid can be pried off at the DB-25 side.
+
+![Screwless base: a pin on each standoff, snap beads on the rim](enclosure-pins-base.png)
+
+![Screwless lid from below: sleeves, snap grooves, no screw holes](enclosure-pins-lid-underside.png)
+
+![Section through two pins: board (green) held between the base pins and the lid sleeves](enclosure-pins-section.png)
+
 ## Hardware
 
 | Qty | Part | Where |
 |---|---|---|
 | 3 | M3 x 16 screw, pan or cylinder head (head up to 6 mm, sits in a 6.2 mm counterbore with a 45° bottom) | Through the lid bosses and the PCB holes H1-H3 into the base |
 | 3 | M3 heat-set insert, **length up to 5 mm**, for a 4.0 mm hole | In the base standoffs (hole 5 mm deep; 3 mm of standoff left under it) |
+| 0 | Screwless variant: no screws, no inserts | Pins and snap lid, see above |
 | 0-2 | M3 screw from below | Only if the real XUNPU DB-25 has threaded board-lock brackets: through the floor holes under the two support rings |
 
 ## Printing

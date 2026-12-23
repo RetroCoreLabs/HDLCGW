@@ -14,6 +14,7 @@ ordered from JLCPCB 2026-11-25). Built in FreeCAD 1.1.3. Version 1, 2026-11-25; 
 - [Files](#files)
 - [Size and coordinates](#size-and-coordinates)
 - [Room under the board](#room-under-the-board)
+- [DB-25 marking inside the base](#db-25-marking-inside-the-base)
 - [Hardware](#hardware)
 - [Printing](#printing)
   - [Bambu Studio project HDLCGateway_Print.3mf](#bambu-studio-project-hdlcgateway_print3mf)
@@ -29,7 +30,7 @@ ordered from JLCPCB 2026-11-25). Built in FreeCAD 1.1.3. Version 1, 2026-11-25; 
 |---|---|---|
 | `HDLCGateway_Enclosure.FCStd` | The FreeCAD model. Parametric: every dimension is a cell in the `Params` spreadsheet. Contains `Base`, `Lid`, the imported board (`HDLCGateway-board.step`) and `Board_print_dummy` (hidden). | Changing the design: edit a cell in `Params`, press Recompute (Ctrl+R), then export again. |
 | `HDLCGateway_Enclosure.FCMacro` | FreeCAD macro that builds the whole model from nothing, with the same parameters and defaults as the FCStd. | Rebuilding from scratch (Macro → Macros… → Execute). Creates a new document and overwrites the FCStd and the STLs in this folder. |
-| `Base.stl` | Bottom part: floor, side walls up to the PCB top, 3 standoffs 6 mm tall with M3 heat-set insert holes, 2 support rings under the DB-25 board-lock holes. Watertight mesh. | Printing. |
+| `Base.stl` | Bottom part: floor, side walls up to the PCB top, 3 standoffs 6 mm tall with M3 heat-set insert holes, 2 support rings under the DB-25 board-lock holes, a DB-25 marking on the floor inside. Watertight mesh. | Printing. |
 | `Lid.stl` | Top part: lid plate, walls down to the PCB top, 3 screw bosses that clamp the PCB, DB-25 flange window, DIP-switch window, USB-C opening, engraved text. Watertight mesh. | Printing. |
 | `Base.step`, `Lid.step` | The same two parts as exact CAD solids. | Importing into other CAD programs or a slicer that reads STEP (Bambu Studio does). |
 | `HDLCGateway-board.step` | The real board as KiCad exports it (KiCad stock 3D models), in the enclosure's coordinates. DB-25 pins trimmed to 1 mm under the board. No ESP32 module (it has no 3D model in KiCad). | Checking the fit in CAD. Not for printing. |
@@ -38,6 +39,7 @@ ordered from JLCPCB 2026-11-25). Built in FreeCAD 1.1.3. Version 1, 2026-11-25; 
 | `HDLCGateway_Print.3mf` | Bambu Studio project (P1S, 0.4 mm nozzle), ready to slice. Plate 1: the board dummy, flat side down, supports on for this object only. Plate 2: `Base` floor down and `Lid` flipped (lid plate on the bed), no supports. | Printing: open in Bambu Studio, pick the process preset, slice each plate. |
 | `enclosure-isometric.png`, `enclosure-front.png` | Views from FreeCAD: enclosure (lid transparent) with the board inside; front view on the DB-25. | Looking. |
 | `enclosure-pin-clearance.png` | Section through a module header row: header pins against the floor. | Looking. |
+| `enclosure-base-marking.png` | The open base with the DB-25 marking on its floor. | Looking. |
 | `board-dummy-isometric.png` | View of the print dummy. | Looking. |
 | `HDLCGateway_Enclosure.*.FCBak` | FreeCAD's automatic backup of the previous save. Not in git. | Can be deleted. |
 
@@ -65,6 +67,16 @@ Version 1 had 2.0 mm (`under`), so the pins hit the floor unless trimmed. Versio
 1.4 mm of air under the tips at the worst tolerance. The DB-25 tails and board-lock pegs are
 shorter than the header pins, so they fit too. The box is 4 mm taller (24.35 mm), the lid is
 unchanged, and the screws stay M3 x 16: the standoff tops are still at the PCB underside.
+
+## DB-25 marking inside the base
+
+So you see which side the DB-25 goes when the base stands open: on the floor, raised 0.6 mm
+(`mark_h`), a bar as wide as the DB-25 flange along the front, an arrow pointing at it and the text
+"DB-25". It sits behind the board-lock rings and 2.4 mm clear (in plan) of the module's header pins.
+Its size and place are parameters (`mark_*` in `Params`); it follows the flange (`flange_x0`,
+`flange_x1`) if the connector moves.
+
+![The open base with the DB-25 marking](enclosure-base-marking.png)
 
 ## Hardware
 
@@ -114,7 +126,7 @@ Before slicing:
 
 1. Press the 3 inserts into the base standoffs with a soldering iron.
 2. Nothing to trim under the PCB: the module's header pins (4.4 mm) and the DB-25 tails fit as they are.
-3. Drop the PCB into the base, DB-25 to the front.
+3. Drop the PCB into the base, DB-25 to the front: the side with the "DB-25" bar and arrow on the floor.
 4. Put the lid on: its front edge goes over the top of the DB-25 flange.
 5. 3 x M3 x 16 through the lid into the inserts.
 

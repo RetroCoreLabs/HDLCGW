@@ -74,6 +74,11 @@ PARAMS = [
     ("ring_id", 4.6, "support ring bore (room for a board-lock peg)"),
     ("engrave", 0.5, "text depth in the lid"),
     ("strip_drop", 0.25, "front strip under the flange sits this much below the PCB top"),
+    ("mark_h", 0.6, "floor marking (DB-25 side): raised height on the floor top"),
+    ("mark_y", 14.0, "floor marking: front edge of the bar along the DB-25, behind the board-lock rings"),
+    ("mark_bar_w", 1.2, "floor marking: bar width (Y)"),
+    ("mark_arrow_r", 3.0, "floor marking: arrow triangle circumradius"),
+    ("mark_text", 5.0, "floor marking: text height"),
     # --- derived ---
     ("front_y", "=-(flange_rear + flange_t)", "front face = flange front face"),
     ("x_min", "=-(clr + wall)", ""),
@@ -83,6 +88,7 @@ PARAMS = [
     ("z_bot", "=-(under + floor_t)", "underside of the floor"),
     ("z_top", "=pcb_t + flange_top + top_clr + lid_t", "top of the lid"),
     ("split_z", "=pcb_t", "base / lid split height"),
+    ("mark_x", "=(flange_x0 + flange_x1) / 2", "floor marking: centre X = DB-25 centre"),
     ("outer_w", "=x_max - x_min", "outside width"),
     ("outer_d", "=y_max - y_min", "outside depth"),
     ("outer_h", "=z_top - z_bot", "outside height"),
@@ -184,6 +190,42 @@ for i, (x, y) in enumerate(holes, start=1):
 for i, (x, y) in enumerate(locks, start=1):
     base_cutters.append(cyl("B_lock_bore_%d" % i, x, y, "-{under}", "{ring_id} / 2", "{under} + 0.1"))
     base_cutters.append(cyl("B_lock_floor_hole_%d" % i, x, y, "{z_bot} - 0.1", "{screw_d} / 2", "{floor_t} + 0.2"))
+# Marking on the floor inside, so the DB-25 side is seen when the base stands open: a bar the width
+# of the DB-25 flange, an arrow pointing at it and "DB-25", raised mark_h from the floor top.
+base_parts.append(box("B_mark_bar", "{flange_x0}", "{mark_y}", "-{under} - 0.01",
+                      "{flange_x1} - {flange_x0}", "{mark_bar_w}", "{mark_h} + 0.01"))
+arrow = doc.addObject("Part::Prism", "B_mark_arrow")
+arrow.Polygon = 3
+arrow.Placement = App.Placement(App.Vector(0, 0, 0), App.Rotation(App.Vector(0, 0, 1), -90))  # a corner points at the DB-25
+for prop, value in (("Circumradius", "{mark_arrow_r}"), ("Height", "{mark_h} + 0.01"),
+                    ("Placement.Base.x", "{mark_x}"),
+                    ("Placement.Base.y", "{mark_y} + {mark_bar_w} + 0.8 + {mark_arrow_r}"),
+                    ("Placement.Base.z", "-{under} - 0.01")):
+    bind(arrow, prop, value)
+base_parts.append(arrow)
+try:
+    import Draft
+    floor_font = next((f for f in FONT_CANDIDATES if os.path.exists(f)), None)
+    if floor_font is None:
+        raise RuntimeError("no font file found")
+    ss = Draft.make_shapestring(String="DB-25", FontFile=floor_font, Size=5.0, Tracking=0)
+    ss.Label = "Text_floor"
+    ss.Justification = "Bottom-Center"
+    bind(ss, "Size", "{mark_text}")
+    bind(ss, "Placement.Base.x", "{mark_x}")
+    bind(ss, "Placement.Base.y", "{mark_y} + {mark_bar_w} + 0.8 + 1.5 * {mark_arrow_r} + 0.8")
+    bind(ss, "Placement.Base.z", "-{under} - 0.01")
+    ext = doc.addObject("Part::Extrusion", "B_mark_text")
+    ext.Base = ss
+    ext.DirMode = "Custom"
+    ext.Dir = App.Vector(0, 0, 1)
+    ext.setExpression("LengthFwd", "Params.mark_h + 0.01")
+    ext.Solid = True
+    if ss.ViewObject:
+        ss.ViewObject.Visibility = False
+    base_parts.append(ext)
+except Exception as error:
+    print("Floor text skipped: %s" % error)
 base = cut("Base", fuse("Base_solid", base_parts), fuse("Base_cutters", base_cutters))
 
 # ---------------- Lid ----------------

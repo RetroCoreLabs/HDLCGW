@@ -222,8 +222,12 @@ static void an_ordinary_user_may_not_do_admin_things(void)
     /* STAT is allowed for a user and runs through the job runner. */
     int runs = g_job_runs;
     r = say(0, "STAT\r", 100);
-    CHECK(has(r, "Line 38400 bit/s"));
+    CHECK(has(r, "Frames           good      bad        bytes"));   /* a person: the short form */
+    CHECK(has(r, "More: STAT LINE, STAT LINK"));
     CHECK_EQ(g_job_runs, runs + 1);
+    r = say(0, "stat line\r", 100);                                  /* one group, also a user's */
+    CHECK(has(r, "  Transmit clock               38400 bit/s"));
+    CHECK_EQ(g_job_runs, runs + 2);
     r = say(0, "FROBNICATE\r", 100);
     CHECK(has(r, "Unknown command 'FROBNICATE'. HELP lists the commands."));
     everybody_leaves();

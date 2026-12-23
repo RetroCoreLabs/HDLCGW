@@ -8,6 +8,7 @@
  * COMMAND control frame) or commands_run() with a user's rights (a line posted from a console
  * place), and the test reads the text the user would see. */
 #include <stdio.h>
+#include <string>
 #include <string.h>
 
 #include <Arduino.h>
@@ -34,6 +35,7 @@
 
 const char *stub_console_text(void);
 void stub_console_clear(void);
+extern bool stub_console_in_reply;   /* true: the command came in a COMMAND control frame */
 
 /* ---------------------------------------------------------------- stand-ins */
 /* The line tasks, board file and telnet/USB counters are in stubs/fw_stubs.cpp (shared with the
@@ -371,8 +373,9 @@ static void term_cmd(void)
 
 static void info_stat_task(void)
 {
+    /* STAT RAW: the long-standing text, every counter. */
     memset(&g_node, 0, sizeof g_node);
-    CHECK(has(say("STAT"), "Node: not set (NODE <n>, then RESET)"));
+    CHECK(has(say("STAT RAW"), "Node: not set (NODE <n>, then RESET)"));
     g_node.own_node = 102;
     g_node.up = true;
     g_node.ready = true;
@@ -380,7 +383,7 @@ static void info_stat_task(void)
     g_node.lapb_state = 3;
     g_node.frames_in = 12;
     g_line_rate = 307200;
-    const char *t = say("STAT");
+    const char *t = say("STAT RAW");
     CHECK(has(t, "Node 102, LAPB state 3, up, ready, peer 100"));
     CHECK(has(t, "Line 307200 bit/s, clock "));
     CHECK(has(t, "received 12 good frames"));
@@ -393,17 +396,103 @@ static void info_stat_task(void)
     g_node.sect_avg_us[NODE_SECT_TICK] = 120;
     g_node.sect_max_us[NODE_SECT_TICK] = 4500;
     g_node.sect_avg_us[NODE_SECT_STATUS] = 90;
-    t = say("STAT");
+    t = say("STAT RAW");
     CHECK(has(t, "Node task: 1000 passes, busy 34.0% of its time"));
     CHECK(has(t, "tick     120 / 4500"));
     CHECK(has(t, "status   90 / 0"));
     CHECK(has(t, "decode   0 / 0"));
+    std::string raw = t;
+
+    /* A program (a COMMAND control frame) ALWAYS gets that text for a plain STAT, whatever
+     * the view: what it reads never moves. */
+    stub_console_in_reply = true;
+    CHECK(raw == say("STAT"));
+    say("ADVANCED ON");
+    CHECK(raw == say("STAT"));
+    say("ADVANCED OFF");
+    stub_console_in_reply = false;
+
+    /* A person, short view: the frame counts and where the rest is. */
+    g_node.frames_out = 9;
+    g_node.bytes_out = 400;
+    g_node.bytes_in = 500;
+    g_node.bad_crc = 2;
+    g_node.too_long = 1;
+    t = say("STAT");
+    CHECK(has(t, "Frames           good      bad        bytes\r\n"));
+    CHECK(has(t, "  sent              9        -          400\r\n"));
+    CHECK(has(t, "  received         12        3          500\r\n"));
+    CHECK(has(t, "More: STAT LINE, STAT LINK, STAT USB, STAT WIFI, STAT TASK, or STAT ALL."));
+    CHECK(!has(t, "Bad check (FCS)") && !has(t, "Password hash"));
+
+    /* One group each, a counter per line with its name in words. */
+    g_node.tx_full = 1;
+    t = say("STAT LINE");
+    CHECK(has(t, "Line\r\n  Transmit clock               307200 bit/s, on\r\n"));
+    CHECK(has(t, "  Send ring full               1 time\r\n"));
+    CHECK(has(t, "  Bad check (FCS)              2\r\n"));
+    CHECK(has(t, "  Bytes received               77\r\n"));
+    CHECK(!has(t, "XMSG datagrams"));
+    g_node.tx_full = 0;
+    g_node.datagrams_in = 7;
+    g_node.datagrams_out = 8;
+    t = say("stat link");
+    CHECK(has(t, "Link\r\n  Node                         102\r\n"));
+    CHECK(has(t, "  State                        up, ready (LAPB state 3)\r\n"));
+    CHECK(has(t, "  Far end                      node 100\r\n"));
+    CHECK(has(t, "  XMSG datagrams               7 in, 8 out\r\n"));
+    t = say("STAT USB");
+    CHECK(has(t, "USB\r\n  Bytes from the PC            11 (22 dropped by the core, queue full)\r\n"));
+    CHECK(has(t, "  Dropped on the way to the PC 5\r\n"));
+    memset(&g_tel, 0, sizeof g_tel);
+    g_tel.settings_source = -1;
+    CHECK(has(say("STAT WIFI"), "  Network                      none stored\r\n"));
+    g_tel.settings_source = 0;
+    CHECK(has(say("STAT WIFI"), "  Network                      not joined\r\n"));
+    g_tel.wifi_up = true;
+    g_tel.ip = (172u << 24) | (1u << 16) | (168u << 8) | 192u;
+    g_tel.rssi = -63;
+    g_tel.wifi_connects = 1;
+    g_tel.users_on = 2;
+    g_tel.users = 5;
+    t = say("STAT WIFI");
+    CHECK(has(t, "WiFi and telnet\r\n  Network                      joined, IP 192.168.1.172, -63 dBm\r\n"));
+    CHECK(has(t, "  Joined                       1 time\r\n"));
+    CHECK(has(t, "  Telnet users                 2 on now, 5 so far, 0 turned away\r\n"));
+    memset(&g_tel, 0, sizeof g_tel);
+    t = say("STAT TASK");
+    CHECK(has(t, "Link task\r\n  Passes                       1000\r\n"));
+    CHECK(has(t, "  Busy                         34.0% of its time\r\n"));
+    CHECK(has(t, "  Last password check          1234 ms (2000 rounds)\r\n"));
+    CHECK(has(t, "  Link timers and sending      120 us a pass, longest 4500\r\n"));
+    CHECK(has(t, "  Status numbers               90 us a pass, longest 0\r\n"));
+
+    /* STAT ALL is every group; the full view makes a plain STAT the same. */
+    std::string all = say("STAT ALL");
+    CHECK(has(all.c_str(), "Frames  ") && has(all.c_str(), "Line\r\n") && has(all.c_str(), "Link\r\n")
+          && has(all.c_str(), "USB\r\n") && has(all.c_str(), "WiFi and telnet\r\n")
+          && has(all.c_str(), "Link task\r\n"));
+    say("ADVANCED ON");
+    CHECK(all == say("STAT"));
+    say("ADVANCED OFF");
+    CHECK(!(all == say("STAT")));
+    /* The groups are listed by STAT ?, and a wrong one is answered with them. */
+    t = say("STAT ?");
+    CHECK(has(t, "STAT LINE") && has(t, "STAT TASK") && has(t, "STAT RAW"));
+    CHECK(has(say("STAT NOPE"), "STAT has no 'NOPE'. It takes: LINE, LINK, USB, WIFI, TASK, ALL, RAW."));
+    g_node.bad_crc = 0;
+    g_node.too_long = 0;
+
     g_node.up_us = 0;                                 /* just started: no division by zero */
-    CHECK(has(say("STAT"), "busy 0.0%"));
+    CHECK(has(say("STAT RAW"), "busy 0.0%"));
+    CHECK(has(say("STAT TASK"), "  Busy                         0.0% of its time\r\n"));
     g_node.up = false;
     g_node.ready = false;
     g_node.peer_node = -1;
-    CHECK(has(say("STAT"), "Node 102, LAPB state 3, down, peer -1"));
+    CHECK(has(say("STAT RAW"), "Node 102, LAPB state 3, down, peer -1"));
+    t = say("STAT LINK");
+    CHECK(has(t, "  State                        down (LAPB state 3)\r\n"));
+    CHECK(has(t, "  Far end                      not known yet\r\n"));
 
     g_node.node_bytes = 4321;
     t = say("INFO");

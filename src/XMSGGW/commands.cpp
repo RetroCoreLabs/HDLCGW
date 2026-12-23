@@ -282,10 +282,12 @@ static void handle_info(const CliCall *, const char *args)
 }
 
 /**
- * @brief STAT command: the node, the line and the USB port.
+ * @brief STAT RAW, and STAT for a program: every counter in the long-standing layout. A
+ *        program that asks through a COMMAND control frame always gets this text, whatever
+ *        the view, so what it reads never moves. New counters are added at the end only.
  * @param[in] args  Unused.
  */
-static void handle_stat(const CliCall *, const char *args)
+static void stat_raw(const CliCall *, const char *args)
 {
     node_status st;
     spi_rx_task_stats rx;
@@ -349,6 +351,188 @@ static void handle_stat(const CliCall *, const char *args)
                                (unsigned)st.sect_max_us[k]);
         }
     }
+}
+
+/* The same counters as stat_raw(), laid out for a person, the way HDLCGW does it: one group
+ * per part of the gateway, one counter per line with its name in words. STAT LINE, LINK, USB,
+ * WIFI and TASK print one group; STAT ALL every one. Adding a counter: add it to stat_raw()
+ * (at the end only, programs read that text) AND to its group here. */
+
+/** @brief STAT: the frame counts both ways. @param[in] args  Unused. */
+static void stat_frames(const CliCall *, const char *args)
+{
+    node_status st;
+
+    (void)args;
+    node_task_get_status(&st);
+    console_out_println("Frames           good      bad        bytes");
+    console_out_printf("  sent        %7u        -  %11u\r\n", (unsigned)st.frames_out, (unsigned)st.bytes_out);
+    console_out_printf("  received    %7u  %7u  %11u\r\n", (unsigned)st.frames_in,
+                       (unsigned)(st.bad_crc + st.odd_bits + st.too_long), (unsigned)st.bytes_in);
+}
+
+/** @brief STAT LINE: the synchronous line, both directions. @param[in] args  Unused. */
+static void stat_line(const CliCall *, const char *args)
+{
+    node_status st;
+    spi_rx_task_stats rx;
+
+    (void)args;
+    node_task_get_status(&st);
+    spi_rx_task_get_stats(&rx);
+    cli_heading(&OUT_CALL, "Line");
+    cli_field(&OUT_CALL, "Transmit clock", "%u bit/s, %s", (unsigned)spi_tx_task_bit_rate(),
+              spi_tx_task_clock_enabled() ? "on" : "off");
+    cli_field(&OUT_CALL, "Frames sent", "%u (%u bytes)", (unsigned)st.frames_out, (unsigned)st.bytes_out);
+    cli_field(&OUT_CALL, "Send ring full", "%u %s", (unsigned)st.tx_full, cli_times((unsigned)st.tx_full));
+    cli_field(&OUT_CALL, "Good frames received", "%u (%u bytes)", (unsigned)st.frames_in, (unsigned)st.bytes_in);
+    cli_field(&OUT_CALL, "Bad check (FCS)", "%u", (unsigned)st.bad_crc);
+    cli_field(&OUT_CALL, "Not a whole byte", "%u", (unsigned)st.odd_bits);
+    cli_field(&OUT_CALL, "Too long, dropped", "%u", (unsigned)st.too_long);
+    cli_field(&OUT_CALL, "Cut off by the sender", "%u", (unsigned)st.aborts);
+    cli_field(&OUT_CALL, "Short runs ignored", "%u", (unsigned)st.short_frames);
+    cli_field(&OUT_CALL, "Bytes received", "%u", (unsigned)rx.bytes);
+    cli_field(&OUT_CALL, "FIFO overruns", "%u", (unsigned)rx.fifo_full);
+    cli_field(&OUT_CALL, "DMA errors", "%u", (unsigned)rx.dma_errors);
+    cli_field(&OUT_CALL, "Ring overflow", "%u", (unsigned)rx.overflow);
+    cli_field(&OUT_CALL, "Longest gap between reads", "%u us", (unsigned)rx.pass_gap_max_us);
+}
+
+/** @brief STAT LINK: our node and the XMSG link to the far end. @param[in] args  Unused. */
+static void stat_link(const CliCall *, const char *args)
+{
+    node_status st;
+
+    (void)args;
+    node_task_get_status(&st);
+    cli_heading(&OUT_CALL, "Link");
+    if (st.own_node == 0)
+    {
+        cli_field(&OUT_CALL, "Node", "not set (NODE <n>, then RESET)");
+    }
+    else
+    {
+        cli_field(&OUT_CALL, "Node", "%u", (unsigned)st.own_node);
+    }
+    cli_field(&OUT_CALL, "State", "%s%s (LAPB state %d)", st.up ? "up" : "down", st.ready ? ", ready" : "",
+              st.lapb_state);
+    if (st.peer_node < 0)
+    {
+        cli_field(&OUT_CALL, "Far end", "not known yet");
+    }
+    else
+    {
+        cli_field(&OUT_CALL, "Far end", "node %ld", (long)st.peer_node);
+    }
+    cli_field(&OUT_CALL, "XMSG datagrams", "%u in, %u out", (unsigned)st.datagrams_in,
+              (unsigned)st.datagrams_out);
+    cli_field(&OUT_CALL, "Bad headers", "%u", (unsigned)st.bad_headers);
+    cli_field(&OUT_CALL, "Are-you-there, we asked", "%u (answered %u)", (unsigned)st.resyncs_asked,
+              (unsigned)st.resyncs_done);
+    cli_field(&OUT_CALL, "Are-you-there, asked of us", "%u", (unsigned)st.reach_in);
+}
+
+/** @brief STAT USB: the port to the PC. @param[in] args  Unused. */
+static void stat_usb(const CliCall *, const char *args)
+{
+    (void)args;
+    cli_heading(&OUT_CALL, "USB");
+    cli_field(&OUT_CALL, "Bytes from the PC", "%u (%u dropped by the core, queue full)",
+              (unsigned)console_task_usb_rx_bytes(), (unsigned)console_task_usb_rx_dropped());
+    cli_field(&OUT_CALL, "Frames that were no command", "%u", (unsigned)console_task_host_dropped());
+    cli_field(&OUT_CALL, "Too long, dropped", "%u", (unsigned)console_task_host_overlong());
+    cli_field(&OUT_CALL, "Dropped on the way to the PC", "%u", (unsigned)usb_tx_task_dropped());
+}
+
+/** @brief STAT WIFI: the network and the telnet users. @param[in] args  Unused. */
+static void stat_wifi(const CliCall *, const char *args)
+{
+    telnet_task_stats ts;
+
+    (void)args;
+    telnet_task_get_stats(&ts);
+    cli_heading(&OUT_CALL, "WiFi and telnet");
+    if (ts.wifi_up)
+    {
+        cli_field(&OUT_CALL, "Network", "joined, IP %u.%u.%u.%u, %d dBm", (unsigned)(ts.ip & 0xFFu),
+                  (unsigned)((ts.ip >> 8u) & 0xFFu), (unsigned)((ts.ip >> 16u) & 0xFFu), (unsigned)(ts.ip >> 24u),
+                  ts.rssi);
+    }
+    else
+    {
+        cli_field(&OUT_CALL, "Network", "%s", (ts.settings_source < 0) ? "none stored" : "not joined");
+    }
+    cli_field(&OUT_CALL, "Joined", "%u %s", (unsigned)ts.wifi_connects, cli_times((unsigned)ts.wifi_connects));
+    cli_field(&OUT_CALL, "Telnet users", "%u on now, %u so far, %u turned away", (unsigned)ts.users_on,
+              (unsigned)ts.users, (unsigned)ts.refused);
+    cli_field(&OUT_CALL, "Telnet bytes", "%u typed, %u shown", (unsigned)ts.bytes_from_user,
+              (unsigned)ts.bytes_to_user);
+}
+
+/** @brief STAT TASK: the task that keeps the XMSG link: how busy it is and where each pass
+ *         spends its time. @param[in] args  Unused. */
+static void stat_task(const CliCall *, const char *args)
+{
+    static const char *const PART[NODE_SECTS] = { "Reading the line", "Terminal sessions", "Name table",
+                                                  "Consoles", "File jobs", "Link timers and sending",
+                                                  "Status numbers" };
+    node_status st;
+    uint32_t busy = 0;
+    uint32_t tenth = 0;
+
+    (void)args;
+    node_task_get_status(&st);
+    if (st.up_us > 0u)
+    {
+        busy = (uint32_t)((uint64_t)st.busy_us * 100u / st.up_us);
+        tenth = (uint32_t)((uint64_t)st.busy_us * 1000u / st.up_us % 10u);
+    }
+    cli_heading(&OUT_CALL, "Link task");
+    cli_field(&OUT_CALL, "Passes", "%u", (unsigned)st.passes);
+    cli_field(&OUT_CALL, "Busy", "%u.%u%% of its time", (unsigned)busy, (unsigned)tenth);
+    cli_field(&OUT_CALL, "Least stack free", "%u bytes", (unsigned)st.stack_free);
+    /* A login runs the password hash in this task: while it runs the line is not served. */
+    cli_field(&OUT_CALL, "Last password check", "%u ms (%u rounds)", (unsigned)users_last_hash_ms(),
+              (unsigned)USERS_ITERATIONS);
+    for (int k = 0; k < NODE_SECTS; k++)
+    {
+        cli_field(&OUT_CALL, PART[k], "%u us a pass, longest %u", (unsigned)st.sect_avg_us[k],
+                  (unsigned)st.sect_max_us[k]);
+    }
+}
+
+/** @brief STAT ALL: the frame counts and every group. @param[in] args  Unused. */
+static void stat_all(const CliCall *, const char *args)
+{
+    stat_frames(NULL, args);
+    stat_line(NULL, args);
+    stat_link(NULL, args);
+    stat_usb(NULL, args);
+    stat_wifi(NULL, args);
+    stat_task(NULL, args);
+}
+
+/**
+ * @brief STAT alone. A program (COMMAND control frame) gets stat_raw(), always. A person
+ *        gets the frame counts, with every group in the full view (the view of the user who
+ *        typed the line) and a pointer to the groups in the short one.
+ * @param[in] args  Unused (LINE, LINK, USB, WIFI, TASK, ALL and RAW are sub-command rows).
+ */
+static void handle_stat(const CliCall *, const char *args)
+{
+    if (console_out_in_reply())
+    {
+        stat_raw(NULL, args);
+        return;
+    }
+    if (g_run_full)
+    {
+        stat_all(NULL, args);
+        return;
+    }
+    stat_frames(NULL, args);
+    console_out_println("More: STAT LINE, STAT LINK, STAT USB, STAT WIFI, STAT TASK, or STAT ALL. "
+                        "STATUS gives the verdict.");
 }
 
 /**
@@ -1197,7 +1381,7 @@ static void handle_advanced(const CliCall *, const char *args)
         cli_set_advanced(on == 1);
     }
     console_out_printf("View: %s. %s\r\n", cli_advanced() ? "full" : "short",
-                       cli_advanced() ? "HELP lists every command; STATUS shows more. ADVANCED OFF goes back."
+                       cli_advanced() ? "HELP lists every command; STATUS and STAT show more. ADVANCED OFF goes back."
                                       : "Every command works; HELP ALL lists them, ADVANCED ON shows them by default.");
 }
 
@@ -1222,6 +1406,18 @@ static const char *const GROUPS[] = { "Start here", "Node and link", "WiFi and t
  * Keep a summary under about 62 characters so a HELP line fits 80 columns. The telnet
  * console's HELP shows the summary, and "NAME arguments - summary" plus the long help in
  * HELP <command>, written by the engine from these rows. */
+
+static const CliCommand STAT_SUBS[] =
+{
+    { "LINE", 0, 0, "", "The line: frames, bad frames, overruns, gaps", NULL, stat_line, NULL, NULL },
+    { "LINK", 0, 0, "", "Our node and the XMSG link to the far end", NULL, stat_link, NULL, NULL },
+    { "USB",  0, 0, "", "The port to the PC", NULL, stat_usb, NULL, NULL },
+    { "WIFI", 0, 0, "", "The network and the telnet users", NULL, stat_wifi, NULL, NULL },
+    { "TASK", 0, 0, "", "The link task: how busy, and where its time goes", NULL, stat_task, NULL, NULL },
+    { "ALL",  0, 0, "", "The frame counts and every group", NULL, stat_all, NULL, NULL },
+    { "RAW",  0, 0, "", "The long-standing layout that programs read", NULL, stat_raw, NULL, NULL },
+    CLI_END
+};
 
 static const CliCommand LINK_SUBS[] =
 {
@@ -1299,7 +1495,10 @@ static const CliCommand COMMANDS[] =
     { "LINK",     G_NODE, CLI_SHORT | CLI_ADMIN, "START|STOP", "Start the XMSG link to the far end, or take it down", NULL,
       handle_link, LINK_SUBS, NULL },
     { "REACH",    G_NODE, CLI_ADMIN, "", "Ask the far end whether it is there; STAT shows the answer", NULL, handle_reach, NULL, NULL },
-    { "STAT",     G_NODE, 0, "", "Line, link, node and USB counters", NULL, handle_stat, NULL, NULL },
+    { "STAT",     G_NODE, 0, "", "Counters: frames, line, link, USB, WiFi, the link task (STAT ?)",
+      "STAT alone: the frame counts; in the full view (ADVANCED ON) every group as well.\n"
+      "A program that asks through a command frame always gets the STAT RAW text.",
+      handle_stat, STAT_SUBS, NULL },
     { "ALIAS",    G_NODE, CLI_FREE | CLI_ADMIN, "[<name> <system number>]", "Extra system names CONNECT knows",
       "ALIAS alone lists the names set by hand and the ones from the host's name table.\n"
       "Example: ALIAS D102 102",

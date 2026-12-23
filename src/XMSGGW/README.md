@@ -308,8 +308,9 @@ whole list the same way for every console place:
 
 - plain `HELP` is a short list of the commands a newcomer needs; `HELP ALL` lists every command
   under headings; `HELP <command>` explains one. A user's list holds only what a user may run;
-- `ADVANCED ON` makes plain `HELP` the full list and adds a second line of counters under the
-  `STATUS` rows. The view is each user's own and ends with the session;
+- `ADVANCED ON` makes plain `HELP` the full list, adds a second line of counters under the
+  `STATUS` rows and makes a plain `STAT` print every group. The view is each user's own and ends
+  with the session;
 - a command for the administrator does not exist for an ordinary user: it is answered
   `Unknown command`, the same as a word that is no command;
 
@@ -331,7 +332,10 @@ program still run the table below directly, `INFO` included.
 | Command | What it does |
 |---|---|
 | `HELP` | all commands |
-| `STAT` | line, node and USB counters; the node task's busy share and where each pass spends its time (decode, term, names, console, files, tick, status); the password hash time |
+| `STAT` | the frame counts both ways, and where the rest is. In the full view (`ADVANCED ON`): every group |
+| `STAT LINE\|LINK\|USB\|WIFI\|TASK` | one group, a counter per line with its name in words: the line (bad frames, overruns), our node and the XMSG link, the port to the PC, the network and the telnet users, the link task (busy share, where each pass spends its time, the password check time) |
+| `STAT ALL` | the frame counts and every group |
+| `STAT RAW` | every counter in the long-standing layout. A program that sends `STAT` in a COMMAND control frame always gets this text, whatever the view |
 | `NODE [n]` | show or store our node number (used after `RESET`) |
 | `LINK START\|STOP` | start the link or take it down |
 | `REACH` | ask the peer "are you there?"; `STAT` shows asked / answered |

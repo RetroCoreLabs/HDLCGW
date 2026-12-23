@@ -301,8 +301,10 @@ commands below work on telnet too:
 `src/libxmsg/cli/cli.h` in that repository). Every command of this console is a row of a table,
 and four tables are joined in one list: the console's own (`CONNECT`, `LIST`, `WHO`, `INFO`,
 `HELP`, `ADVANCED`, `EXIT`, the user commands), the file commands, `NODE` / `RESTART` /
-`FIRMWARE` / `SINTRAN`, and the gateway's commands in `commands.cpp`. The engine works the whole
-list the same way for every console place:
+`FIRMWARE` / `SINTRAN`, and the gateway's commands in `commands.cpp`. The file commands are run
+from their rows like the rest (2026-12-23): the row's function asks SINTRAN and tells the console
+the answer comes later, so the prompt waits and the escape key stops it. The engine works the
+whole list the same way for every console place:
 
 - plain `HELP` is a short list of the commands a newcomer needs; `HELP ALL` lists every command
   under headings; `HELP <command>` explains one. A user's list holds only what a user may run;

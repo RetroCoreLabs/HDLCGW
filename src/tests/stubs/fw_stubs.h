@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "console_task.h"
+#include "file_job.h"
 #include "node_task.h"
 #include "telnet_task.h"
 #include "../common/board.h"
@@ -30,6 +31,24 @@ extern int g_cores_stored;
 extern int g_cores_active;
 
 extern int g_job_runs;   /* commands the console handed to the job runner */
+
+/* A scripted SINTRAN file job (file_job.h): what the file commands asked for, and what
+ * "SINTRAN" answers. A test sets g_fj_status and feeds entries or bytes. */
+typedef struct
+{
+    int starts;            /* file_job_start calls */
+    int releases;          /* file_job_release calls */
+    bool list;             /* the last accepted start: list, or read one file */
+    uint16_t system;
+    char user[24];
+    char password[24];
+    char spec[64];
+} fw_file_job;
+extern fw_file_job g_fj;
+extern file_job_status g_fj_status;
+void fw_file_reset(void);                                 /* the job free, nothing waiting */
+void fw_file_entry(const FaFileEntry *e);                 /* SINTRAN sent one file's entry */
+void fw_file_bytes(const char *bytes, size_t n);          /* SINTRAN sent file bytes */
 
 /* Scripted telnet connections (the telnet task's side the console talks to). */
 #define FW_TEL_RX 512

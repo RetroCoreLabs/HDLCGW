@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include "gw_console.h"
 #include "settings.h"
+#include "sintran_accounts.h"
 #include "users.h"
 #include "Preferences.h"
 #include "freertos/semphr.h"
@@ -308,6 +309,169 @@ static void one_list_of_commands_from_four_tables(void)
     everybody_leaves();
 }
 
+/* One file as SINTRAN would send it. */
+static FaFileEntry a_file(const char *name, const char *type, uint16_t index)
+{
+    FaFileEntry e;
+    memset(&e, 0, sizeof e);
+    snprintf(e.name, sizeof e.name, "%s", name);
+    snprintf(e.type, sizeof e.type, "%s", type);
+    e.header = 0x8000u;
+    e.object_index = index;
+    e.next_version = index;      /* one version only: its own index */
+    e.prev_version = index;
+    e.open_total = 1;
+    e.pages = 2;
+    e.bytes = 3000;
+    e.has_bytes = true;
+    return e;
+}
+
+/* LIST-FILES, FILE-STAT and COPY-TERM (the real file_console.cpp): each is a row of the
+ * console's command list with its own function. A wrong line is answered at once; a good one
+ * asks SINTRAN (a scripted job here) and the answer comes later, the prompt after it. */
+static void the_file_commands_run_from_their_rows(void)
+{
+    start_clean();
+    CHECK_EQ(gw_console_init(), 0);
+    fw_file_reset();
+    CHECK_EQ(settings_alias_set("D100", 100), 0);
+    add_user("bob", "bobpw", AUTH_LEVEL_USER);
+    fw_tel_open(0);
+    fw_tel_open(1);
+    run(60);
+    admin_login(0, "newpass1");          /* leaves the node-number question waiting */
+    say(1, "bob\r");
+    say(1, "bobpw\r");
+
+    /* Wrong lines: answered at once with the prompt, and SINTRAN is not asked. */
+    std::string r = say(1, "LIST-FILES\r", 100);
+    CHECK(has(r, "give a machine: LIST-FILES D100(SYSTEM).\r\nXMSG> "));
+    r = say(1, "LIST-FILES NOSUCH(SYSTEM)\r", 100);
+    CHECK(has(r, "unknown machine (NAMES lists them).\r\nXMSG> "));
+    r = say(1, "LIST-FILES D100\r", 100);               /* bob has no SINTRAN account */
+    CHECK(has(r, "give the SINTRAN user, D100(SYSTEM), or ask an admin for a SINTRAN account."));
+    r = say(1, "COPY-TERM D100(SYSTEM)\r", 100);
+    CHECK(has(r, "give the file: D100(SYSTEM).NAME:TYPE.\r\nXMSG> "));
+    r = say(1, "COPY-TERM D100(SYSTEM).CHATKT\r", 100);
+    CHECK(has(r, "give the file with its type: NAME:TYPE."));
+    r = say(1, "LIST-FILES D100(SYSTEM(open\r", 100);
+    CHECK(has(r, "the password is not closed with ')', or is too long."));
+    CHECK_EQ(g_fj.starts, 0);
+    /* Help comes from the row, and asks nothing. */
+    r = say(1, "LIST-FILES ?\r", 100);
+    CHECK(has(r, "LIST-FILES D100(SYSTEM).:MODE") && has(r, "The escape key stops a command"));
+    r = say(1, "HELP COPY-TERM\r", 100);
+    CHECK(has(r, "COPY-TERM D100(SYSTEM).LOAD-MODE:MODE"));
+    CHECK_EQ(g_fj.starts, 0);
+
+    /* A good line, by a short form of the word: SINTRAN is asked, no prompt yet. */
+    r = say(1, "list-f d100(system(Secret)).:mode\r", 100);
+    CHECK_EQ(g_fj.starts, 1);
+    CHECK(g_fj.list);
+    CHECK_EQ(g_fj.system, 100);
+    CHECK_EQ(strcmp(g_fj.user, "SYSTEM"), 0);           /* upper case, as SINTRAN has it */
+    CHECK_EQ(strcmp(g_fj.password, "Secret"), 0);       /* a password keeps its case */
+    CHECK_EQ(strcmp(g_fj.spec, ":MODE"), 0);
+    CHECK(!has(r, "XMSG> "));
+    r = say(1, "WHO\r", 100);
+    CHECK(has(r, "the command is still running; the escape key stops it"));
+    /* One file command at a time for the whole gateway; and the administrator's file command
+     * dropped the node-number question, so a number typed after it is no answer to it. */
+    r = say(0, "FILE-STAT D100(SYSTEM)\r", 100);
+    CHECK(has(r, "Another file command is running on the gateway; try again.\r\nXMSG> "));
+    CHECK_EQ(g_fj.starts, 1);
+    r = say(0, "102\r", 100);
+    CHECK(has(r, "Unknown command '102'"));
+    CHECK_EQ(settings_node(), 0);
+
+    /* SINTRAN answers: the directory, two files, then the end. */
+    snprintf(g_fj_status.directory, sizeof g_fj_status.directory, "PACK-ONE");
+    snprintf(g_fj_status.user, sizeof g_fj_status.user, "SYSTEM");
+    FaFileEntry e = a_file("CHATKT", "MODE", 215);
+    fw_file_entry(&e);
+    e = a_file("LOAD-MODE", "MODE", 38);
+    fw_file_entry(&e);
+    r = say(1, "", 50);
+    CHECK(has(r, "FILE 215 : D100.(PACK-ONE:SYSTEM)CHATKT:MODE;1\r\n"));
+    CHECK(has(r, "FILE 38 : D100.(PACK-ONE:SYSTEM)LOAD-MODE:MODE;1\r\n"));
+    CHECK(!has(r, "OPENED"));                            /* the short list has no statistics */
+    CHECK(!has(r, "XMSG> "));
+    g_fj_status.state = FILE_JOB_ENDED;
+    r = say(1, "", 50);
+    CHECK(has(r, "XMSG> "));
+    CHECK(!has(r, "No such file"));
+    CHECK_EQ(g_fj.releases, 1);
+    r = say(1, "WHO\r", 100);                            /* the console is the user's again */
+    CHECK(has(r, "bob "));
+
+    /* The long word SINTRAN users know, typed in full: the statistics of each file. */
+    r = say(1, "FILE-STATISTICS D100(SYSTEM).CHATKT:MODE\r", 100);
+    CHECK_EQ(g_fj.starts, 2);
+    CHECK(g_fj.list);
+    CHECK_EQ(strcmp(g_fj.spec, "CHATKT:MODE"), 0);
+    CHECK_EQ(strcmp(g_fj.password, ""), 0);
+    snprintf(g_fj_status.directory, sizeof g_fj_status.directory, "PACK-ONE");
+    e = a_file("CHATKT", "MODE", 215);
+    fw_file_entry(&e);
+    g_fj_status.state = FILE_JOB_ENDED;
+    r = say(1, "", 50);
+    CHECK(has(r, "FILE 215 : D100.(PACK-ONE:SYSTEM)CHATKT:MODE;1\r\n"));
+    CHECK(has(r, "           OPENED 1 TIME\r\n"));
+    CHECK(has(r, "           2 PAGES , 3000 BYTES IN FILE\r\n"));
+    CHECK(has(r, "XMSG> "));
+    CHECK_EQ(g_fj.releases, 2);
+
+    /* Nothing matched, and SINTRAN refusing: said in words, then the prompt. */
+    r = say(1, "FILE-STAT D100(SYSTEM).NOPE:MODE\r", 100);
+    g_fj_status.state = FILE_JOB_ENDED;
+    r = say(1, "", 50);
+    CHECK(has(r, "No such file.\r\nXMSG> "));
+    r = say(1, "LIST-FILES D100(SYSTEM)\r", 100);
+    g_fj_status.state = FILE_JOB_ENDED;
+    g_fj_status.result = -7;
+    r = say(1, "", 50);
+    CHECK(has(r, "Scripted reason -7.\r\nXMSG> "));
+    CHECK_EQ(g_fj.releases, 4);
+
+    /* COPY-TERM reads one file: its bytes with bit 7 cleared, then the prompt on its own line. */
+    r = say(1, "copy-t D100(SYSTEM).LOAD-MODE:MODE\r", 100);
+    CHECK_EQ(g_fj.starts, 5);
+    CHECK(!g_fj.list);
+    CHECK_EQ(strcmp(g_fj.spec, "LOAD-MODE:MODE"), 0);
+    fw_file_bytes("@LO\xC1" "D\r\n", 7);                 /* 0xC1 is 'A' with bit 7 set */
+    g_fj_status.state = FILE_JOB_ENDED;
+    r = say(1, "", 50);
+    CHECK(has(r, "@LOAD\r\n\r\nXMSG> "));
+    CHECK_EQ(g_fj.releases, 5);
+
+    /* The escape key stops a running command: SINTRAN's job is let go, the prompt is back. */
+    r = say(1, "LIST-FILES D100(SYSTEM)\r", 100);
+    CHECK_EQ(g_fj.starts, 6);
+    r = say(1, "\x1b", 50);
+    CHECK(has(r, "<cancelled>\r\nXMSG> "));
+    CHECK_EQ(g_fj.releases, 6);
+    e = a_file("LATE", "SYMB", 9);                       /* what arrives after is not shown */
+    fw_file_entry(&e);
+    r = say(1, "", 50);
+    CHECK(!has(r, "LATE"));
+
+    /* With the user left out, the gateway user's stored SINTRAN account is used. */
+    CHECK_EQ(sintran_accounts_init(), 0);                /* the sketch's setup() does this on the board */
+    CHECK_EQ(sintran_account_set("bob", "RONNY", "pw1"), 0);
+    fw_file_reset();
+    r = say(1, "LIST-FILES D100 :SYMB\r", 100);
+    CHECK_EQ(g_fj.starts, 1);
+    CHECK_EQ(strcmp(g_fj.user, "RONNY"), 0);
+    CHECK_EQ(strcmp(g_fj.password, "pw1"), 0);
+    CHECK_EQ(strcmp(g_fj.spec, ":SYMB"), 0);
+    /* The user leaves while it runs: the job is let go. */
+    fw_tel_hangup(1);
+    run(20);
+    CHECK_EQ(g_fj.releases, 1);
+    everybody_leaves();
+}
+
 static void two_users_see_each_other_in_who(void)
 {
     start_clean();
@@ -386,6 +550,7 @@ int main(void)
     a_command_answers_the_question_by_being_one();
     an_ordinary_user_may_not_do_admin_things();
     one_list_of_commands_from_four_tables();
+    the_file_commands_run_from_their_rows();
     two_users_see_each_other_in_who();
     exit_closes_the_connection();
     CHECK(stub_heap_guards_ok());

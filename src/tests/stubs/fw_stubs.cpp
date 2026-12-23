@@ -7,7 +7,7 @@
 #include <Arduino.h>
 
 #include "console_out.h"
-#include "file_console.h"
+#include "file_job.h"
 #include "ftp_server.h"
 #include "libhdlc/esp32s2/spi_rx_task.h"
 #include "libhdlc/esp32s2/spi_tx_task.h"
@@ -175,18 +175,90 @@ int board_parse_node(const char *text, uint16_t *node)
     return 0;
 }
 void ftp_server_get_stats(ftp_server_stats *o) { memset(o, 0, sizeof *o); }
-int file_console_init(file_console_resolve, uint16_t) { return 0; }
-int file_console_command(int, const char *, const char *, char *, size_t) { return 0; }
-void file_console_cancel(int) {}
-void file_console_pass(XmsgNode *, ConsoleHost *, uint32_t) {}
-static const CliCommand FILE_ROWS[] = {
-    { "LIST-FILES", 0, 0, "<where>", "List files", "LIST-FILES stand-in", NULL, NULL, NULL },
-    { "FILE-STAT",  0, 0, "<where>", "File status", "FILE-STAT stand-in", NULL, NULL, NULL },
-    { "COPY-TERM",  0, 0, "<where>", "Copy", "COPY-TERM stand-in", NULL, NULL, NULL },
-    CLI_END
-};
-static const char *const FILE_GROUPS[] = { "Files on a SINTRAN machine", NULL };
-const CliTable FILE_CONSOLE_TABLE = { FILE_ROWS, FILE_GROUPS, false };
+
+/* ---- a scripted SINTRAN file job (file_job.h) ----
+ * The real file_console.cpp runs in the tests; this stands in for the job that carries its
+ * request to SINTRAN and the answer back. Same rules as the real one: start is refused while
+ * the job is not IDLE; what "SINTRAN" sent is taken in order; release frees the job. */
+fw_file_job g_fj;
+file_job_status g_fj_status;
+struct FileJob { int unused; };
+static FileJob s_fj_job;
+#define FW_FJ_ENTRIES 16
+static FaFileEntry s_fj_entries[FW_FJ_ENTRIES];
+static int s_fj_entry_n = 0, s_fj_entry_at = 0;
+static char s_fj_bytes[2048];
+static size_t s_fj_bytes_n = 0, s_fj_bytes_at = 0;
+
+void fw_file_reset(void)
+{
+    memset(&g_fj, 0, sizeof g_fj);
+    memset(&g_fj_status, 0, sizeof g_fj_status);
+    s_fj_entry_n = s_fj_entry_at = 0;
+    s_fj_bytes_n = s_fj_bytes_at = 0;
+}
+void fw_file_entry(const FaFileEntry *e)
+{
+    if (s_fj_entry_n < FW_FJ_ENTRIES)
+    {
+        s_fj_entries[s_fj_entry_n++] = *e;
+        g_fj_status.entries++;
+    }
+}
+void fw_file_bytes(const char *bytes, size_t n)
+{
+    if (s_fj_bytes_n + n <= sizeof s_fj_bytes)
+    {
+        memcpy(&s_fj_bytes[s_fj_bytes_n], bytes, n);
+        s_fj_bytes_n += n;
+        g_fj_status.bytes += (uint32_t)n;
+    }
+}
+FileJob *file_job_create(const char *, size_t, size_t) { return &s_fj_job; }
+int file_job_start(FileJob *, bool list, uint16_t system, const char *user, const char *password,
+                   const char *spec)
+{
+    g_fj.starts++;
+    if (g_fj_status.state != FILE_JOB_IDLE)
+    {
+        return -1;
+    }
+    g_fj.list = list;
+    g_fj.system = system;
+    snprintf(g_fj.user, sizeof g_fj.user, "%s", user);
+    snprintf(g_fj.password, sizeof g_fj.password, "%s", password);
+    snprintf(g_fj.spec, sizeof g_fj.spec, "%s", spec);
+    g_fj_status.state = FILE_JOB_RUNNING;
+    return 0;
+}
+void file_job_get(FileJob *, file_job_status *out) { *out = g_fj_status; }
+size_t file_job_take_bytes(FileJob *, uint8_t *out, size_t max)
+{
+    size_t n = s_fj_bytes_n - s_fj_bytes_at;
+    if (n > max) n = max;
+    memcpy(out, &s_fj_bytes[s_fj_bytes_at], n);
+    s_fj_bytes_at += n;
+    return n;
+}
+bool file_job_take_entry(FileJob *, FaFileEntry *out)
+{
+    if (s_fj_entry_at >= s_fj_entry_n) return false;
+    *out = s_fj_entries[s_fj_entry_at++];
+    return true;
+}
+void file_job_release(FileJob *)
+{
+    /* The real job is IDLE once SINTRAN's client is over; here that is at once. */
+    g_fj.releases++;
+    memset(&g_fj_status, 0, sizeof g_fj_status);
+    s_fj_entry_n = s_fj_entry_at = 0;
+    s_fj_bytes_n = s_fj_bytes_at = 0;
+}
+void file_job_reason(const file_job_status *st, char *out, size_t cap)
+{
+    /* NOT the real wording (file_job.cpp is not built here): enough to see the reason shown. */
+    snprintf(out, cap, "scripted reason %d", st->result);
+}
 
 /* ---- scripted telnet connections ---- */
 static struct

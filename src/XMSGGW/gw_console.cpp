@@ -146,6 +146,8 @@ static int svc_resolve(void *ctx, const char *system, uint16_t *number)
     return -1;
 }
 
+static void file_typed(int place);
+
 /** @brief svc_resolve for the file commands (file_console.h). */
 static int file_resolve(const char *name, uint16_t *number)
 {
@@ -628,9 +630,18 @@ static void question_dropped(const CliCall *call)
 {
     const ConsoleSession *who = (const ConsoleSession *)call->ctx;
 
-    if (who != NULL && who->place >= 0 && who->place < PLACES)
+    if (who != NULL)
     {
-        s_ask_node[who->place] = false;
+        file_typed(who->place);
+    }
+}
+
+/** @brief A file command was typed (file_console.h): the same as question_dropped(). */
+static void file_typed(int place)
+{
+    if (place >= 0 && place < PLACES)
+    {
+        s_ask_node[place] = false;
     }
 }
 
@@ -753,8 +764,8 @@ static const CliTable GW_TABLE = { GW_COMMANDS, GW_GROUPS, false };
 
 /**
  * @brief The application's own way to run a line (console.h services.command): the answer to
- *        the node-number question, a file command (its answer comes later, over XMSG), or a
- *        command of the gateway's table, which the console task runs.
+ *        the node-number question, or a command of the gateway's table, which the console
+ *        task runs. (The file commands are rows with their own functions: file_console.h.)
  */
 static int svc_command(void *ctx, int place, const char *line, AuthLevel level, char *out,
                        size_t cap)
@@ -788,14 +799,6 @@ static int svc_command(void *ctx, int place, const char *line, AuthLevel level, 
             return 1;
         }
         /* Not a number: an ordinary command, and the question is dropped. */
-    }
-    /* LIST-FILES / FILE-STAT / COPY-TERM: every logged-in user. Not logged: the line can
-     * carry a SINTRAN password. */
-    ConsoleSession *cs = console_host_session(&s_host, place);
-    int file_rc = file_console_command(place, (cs != NULL) ? cs->user : "", line, out, cap);
-    if (file_rc != 0)
-    {
-        return file_rc;
     }
     /* A command of the gateway's own table (commands.h). The console found its row and
      * checked the rights the row asks for; it runs in the console task, with the rights of
@@ -1212,7 +1215,7 @@ int gw_console_init(void)
         console_out_log(CONTROL_FRAME_LOG_ERROR, "No PSRAM for the console");
         return -1;
     }
-    if (file_console_init(file_resolve, settings_node()) != 0)
+    if (file_console_init(file_resolve, settings_node(), file_typed) != 0)
     {
         console_out_log(CONTROL_FRAME_LOG_ERROR, "No PSRAM for the file commands");
         return -1;

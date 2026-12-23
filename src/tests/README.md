@@ -17,7 +17,7 @@ Build and run, with w64devkit on the path (gcc, CMake, Ninja):
 | `names` | `XMSGGW/names.cpp` | the name table walk against a real host node |
 | `term` | `XMSGGW/term.cpp` | terminal sessions against a simulated SINTRAN host |
 | `commands` | `XMSGGW/commands.cpp` | the text commands (BAUD, TZ, CORES, WIFI, TERM ...), who may run what |
-| `gwc` | `XMSGGW/gw_console.cpp` | telnet console: welcome, login, forced password, node question, rights, WHO, EXIT, restart |
+| `gwc` | `XMSGGW/gw_console.cpp`, `file_console.cpp` | telnet console: welcome, login, forced password, node question, rights, WHO, EXIT, restart; LIST-FILES, FILE-STAT and COPY-TERM against a scripted SINTRAN file job |
 | `board` | `common/board.cpp` | parsers, settings in NVS, firmware slots, the WiFi and node questions, scan retries |
 | `cores` | `common/cores.h` | which core each task gets for each setting |
 | `hd_commands` | `HDLCGW/commands.cpp` + `common/board.cpp` | HDLCGW's text commands |
@@ -26,7 +26,7 @@ Not covered, because the host PC cannot show it: timing on the board (the 6 s lo
 B5 in `HDLCGW/BUGS.md`), anything with two cores, the line driver, WiFi radio behaviour.
 Not yet tested: the other HDLCGW files (`console_task.cpp`, `wifi_task.cpp`, `usb_tx_task.cpp`,
 `console_out.cpp`) and the XMSGGW tasks (`node_task.cpp`, `telnet_task.cpp`, `ftp_server.cpp`,
-`file_console.cpp`, `file_job.cpp`).
+`file_job.cpp`).
 
 A test is only worth having if it can fail: each suite was checked by changing the firmware
 file (or one expectation), seeing the test fail, and putting it back.

@@ -17,6 +17,8 @@ enable_testing()
 set(XMSG_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(XMSG_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(XMSG_WITH_TCP OFF CACHE BOOL "" FORCE)
+# libcosmos: the file commands (XMSGGW/file_console.cpp) write file names and dates with it.
+set(XMSG_WITH_COSMOS ON CACHE BOOL "" FORCE)
 add_subdirectory(../external/libxmsg/src libxmsg)
 
 set(FW ${CMAKE_CURRENT_SOURCE_DIR}/../XMSGGW)
@@ -32,7 +34,7 @@ add_library(console_out_stub STATIC stubs/console_out_stub.cpp)
 # The other tasks and the board file as scripted stand-ins (commands, gw_console tests).
 add_library(fw_stubs STATIC stubs/fw_stubs.cpp)
 target_include_directories(fw_stubs PUBLIC ${FW} ${CMAKE_CURRENT_SOURCE_DIR}/../common stubs)
-target_link_libraries(fw_stubs PUBLIC chip_stubs console_out_stub)
+target_link_libraries(fw_stubs PUBLIC chip_stubs console_out_stub cosmos::common)
 target_include_directories(console_out_stub PUBLIC ${FW} stubs)
 target_link_libraries(console_out_stub PUBLIC chip_stubs)
 
@@ -66,7 +68,7 @@ fw_test(term ${FW}/term.cpp ${FW}/settings.cpp ${FW}/names.cpp)
 # (cli/cli.h) and is tested there (extras/tests/test_cli.c, test_console.c).
 set(CLI ${CMAKE_CURRENT_SOURCE_DIR}/../common/cli_view.cpp)
 fw_test(commands ${FW}/commands.cpp ${FW}/settings.cpp ${FW}/term.cpp ${FW}/names.cpp ${CLI})
-fw_test(gwc ${FW}/gw_console.cpp ${FW}/settings.cpp ${FW}/users.cpp ${FW}/term.cpp ${FW}/names.cpp ${FW}/commands.cpp ${FW}/sintran_accounts.cpp ${CLI})
+fw_test(gwc ${FW}/gw_console.cpp ${FW}/file_console.cpp ${FW}/settings.cpp ${FW}/users.cpp ${FW}/term.cpp ${FW}/names.cpp ${FW}/commands.cpp ${FW}/sintran_accounts.cpp ${CLI})
 target_link_libraries(test_commands PRIVATE fw_stubs)
 target_link_libraries(test_gwc PRIVATE fw_stubs)
 

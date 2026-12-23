@@ -18,8 +18,8 @@
 ** The work is libcosmos' COSMOS file client (fa_client_list and         **
 ** fa_client_read); SINTRAN itself matches the filter (libxmsg checked   **
 ** "", "NAME:TYPE", ":SYMB" and ":MODE" live on D100, 2026-11-11). The   **
-** answer arrives over XMSG, so the commands answer later (console.h     **
-** command() answering 2, libxmsg 1cb5ec5).                              **
+** answer arrives over XMSG, so the commands answer later: each row's    **
+** function starts the work and calls console_command_begin (console.h). **
 **                                                                       **
 ** Node task only. One command at a time for the whole gateway (one      **
 ** client); another user is told to try again.                           **
@@ -39,23 +39,18 @@
 /** @brief A machine name or number to its system number: 0, or -1 when unknown. */
 typedef int (*file_console_resolve)(const char *name, uint16_t *number);
 
+/** @brief Told when a user typed one of the file commands: the user's place. The gateway
+ *         console drops a question it was waiting on (the node number after an admin login). */
+typedef void (*file_console_typed)(int place);
+
 /**
  * @brief Buffers (PSRAM). Once, before the tasks run.
  * @param resolve How a machine name is looked up (the same as CONNECT).
  * @param own     This gateway's own system number (refused as a target).
+ * @param typed   Called when a user types a file command, or NULL.
  * @return 0 or -1.
  */
-int file_console_init(file_console_resolve resolve, uint16_t own);
-
-/**
- * @brief A console line: one of ours? Called from ConsoleServices.command.
- * @param place The user's place.
- * @param gw_user The logged-in gateway user (for the stored SINTRAN account).
- * @param line  The line as typed.
- * @param out   Text to print now.
- * @return 0 not ours, 1 answered in `out`, 2 started (the answer comes later).
- */
-int file_console_command(int place, const char *gw_user, const char *line, char *out, size_t cap);
+int file_console_init(file_console_resolve resolve, uint16_t own, file_console_typed typed);
 
 /** @brief The user at `place` pressed escape or left. From ConsoleServices.command_cancel. */
 void file_console_cancel(int place);
@@ -64,9 +59,11 @@ void file_console_cancel(int place);
 void file_console_pass(XmsgNode *node, ConsoleHost *host, uint32_t now);
 
 /** @brief LIST-FILES, FILE-STAT and COPY-TERM as a table of the command engine (libxmsg
- *         cli/cli.h), for the console's list: found, explained by HELP and completed by TAB
- *         from these rows. The rows have no function: the console hands the line to
- *         file_console_command(), because the answer comes later, over XMSG. */
+ *         cli/cli.h), for the console's list (console_host_add_commands): found, explained by
+ *         HELP, completed by TAB and RUN from these rows, like every other command. Each
+ *         row's function starts the work in the console's own task (the node task) and the
+ *         answer follows over XMSG, fed to the user by file_console_pass(). The gateway user
+ *         whose stored SINTRAN account is used is the session's. */
 extern const CliTable FILE_CONSOLE_TABLE;
 
 #endif /* FILE_CONSOLE_H */

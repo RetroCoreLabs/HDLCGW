@@ -58,7 +58,14 @@ typedef enum
 
 static const char *const FILE_GROUPS[] = { "Files on a SINTRAN machine", NULL };
 
-/* No functions in these rows: file_console_command() runs them (file_console.h). */
+static void row_list_files(const CliCall *call, const char *args);
+static void row_file_stat(const CliCall *call, const char *args);
+static void row_copy_term(const CliCall *call, const char *args);
+
+/* One row per command, each with its function: the console's command engine finds the row,
+ * explains it (HELP, ?), completes it (TAB) and runs it, like every other command. The
+ * function starts the work and tells the console the answer comes later
+ * (console_command_begin); file_console_pass() then feeds the answer to the user. */
 static const CliCommand FILE_COMMANDS[] = {
     { "LIST-FILES", 0, 0, "machine(user(password)).NAME:TYPE", "List files on a SINTRAN machine",
       FILE_NAME_RULES
@@ -68,33 +75,34 @@ static const CliCommand FILE_COMMANDS[] = {
       "  LIST-FILES D102(RONNY(secret))       with a password\n"
       "  LIST-FILES D100                      your own SINTRAN user's files\n"
       "  LIST-FILES D100 SYSTEM :SYMB         the same with spaces",
-      NULL, NULL, NULL },
+      row_list_files, NULL, NULL },
     { "FILE-STAT", 0, 0, "machine(user(password)).NAME:TYPE", "Size, dates and use count of files",
       FILE_NAME_RULES
       "Examples:\n"
       "  FILE-STAT D100(SYSTEM).CHATKT:MODE   one file\n"
       "  FILE-STAT D100(SYSTEM).:MODE         every MODE file\n"
       "  FILE-STAT D100(SYSTEM)               every file",
-      NULL, NULL, NULL },
+      row_file_stat, NULL, NULL },
     /* The long spelling SINTRAN users know; works typed in full, listed once as FILE-STAT. */
     { "FILE-STATISTICS", 0, CLI_HIDDEN, "machine(user(password)).NAME:TYPE", "The same as FILE-STAT", NULL,
-      NULL, NULL, NULL },
+      row_file_stat, NULL, NULL },
     { "COPY-TERM", 0, 0, "machine(user(password)).NAME:TYPE", "Show a file here (bit 7 cleared)",
       FILE_NAME_RULES
       "Example:\n"
       "  COPY-TERM D100(SYSTEM).LOAD-MODE:MODE",
-      NULL, NULL, NULL },
+      row_copy_term, NULL, NULL },
     CLI_END
 };
 
 const CliTable FILE_CONSOLE_TABLE = { FILE_COMMANDS, FILE_GROUPS, false };
 
 static file_console_resolve s_resolve = NULL;
+static file_console_typed s_typed = NULL;
 static uint16_t s_own = 0;
 static FileJob *s_job = NULL;          /* the console's SINTRAN file job (file_job.h) */
 static char *s_pend = NULL;            /* PEND_MAX, PSRAM: text not yet taken by the console */
 
-/* The command. Node task only: command(), cancel and the pass all run there. */
+/* The command. Node task only: the rows' functions, cancel and the pass all run there. */
 static cmd_state s_state = ST_IDLE;
 static cmd_kind s_kind = CMD_LIST;
 static int s_place = -1;
@@ -110,9 +118,10 @@ static uint32_t s_files = 0;
 static size_t s_pend_len = 0;
 static size_t s_pend_off = 0;
 
-int file_console_init(file_console_resolve resolve, uint16_t own)
+int file_console_init(file_console_resolve resolve, uint16_t own, file_console_typed typed)
 {
     s_resolve = resolve;
+    s_typed = typed;
     s_own = own;
     if (s_job == NULL)
     {
@@ -269,51 +278,40 @@ static const char *parse_target(const char *a, char *machine, char *user, char *
     return (*t == '\0') ? NULL : "too many words";
 }
 
-/** @brief Does the line start with this command word (any case), followed by a space or end? */
-static bool word_is(const char *line, const char *word, const char **args)
+/**
+ * @brief Start one of the three commands for the user who typed it. A wrong line is answered
+ *        at once; a good one starts the job and tells the console the answer comes later
+ *        (the prompt waits, the escape key stops it: file_console_cancel).
+ *        Not logged with its words: the line can carry a SINTRAN password.
+ * @param[in] call  The console session is call->ctx; the answer goes through the call.
+ * @param[in] kind  Which command.
+ * @param[in] args  What was typed after the command word, or NULL.
+ */
+static void start(const CliCall *call, cmd_kind kind, const char *args)
 {
-    size_t n = strlen(word);
-    if (strncasecmp(line, word, n) != 0 || (line[n] != '\0' && line[n] != ' '))
-    {
-        return false;
-    }
-    *args = line + n;
-    return true;
-}
+    ConsoleSession *who = (ConsoleSession *)call->ctx;
 
-int file_console_command(int place, const char *gw_user, const char *line, char *out, size_t cap)
-{
-    const char *args = NULL;
-    cmd_kind kind;
-    while (*line == ' ')
+    if (who == NULL)
     {
-        line++;
+        return;   /* only the console runs these rows */
     }
-    if (word_is(line, "LIST-FILES", &args))
+    if (s_typed != NULL)
     {
-        kind = CMD_LIST;
+        s_typed(who->place);
     }
-    else if (word_is(line, "FILE-STATISTICS", &args) || word_is(line, "FILE-STAT", &args))
+    if (args == NULL)
     {
-        kind = CMD_STAT;
-    }
-    else if (word_is(line, "COPY-TERM", &args))
-    {
-        kind = CMD_COPY;
-    }
-    else
-    {
-        return 0;
+        args = "";
     }
     if (s_job == NULL)
     {
-        (void)snprintf(out, cap, "No memory for file commands.\r\n");
-        return 1;
+        cli_printf(call, "No memory for file commands.\r\n");
+        return;
     }
     if (s_state != ST_IDLE)
     {
-        (void)snprintf(out, cap, "Another file command is running on the gateway; try again.\r\n");
-        return 1;
+        cli_printf(call, "Another file command is running on the gateway; try again.\r\n");
+        return;
     }
     char machine[sizeof s_machine];
     char user[sizeof s_user];
@@ -343,7 +341,7 @@ int file_console_command(int place, const char *gw_user, const char *line, char 
      * given, and the stored password when the user is that account's. */
     char acc_user[SINTRAN_ACCOUNT_FIELD_MAX + 1u];
     char acc_pw[SINTRAN_ACCOUNT_FIELD_MAX + 1u];
-    bool has_acc = (sintran_account_get(gw_user, acc_user, acc_pw) == 0);
+    bool has_acc = (sintran_account_get(who->user, acc_user, acc_pw) == 0);
     if (why == NULL && user[0] == '\0')
     {
         if (!has_acc)
@@ -363,8 +361,8 @@ int file_console_command(int place, const char *gw_user, const char *line, char 
     if (why != NULL)
     {
         memset(password, 0, sizeof password);
-        (void)snprintf(out, cap, "%s.\r\n", why);
-        return 1;
+        cli_printf(call, "%s.\r\n", why);
+        return;
     }
     /* A job still stopping from the last command (escape) is not free yet. */
     int rc = file_job_start(s_job, kind != CMD_COPY, system, user, password, filter);
@@ -373,11 +371,11 @@ int file_console_command(int place, const char *gw_user, const char *line, char 
                     filter, (rc == 0) ? "asked" : "busy");
     if (rc != 0)
     {
-        (void)snprintf(out, cap, "The last file command is still stopping; try again.\r\n");
-        return 1;
+        cli_printf(call, "The last file command is still stopping; try again.\r\n");
+        return;
     }
     s_kind = kind;
-    s_place = place;
+    s_place = who->place;
     (void)snprintf(s_machine, sizeof s_machine, "%s", machine);
     (void)snprintf(s_user, sizeof s_user, "%s", user);
     s_next_ok = false;
@@ -387,8 +385,25 @@ int file_console_command(int place, const char *gw_user, const char *line, char 
     s_cancelled = false;
     memset(&s_st, 0, sizeof s_st);
     s_state = ST_RUNNING;
-    out[0] = '\0';
-    return 2;
+    console_command_begin(who);   /* the answer comes later: file_console_pass() */
+}
+
+/** @brief LIST-FILES: the row's function. */
+static void row_list_files(const CliCall *call, const char *args)
+{
+    start(call, CMD_LIST, args);
+}
+
+/** @brief FILE-STAT and FILE-STATISTICS: the rows' function. */
+static void row_file_stat(const CliCall *call, const char *args)
+{
+    start(call, CMD_STAT, args);
+}
+
+/** @brief COPY-TERM: the row's function. */
+static void row_copy_term(const CliCall *call, const char *args)
+{
+    start(call, CMD_COPY, args);
 }
 
 void file_console_cancel(int place)

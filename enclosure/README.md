@@ -2,7 +2,9 @@
 
 3D-printed enclosure (base + lid) for the HDLCGateway carrier board
 (KiCad project `F:\KiCad\ND\HDLCGateway\HDLCGateway-2026\`, board 61.84 x 61.84 mm,
-ordered from JLCPCB 2026-11-25). Built in FreeCAD 1.1.3. Version 1, 2026-11-25.
+ordered from JLCPCB 2026-11-25). Built in FreeCAD 1.1.3. Version 1, 2026-11-25; version 2, 2026-12-23:
+6 mm under the board instead of 2, so the ESP32 module's header pins fit without trimming (see
+[Room under the board](#room-under-the-board)).
 
 ![Enclosure with the board inside](enclosure-isometric.png)
 
@@ -11,6 +13,7 @@ ordered from JLCPCB 2026-11-25). Built in FreeCAD 1.1.3. Version 1, 2026-11-25.
 
 - [Files](#files)
 - [Size and coordinates](#size-and-coordinates)
+- [Room under the board](#room-under-the-board)
 - [Hardware](#hardware)
 - [Printing](#printing)
   - [Bambu Studio project HDLCGateway_Print.3mf](#bambu-studio-project-hdlcgateway_print3mf)
@@ -26,7 +29,7 @@ ordered from JLCPCB 2026-11-25). Built in FreeCAD 1.1.3. Version 1, 2026-11-25.
 |---|---|---|
 | `HDLCGateway_Enclosure.FCStd` | The FreeCAD model. Parametric: every dimension is a cell in the `Params` spreadsheet. Contains `Base`, `Lid`, the imported board (`HDLCGateway-board.step`) and `Board_print_dummy` (hidden). | Changing the design: edit a cell in `Params`, press Recompute (Ctrl+R), then export again. |
 | `HDLCGateway_Enclosure.FCMacro` | FreeCAD macro that builds the whole model from nothing, with the same parameters and defaults as the FCStd. | Rebuilding from scratch (Macro → Macros… → Execute). Creates a new document and overwrites the FCStd and the STLs in this folder. |
-| `Base.stl` | Bottom part: floor, side walls up to the PCB top, 3 standoffs with M3 heat-set insert holes, 2 support rings under the DB-25 board-lock holes. Watertight mesh. | Printing. |
+| `Base.stl` | Bottom part: floor, side walls up to the PCB top, 3 standoffs 6 mm tall with M3 heat-set insert holes, 2 support rings under the DB-25 board-lock holes. Watertight mesh. | Printing. |
 | `Lid.stl` | Top part: lid plate, walls down to the PCB top, 3 screw bosses that clamp the PCB, DB-25 flange window, DIP-switch window, USB-C opening, engraved text. Watertight mesh. | Printing. |
 | `Base.step`, `Lid.step` | The same two parts as exact CAD solids. | Importing into other CAD programs or a slicer that reads STEP (Bambu Studio does). |
 | `HDLCGateway-board.step` | The real board as KiCad exports it (KiCad stock 3D models), in the enclosure's coordinates. DB-25 pins trimmed to 1 mm under the board. No ESP32 module (it has no 3D model in KiCad). | Checking the fit in CAD. Not for printing. |
@@ -34,24 +37,41 @@ ordered from JLCPCB 2026-11-25). Built in FreeCAD 1.1.3. Version 1, 2026-11-25.
 | `HDLCGateway-board-dummy.step` | The same dummy as a CAD solid. | Same, or for other CAD. |
 | `HDLCGateway_Print.3mf` | Bambu Studio project (P1S, 0.4 mm nozzle), ready to slice. Plate 1: the board dummy, flat side down, supports on for this object only. Plate 2: `Base` floor down and `Lid` flipped (lid plate on the bed), no supports. | Printing: open in Bambu Studio, pick the process preset, slice each plate. |
 | `enclosure-isometric.png`, `enclosure-front.png` | Views from FreeCAD: enclosure (lid transparent) with the board inside; front view on the DB-25. | Looking. |
+| `enclosure-pin-clearance.png` | Section through a module header row: header pins against the floor. | Looking. |
 | `board-dummy-isometric.png` | View of the print dummy. | Looking. |
 | `HDLCGateway_Enclosure.*.FCBak` | FreeCAD's automatic backup of the previous save. Not in git. | Can be deleted. |
 
 ## Size and coordinates
 
-- Outside: 66.64 x 65.07 x 20.35 mm (W x D x H).
+- Outside: 66.64 x 65.07 x 24.35 mm (W x D x H).
 - Frame (all files): X = board X, left edge 0, right edge (USB-C side) 61.84. Y = 0 at the DB-25
   (front) edge of the PCB, +Y toward the back; the DB-25 points to -Y. Z = 0 at the PCB underside,
-  PCB top at Z = 1.6. Base from Z -4.0 to 1.6, Lid from 1.6 to 16.35.
+  PCB top at Z = 1.6. Base from Z -8.0 to 1.6 (floor top at -6.0), Lid from 1.6 to 16.35.
 - The DB-25 flange front face is the front face of the box (Y = -0.83), so the plug goes fully
   into the ND socket or a cable.
+
+## Room under the board
+
+The ESP32 module (WEMOS / LOLIN S2 or S3 mini) sits on the 2.54 mm male headers that come with it,
+the plastic spacer between the module and the carrier PCB and the long ends of the pins pushed down
+through the carrier. Those long ends are 6.0 mm (a standard 11.5 mm header: 6.0 long side, 2.5 spacer,
+3.0 short side; confirmed on a photo of a module, 5.8 to 6.0 mm). Through the 1.6 mm PCB that leaves
+
+    6.0 - 1.6 = 4.4 mm below the PCB underside, 4.6 mm with +0.2 mm header tolerance.
+
+![Section through a header row: the pin tips 1.4 mm above the floor](enclosure-pin-clearance.png)
+
+Version 1 had 2.0 mm (`under`), so the pins hit the floor unless trimmed. Version 2 has 6.0 mm:
+1.4 mm of air under the tips at the worst tolerance. The DB-25 tails and board-lock pegs are
+shorter than the header pins, so they fit too. The box is 4 mm taller (24.35 mm), the lid is
+unchanged, and the screws stay M3 x 16: the standoff tops are still at the PCB underside.
 
 ## Hardware
 
 | Qty | Part | Where |
 |---|---|---|
 | 3 | M3 x 16 screw, pan or cylinder head (head up to 6 mm, sits in a 6.2 mm counterbore) | Through the lid bosses and the PCB holes H1-H3 into the base |
-| 3 | M3 heat-set insert, **short type, length 3 mm or less**, for a 4.0 mm hole | In the base standoffs (hole 3.4 mm deep; 0.6 mm floor left under it) |
+| 3 | M3 heat-set insert, **length up to 5 mm**, for a 4.0 mm hole | In the base standoffs (hole 5 mm deep; 3 mm of standoff left under it) |
 | 0-2 | M3 screw from below | Only if the real XUNPU DB-25 has threaded board-lock brackets: through the floor holes under the two support rings |
 
 ## Printing
@@ -93,7 +113,7 @@ Before slicing:
 ## Assembly
 
 1. Press the 3 inserts into the base standoffs with a soldering iron.
-2. Trim the through-hole pins under the PCB to about 1 mm.
+2. Nothing to trim under the PCB: the module's header pins (4.4 mm) and the DB-25 tails fit as they are.
 3. Drop the PCB into the base, DB-25 to the front.
 4. Put the lid on: its front edge goes over the top of the DB-25 flange.
 5. 3 x M3 x 16 through the lid into the inserts.
@@ -105,12 +125,13 @@ Before slicing:
 | `flange_top` | 12.45 mm above the PCB top | KiCad stock DB-25 model, not the XUNPU drawing. Sets the lid height. |
 | `usb_zc` | 6.7 mm | Estimate: PCB 1.6 + header spacer 2.5 + module PCB 1.0 + half USB-C 1.6. |
 | `usb_w`, `usb_h` | 12 x 7 mm | Typical USB-C cable plug overmould. Check your cable. |
-| `under` | 2.0 mm | Pins trimmed to about 1 mm plus 1 mm. Trim longer pins or raise this. |
+| `under` | 6.0 mm | Module header pins, measured on Ronny's photo of a module (2026-12-23): about 5.8 to 6.0 mm below the plastic spacer, i.e. a standard 6.0 mm header. Raise it for longer headers. |
 | Module block (dummy only) | 34.3 x 25.4 x 1.0 mm board, 2.5 mm spacer, USB-C 8.94 x 7.35 x 3.16 mm | WEMOS S3 mini nominal size and a standard USB-C receptacle; not measured. |
 | DIP switch height (board STEP and dummy) | 8.6 mm above the PCB | KiCad stock look-alike model, not the YE DSIC switch. The real switch is probably lower; the lid window only needs to give access. |
 
-Checked in FreeCAD (2026-11-25): Base and Lid each one valid solid; no overlap with the board
-STEP or the print dummy; STLs watertight (no open or non-manifold edges).
+Checked in FreeCAD (2026-11-25, again 2026-12-23 for version 2): Base and Lid each one valid
+solid; no overlap with the board STEP or the print dummy; STLs watertight (no open or non-manifold
+edges). Version 2: the header pin tips, modelled 4.6 mm below the PCB, are 1.4 mm above the floor.
 
 ## Not in version 1
 

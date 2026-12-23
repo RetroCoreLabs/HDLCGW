@@ -36,7 +36,7 @@ ordered from JLCPCB 2026-11-25). Built in FreeCAD 1.1.3. Version 1, 2026-11-25; 
 | `HDLCGateway-board.step` | The real board as KiCad exports it (KiCad stock 3D models), in the enclosure's coordinates. DB-25 pins trimmed to 1 mm under the board. No ESP32 module (it has no 3D model in KiCad). | Checking the fit in CAD. Not for printing. |
 | `HDLCGateway-board-dummy.stl` | Printable stand-in for the assembled board: PCB 1.6 mm with the 3 mounting holes, all parts on top, nothing below the underside (flat bottom), plus a block model of the WEMOS S3 mini on its headers with the USB-C receptacle. One solid. | Printing a test board and trying it in the printed enclosure before the real boards arrive. |
 | `HDLCGateway-board-dummy.step` | The same dummy as a CAD solid. | Same, or for other CAD. |
-| `HDLCGateway_Print.3mf` | Bambu Studio project (P1S, 0.4 mm nozzle), ready to slice. Plate 1: the board dummy, flat side down, supports on for this object only. Plate 2: `Base` floor down and `Lid` flipped (lid plate on the bed), no supports. | Printing: open in Bambu Studio, pick the process preset, slice each plate. |
+| `HDLCGateway_Print.3mf` | Bambu Studio project (P1S, 0.4 mm nozzle, 0.20 mm), ready to slice, two colours (white body, blue lid text and DB-25 floor marking). Plate 1: the board dummy, flat side down, supports on for this object only. Plate 2: `Base` floor down and `Lid` flipped (lid plate on the bed), no supports. | Printing: open in Bambu Studio, pick the process preset, slice each plate. |
 | `enclosure-isometric.png`, `enclosure-front.png` | Views from FreeCAD: enclosure (lid transparent) with the board inside; front view on the DB-25. | Looking. |
 | `enclosure-pin-clearance.png` | Section through a module header row: header pins against the floor. | Looking. |
 | `enclosure-base-marking.png` | The open base with the DB-25 marking on its floor. | Looking. |
@@ -103,7 +103,22 @@ The orientations above are already set in this project:
 | Plate | Objects | Supports |
 |---|---|---|
 | 1 | `HDLCGateway-board-dummy.stl`, flat side down | On (object setting; tree, auto) |
-| 2 | `Base.stl` floor down, `Lid.stl` flipped | Off (global setting) |
+| 2 | `Base` floor down, `Lid` flipped | Off (global setting) |
+
+Two colours by default (filament 1 white Bambu PLA Basic, filament 2 blue Generic PLA):
+
+| Object | Part | Filament |
+|---|---|---|
+| `Base` | `Base body` (the base without the floor marking) | 1, white |
+| `Base` | `DB-25 marking` (the 0.6 mm raised bar, arrow and "DB-25" text on the floor) | 2, blue |
+| `Lid` | `Lid.stl` (the lid with its 0.5 mm engraved text) | 1, white |
+| `Lid` | `Lid text inlay` (fills the engraved letters, flush with the top) | 2, blue |
+
+The parts do not overlap: `Base body` + `DB-25 marking` has the same volume as `Base.stl`
+(13234.7 mm³), and the inlay is the text cut ∩ the lid plate (90.4 mm³), so the lid top prints
+flat with blue letters. The colour parts only exist in this project; `Base.stl` and `Lid.stl`
+stay single-part for one-colour printing. To print in one colour, set both parts to the same
+filament (or delete filament 2) in Bambu Studio.
 
 Why the lid is flipped (overhang check on the STL, 2026-11-25): top-up it has about 3500 mm²
 of overhang (the whole roof) that needs support; flipped it has 268 mm², all short flat
@@ -112,15 +127,16 @@ counterbores (3 mm up) and the top edge of the USB-C opening (12 mm wide). The b
 has no overhang at all. Supports are off on plate 2 so the slicer does not fill the letters and
 counterbores with support material.
 
-Before slicing:
+Settings saved in the project (2026-12-23):
 
-- Process preset in the project is `0.08mm Extra Fine @BBL X1C` (an X1C preset, very slow).
-  For a fit test choose a P1S 0.20 mm preset: width and length come out the same, about half
-  the print time; heights round to 0.2 mm steps (the 0.5 mm text depth becomes 0.4 or 0.6 mm).
-  0.12 or 0.16 mm for a nicer final print.
-- Filament in the project is Generic PLA. Fine for the test fit; for the real enclosure use
-  PETG or ASA (see Material above) and select that filament preset.
-- Not sliced yet; print time and filament use not known yet.
+- Process `0.20mm Standard @BBL X1C` (Bambu's 0.20 mm process for the P1S), printer
+  `Bambu Lab P1S 0.4 nozzle`. Heights round to 0.2 mm steps. 0.12 or 0.16 mm for a nicer
+  final print.
+- Plate 2 sliced in Bambu Studio 02.09.02.62: 74 layers, about 75 min, 37 g
+  (35.0 g white, 2.1 g blue, including the prime tower), no slicer warnings. In one colour
+  the same plate is about 56 min, 31 g.
+- PLA is fine for the test fit; for the real enclosure use PETG or ASA (see Material above)
+  and select that filament preset for filament 1.
 
 ## Assembly
 

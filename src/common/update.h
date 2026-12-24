@@ -65,8 +65,9 @@
 #define UPDATE_LIST_MAX 1024u
 
 /** Stack of the task that does the work, bytes. Measured on an S3: the connection alone used
- *  3280 (2026-12-23), UPDATE CHECK with its list buffer 4860 (2026-12-24). A whole fetch
- *  (the SHA-256 and the flash writes on top) has not been measured yet, so there is room. */
+ *  3280 (2026-12-23), UPDATE CHECK with its list buffer 4760 and a whole UPDATE GET (the
+ *  SHA-256 and the flash writes on top) 4860 (2026-12-24, release 0.4.0, 1392512 bytes in
+ *  7 s). Not measured on an S2, so the room stays. */
 #define UPDATE_STACK 12288u
 
 /** Bytes read from the network and written to the flash at a time. */

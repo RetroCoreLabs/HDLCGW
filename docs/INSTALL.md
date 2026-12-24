@@ -231,8 +231,13 @@ and about 70 KB of internal RAM at its worst (159 KB free before, 89 KB at the l
 measured on an S2 Mini, whose HDLCGW had about 17 KB of internal RAM free in November 2026:
 whether `UPDATE` can connect there is not known. On the S3 Mini, 2026-12-24: `UPDATE CHECK`
 reached GitHub over HTTPS and reported what it found (no release with a `firmware.txt` existed
-yet, so the answer was "GitHub answered 404 for firmware.txt"). Not yet run on a board: a
-whole `UPDATE GET`.
+yet, so the answer was "GitHub answered 404 for firmware.txt"). With release 0.4.0 out, the same
+day: `UPDATE GET` on that board fetched XMSGGW 0.4.0 (1392512 bytes) into slot 2 in 7 s, the
+SHA-256 was right and the chip accepted it; HDLCGW kept running and answered commands during
+the fetch. Internal RAM at its lowest was 87 KB free, and the task used 4860 of its 12288 bytes
+of stack. While the flash was written the loop that empties the line receiver was held up four
+times, for up to 38 ms (`STAT`, "Line RX passes"); the line was idle then, so whether frames
+are lost is not measured (defect B8 in `src/HDLCGW/BUGS.md`).
 
 ## Building from source
 

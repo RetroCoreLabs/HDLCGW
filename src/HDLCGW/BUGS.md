@@ -3,13 +3,14 @@
 Every defect that is known and not fixed at its root is listed here by name, with what was
 measured. A defect leaves this file only when the cause is fixed and a bench run shows it gone.
 
-Five open defects: [B7](#b7---esp32-s3-the-line-clock-cannot-go-below-about-78-kbits) (2026-12-20), [B6](#b6---esp32-s3-the-line-receive-driver-written-2026-12-20-loopback-passes-closed-when-pushed-and-the-nd-link-is-tried) (2026-12-20), [B5](#b5---xmsggw-a-login-with-an-unknown-user-name-stops-the-node-task-for-6-seconds) (2026-12-19), [B1](#b1---a-second-s2-mini-com20-drops-off-usb-under-traffic) (2026-11-14) and [B3](#b3---xmsggw-the-file-command-slot-stayed-busy-after-the-telnet-session-left-not-reproduced) (2026-11-24, not reproduced). One known capacity limit, L1 below, kept by Ronny's
+Six open defects: [B8](#b8---update-get-holds-up-the-line-receiver-for-up-to-38-ms-while-the-flash-is-written) (2026-12-24), [B7](#b7---esp32-s3-the-line-clock-cannot-go-below-about-78-kbits) (2026-12-20), [B6](#b6---esp32-s3-the-line-receive-driver-written-2026-12-20-loopback-passes-closed-when-pushed-and-the-nd-link-is-tried) (2026-12-20), [B5](#b5---xmsggw-a-login-with-an-unknown-user-name-stops-the-node-task-for-6-seconds) (2026-12-19), [B1](#b1---a-second-s2-mini-com20-drops-off-usb-under-traffic) (2026-11-14) and [B3](#b3---xmsggw-the-file-command-slot-stayed-busy-after-the-telnet-session-left-not-reproduced) (2026-11-24, not reproduced). One known capacity limit, L1 below, kept by Ronny's
 decision: this phase of the design stops at 307200 bit/s (983000 needs the BUSY signal of the
 PCB 3023 MegaLink, not in this phase), and a dropped COMPLETE frame is resent by the host.
 
 <!-- contents: written by src/tools/gen_toc.py, do not edit by hand -->
 **Contents**
 
+- [B8 - UPDATE GET holds up the line receiver for up to 38 ms while the flash is written](#b8---update-get-holds-up-the-line-receiver-for-up-to-38-ms-while-the-flash-is-written)
 - [B7 - ESP32-S3: the line clock cannot go below about 78 kbit/s](#b7---esp32-s3-the-line-clock-cannot-go-below-about-78-kbits)
 - [B6 - ESP32-S3: the line receive driver (written 2026-12-20, loopback passes; CLOSED when pushed and the ND link is tried)](#b6---esp32-s3-the-line-receive-driver-written-2026-12-20-loopback-passes-closed-when-pushed-and-the-nd-link-is-tried)
 - [B5 - XMSGGW: a login with an unknown user name stops the node task for 6 seconds](#b5---xmsggw-a-login-with-an-unknown-user-name-stops-the-node-task-for-6-seconds)
@@ -23,6 +24,37 @@ PCB 3023 MegaLink, not in this phase), and a dropped COMPLETE frame is resent by
   - [T3 - bad frames off the line during TCP traffic (CLOSED 12:35)](#t3---bad-frames-off-the-line-during-tcp-traffic-closed-1235)
 
 <!-- /contents -->
+
+## B8 - UPDATE GET holds up the line receiver for up to 38 ms while the flash is written
+
+Found 2026-12-24 on the S3 Mini on the PCB, HDLCGW built from the 0.4.0 sources, the first whole
+`UPDATE GET` (XMSGGW 0.4.0, 1392512 bytes into slot 2, 7 s, accepted). MEASURED with `STAT`
+before and after the fetch:
+
+| `STAT` line | before | after |
+|---|---|---|
+| Line RX passes: longest gap | 2077 us | 38226 us |
+| Line RX passes: gaps over 20000 us | 0 | 4 |
+| Host read gap: longest | 1935 us | 38247 us |
+| Host read gap: over 10 ms | 0 | 4 |
+| Internal heap, lowest since boot | 158656 | 87148 |
+
+So four times during the fetch the task that empties the line receiver did not run for more than
+20 ms, the longest time 38 ms. The line was idle (0 frames sent, 0 received, the ND machine was
+off), so **whether frames are lost or damaged is NOT measured**. Arithmetic only: 38 ms of line
+is 1468 bytes at 307200 bit/s and 4697 bytes at 983000 bit/s; `STAT` prints the receive ring as
+512 descriptors of 4-byte words.
+
+GUESS, NOT VALIDATED: the cause is the flash erase and write of `esp_ota_write`, during which the
+chip runs no code that lives in flash. Not read in the SDK and not measured (the gaps are not
+tied to the flash calls by any counter yet).
+
+The install guide already says "the line may lose frames while the flash is written"; this entry
+is the number behind it. To close it: run traffic on the line during an `UPDATE GET` (loopback
+at 307200 bit/s, then the ND link) and read ring overflow, FIFO overruns and bad frames in `STAT`;
+a counter of the longest single flash call next to the gap would tie the two together. If frames
+are lost at the design rate, the fix is in how the flash is written (smaller pieces, or erasing
+the slot piece by piece between line passes), not a warning. Not measured on an S2 or in XMSGGW.
 
 ## B7 - ESP32-S3: the line clock cannot go below about 78 kbit/s
 

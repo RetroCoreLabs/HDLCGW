@@ -43,9 +43,13 @@ static const char *const NAMESPACE = "board";
 static const char *const FW_NAME[2] = { "HDLCGW", "XMSGGW" };
 static const uint8_t LED_PIN[2] = { BOARD_PIN_LED_HDLCGW, BOARD_PIN_LED_XMSGGW };
 
-/* Flash offsets of the two app partitions in the default partition table,
- * only for the text FIRMWARE prints; the code finds them by type. */
-static const uint32_t SLOT_ADDR[2] = { 0x10000u, 0x150000u };
+/* A slot this small is the flash layout the boards had until December 2026 (two slots of
+ * 0x140000 bytes, the ESP32 core's "default"). Since then the layout is the core's
+ * "min_spiffs": two slots of 0x1E0000 bytes, because a firmware that can fetch the other one
+ * from GitHub does not fit in 0x140000 (XMSGGW came to 105 percent, measured 2026-12-23).
+ * FIRMWARE says so on a board that still has the old layout. The code finds the slots by
+ * type, never by address, so one firmware runs on both layouts. */
+#define SLOT_SIZE_NOW 0x1E0000u
 
 /* How many bytes of the image's ELF SHA-256 (esp_app_desc_t.app_elf_sha256,
  * written per build by esptool elf2image --elf-sha256-offset) identify it. */
@@ -90,6 +94,8 @@ typedef struct
     char found_ssid[SCAN_MAX][BOARD_SSID_SIZE];   /* their names, for an answer by number */
     bool setup;                       /* the questions came from WIFI SETUP, not console start */
     volatile uint8_t wifi_cfg;        /* WIFI_CFG_*, for the WiFi LED (wifi_led_task) */
+    bool update_open;                 /* board_update_begin() worked and nothing ended it yet */
+    esp_ota_handle_t update;          /* the chip library's handle for that write */
 } board_state;
 
 /* What the stored settings say about WiFi, for the on-board LED. */
@@ -246,27 +252,27 @@ static bool slot_has_firmware(int slot, esp_app_desc_t *desc)
 }
 
 /**
- * @brief Remember which firmware this slot holds, for FIRMWARE. Written only
+ * @brief Remember which firmware a slot holds, for FIRMWARE. Written only
  *        when it changed, to spare the flash.
- * @param[in] version  Our version text.
+ * @param[in] slot  0 or 1.
+ * @param[in] name  What it is, "XMSGGW 0.4.0".
+ * @param[in] id    The image's own mark (the first ID_BYTES of its ELF SHA-256): the name
+ *                  counts only for as long as the slot holds that image.
  */
-static void record_slot(const char *version)
+static void record_slot_as(int slot, const char *name, const uint8_t *id)
 {
     Preferences p;
     char key[4] = { 'f', 'w', '1', '\0' };
     char ikey[4] = { 'i', 'd', '1', '\0' };
-    char name[40];
     char old[40];
     uint8_t old_id[ID_BYTES];
-    const esp_app_desc_t *me = esp_app_get_description();
 
-    if (S->slot < 0 || !p.begin(NAMESPACE, false))
+    if (slot < 0 || !p.begin(NAMESPACE, false))
     {
         return;
     }
-    key[2] = (char)('1' + S->slot);
-    ikey[2] = (char)('1' + S->slot);
-    (void)snprintf(name, sizeof name, "%s %s", FW_NAME[S->me], version);
+    key[2] = (char)('1' + slot);
+    ikey[2] = (char)('1' + slot);
     old[0] = '\0';
     if (p.isKey(key))
     {
@@ -281,11 +287,23 @@ static void record_slot(const char *version)
     {
         (void)p.getBytes(ikey, old_id, sizeof old_id);
     }
-    if (memcmp(old_id, me->app_elf_sha256, ID_BYTES) != 0)
+    if (memcmp(old_id, id, ID_BYTES) != 0)
     {
-        (void)p.putBytes(ikey, me->app_elf_sha256, ID_BYTES);
+        (void)p.putBytes(ikey, id, ID_BYTES);
     }
     p.end();
+}
+
+/**
+ * @brief Remember that the running slot holds this firmware.
+ * @param[in] version  Our version text.
+ */
+static void record_slot(const char *version)
+{
+    char name[40];
+
+    (void)snprintf(name, sizeof name, "%s %s", FW_NAME[S->me], version);
+    record_slot_as(S->slot, name, esp_app_get_description()->app_elf_sha256);
 }
 
 /**
@@ -482,25 +500,26 @@ static size_t report_slot(int slot, char *out, size_t cap)
     const esp_partition_t *part = slot_partition(slot);
     int n;
 
+    /* Where the slot really is on THIS board (the two flash layouts differ, SLOT_SIZE_NOW). */
+    unsigned long addr = (part != NULL) ? (unsigned long)part->address : 0ul;
+
     if (slot == S->slot)
     {
         n = snprintf(out, cap, "  Slot %d (0x%lx): %s %s - running now%s%s\r\n", slot + 1,
-                     (unsigned long)SLOT_ADDR[slot], FW_NAME[S->me], S->version,
+                     addr, FW_NAME[S->me], S->version,
                      S->trial ? " (on trial: kept after 10 s)" : "",
                      ((int)S->me != slot) ? " (it belongs in the other slot)" : "");
     }
     else if (!slot_has_firmware(slot, &desc))
     {
-        n = snprintf(out, cap, "  Slot %d (0x%lx): empty\r\n", slot + 1,
-                     (unsigned long)SLOT_ADDR[slot]);
+        n = snprintf(out, cap, "  Slot %d (0x%lx): empty\r\n", slot + 1, addr);
     }
     else
     {
         bool failed = part != NULL && esp_ota_get_state_partition(part, &state) == ESP_OK &&
                       (state == ESP_OTA_IMG_INVALID || state == ESP_OTA_IMG_ABORTED);
         slot_name(slot, &desc, name, sizeof name);
-        n = snprintf(out, cap, "  Slot %d (0x%lx): %s%s\r\n", slot + 1,
-                     (unsigned long)SLOT_ADDR[slot],
+        n = snprintf(out, cap, "  Slot %d (0x%lx): %s%s\r\n", slot + 1, addr,
                      name[0] != '\0' ? name : "a firmware that has not run on this board yet",
                      failed ? " - did not start the last time, the board went back" : "");
     }
@@ -538,9 +557,162 @@ void board_firmware_report(char *out, size_t cap)
                      next + 1);
         used += (n > 0 && (size_t)n < cap - used) ? (size_t)n : 0u;
     }
-    (void)snprintf(out + used, cap - used,
-                   "  FIRMWARE SWITCH, or hold the button while the board starts, "
-                   "to run the other one.\r\n");
+    n = snprintf(out + used, cap - used,
+                 "  FIRMWARE SWITCH, or hold the button while the board starts, "
+                 "to run the other one.\r\n");
+    used += (n > 0 && (size_t)n < cap - used) ? (size_t)n : 0u;
+    {
+        const esp_partition_t *part = slot_partition(0);
+        if (part != NULL && part->size < SLOT_SIZE_NOW)
+        {
+            (void)snprintf(out + used, cap - used,
+                           "  This board has the old flash layout: slots of %lu KB, where firmware "
+                           "now is made for %lu KB.\r\n"
+                           "  Install everything once over USB (docs/INSTALL.md) before a newer "
+                           "firmware is written to one slot.\r\n",
+                           (unsigned long)(part->size / 1024u), (unsigned long)(SLOT_SIZE_NOW / 1024u));
+        }
+    }
+}
+
+board_firmware board_me(void)
+{
+    return (S != NULL) ? S->me : BOARD_FW_HDLCGW;
+}
+
+const char *board_version(void)
+{
+    return (S != NULL && S->version != NULL) ? S->version : "";
+}
+
+const char *board_firmware_name(board_firmware fw)
+{
+    return FW_NAME[(fw == BOARD_FW_XMSGGW) ? 1 : 0];
+}
+
+const char *board_chip(void)
+{
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+    return "esp32s3";
+#else
+    return "esp32s2";
+#endif
+}
+
+uint32_t board_update_room(void)
+{
+    const esp_partition_t *part;
+
+    if (S == NULL || S->slot < 0)
+    {
+        return 0;
+    }
+    part = slot_partition(1 - S->slot);
+    return (part != NULL) ? (uint32_t)part->size : 0u;
+}
+
+int board_update_begin(uint32_t size, char *why, size_t cap)
+{
+    const esp_partition_t *part;
+    esp_err_t err;
+
+    if (S == NULL || S->slot < 0)
+    {
+        (void)snprintf(why, cap, "this firmware is not in slot 1 or 2, so there is no other slot to write");
+        return -1;
+    }
+    if (S->update_open)
+    {
+        (void)snprintf(why, cap, "a firmware is being written already");
+        return -1;
+    }
+    if (S->trial)
+    {
+        /* The chip library refuses a write while the running firmware is not kept yet. */
+        (void)snprintf(why, cap, "this firmware is on trial for its first %u s; try again then",
+                       (unsigned)(BOARD_TRIAL_MS / 1000u));
+        return -1;
+    }
+    part = slot_partition(1 - S->slot);
+    if (part == NULL)
+    {
+        (void)snprintf(why, cap, "the flash has no slot %d", 2 - S->slot);
+        return -1;
+    }
+    if (size == 0u || size > part->size)
+    {
+        (void)snprintf(why, cap, "the file is %lu bytes and slot %d holds %lu%s",
+                       (unsigned long)size, 2 - S->slot, (unsigned long)part->size,
+                       (part->size < SLOT_SIZE_NOW)
+                           ? " (the old flash layout: install everything once over USB, docs/INSTALL.md)"
+                           : "");
+        return -1;
+    }
+    err = esp_ota_begin(part, size, &S->update);
+    if (err != ESP_OK)
+    {
+        (void)snprintf(why, cap, "slot %d could not be opened for writing (%s)", 2 - S->slot,
+                       esp_err_to_name(err));
+        return -1;
+    }
+    S->update_open = true;
+    return 0;
+}
+
+int board_update_write(const uint8_t *data, size_t len, char *why, size_t cap)
+{
+    esp_err_t err;
+
+    if (S == NULL || !S->update_open)
+    {
+        (void)snprintf(why, cap, "no firmware write is open");
+        return -1;
+    }
+    err = esp_ota_write(S->update, data, len);
+    if (err != ESP_OK)
+    {
+        (void)snprintf(why, cap, "the flash write failed (%s)", esp_err_to_name(err));
+        return -1;
+    }
+    return 0;
+}
+
+int board_update_end(const char *name, char *why, size_t cap)
+{
+    esp_app_desc_t desc;
+    esp_err_t err;
+    int other;
+
+    if (S == NULL || !S->update_open)
+    {
+        (void)snprintf(why, cap, "no firmware write is open");
+        return -1;
+    }
+    other = 1 - S->slot;
+    S->update_open = false;
+    /* esp_ota_end reads the whole image back and checks it: its magic number, that it is
+     * for this chip, every segment, and the SHA-256 the build put at its end. */
+    err = esp_ota_end(S->update);
+    if (err != ESP_OK)
+    {
+        (void)snprintf(why, cap, "the chip does not accept what was written as a firmware for it (%s)",
+                       esp_err_to_name(err));
+        return -1;
+    }
+    if (slot_has_firmware(other, &desc))
+    {
+        record_slot_as(other, name, desc.app_elf_sha256);
+    }
+    return 0;
+}
+
+void board_update_abort(void)
+{
+    if (S != NULL && S->update_open)
+    {
+        S->update_open = false;
+        (void)esp_ota_abort(S->update);
+    }
 }
 
 int board_firmware_switch(char *out, size_t cap)

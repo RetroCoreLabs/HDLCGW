@@ -46,6 +46,7 @@
 #include "../common/board.h"
 #include "libxmsg/cli/cli.h"
 #include "../common/cli_view.h"
+#include "../common/update.h"
 
 /**
  * @brief The engine's print function: through console_out, which prints on the USB text
@@ -1534,6 +1535,7 @@ static const CliCommand COMMANDS[] =
       "The board then shows as USB 303A:0002 until new firmware is written and it is reset.",
       handle_download, NULL, NULL },
     { "FIRMWARE", G_BOARD, 0, "[SWITCH]", "Show both firmware slots, or restart into HDLCGW", NULL, handle_firmware, NULL, NULL },
+    { "UPDATE",   G_BOARD, 0, "", UPDATE_SUMMARY, UPDATE_DETAIL, update_show, UPDATE_SUBS, NULL },
     { "CORES",    G_BOARD, CLI_ADMIN, "[FLOAT|LINE1|LINE0|DEFAULT]", "Which CPU core the tasks run on (two-core chips)",
       "A new setting is used after RESET.",
       handle_cores, NULL, NULL },

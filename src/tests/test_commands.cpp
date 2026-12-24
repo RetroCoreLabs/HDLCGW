@@ -520,6 +520,13 @@ static void restart_cmds(void)
     CHECK(has(say("FIRMWARE SWITCH"), "switching"));
     CHECK_EQ(g_restarts, 2);
     CHECK(has(say("FIRMWARE NOW"), "Usage: FIRMWARE [SWITCH]"));
+    /* UPDATE: the rows both firmwares share (common/update.h; here a stand-in that says which
+     * row ran, the real file is tested in test_update.cpp). */
+    CHECK(has(say("UPDATE"), "update-shown"));
+    CHECK(has(say("UPDATE CHECK"), "update-check"));
+    CHECK(has(say("update get"), "update-get"));
+    CHECK(has(say("HELP UPDATE"), "UPDATE CHECK asks GitHub what the newest release is."));
+    CHECK(has(say("UPDATE NOW"), "UPDATE has no 'NOW'."));
     CHECK_EQ(g_restarts, 2);
     g_console_mode = CONSOLE_DEBUG;
     CHECK(has(say("EXIT"), "Leaving the text console"));

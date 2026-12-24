@@ -38,8 +38,11 @@ install them, from a release, from the browser or from source:
    `mklink /J libxmsg <clone>\src\external\libxmsg` run inside that folder.
 3. Install the Arduino ESP32 core 3.3.12.
 4. Open the sketch folder in the Arduino IDE, or from inside it:
-   `arduino-cli compile --fqbn esp32:esp32:lolin_s2_mini .`
+   `arduino-cli compile --fqbn esp32:esp32:lolin_s2_mini --build-property build.partitions=min_spiffs --build-property upload.maximum_size=1966080 .`
+   (the two settings choose the flash layout with the 1920 KB firmware slots;
+   [Installing the firmware](docs/INSTALL.md) explains them and has the S3 Mini's board name)
 
 Each firmware's README explains its commands and how it was tested.
 [Installing the firmware](docs/INSTALL.md) says where each one goes: **an upload from the
-Arduino IDE always writes slot 1**, so XMSGGW goes to slot 2 with esptool.
+Arduino IDE always writes slot 1**, so XMSGGW goes to slot 2 with esptool. A running firmware
+can also fetch the other one from GitHub over WiFi (`UPDATE`).

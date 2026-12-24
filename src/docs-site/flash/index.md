@@ -6,11 +6,18 @@ This page writes the firmware of the newest
 [release](https://github.com/RetroCoreLabs/HDLCGW/releases) to a board on a USB port. It needs
 Chrome or Edge on a computer (the browser has to reach a serial port).
 
-!!! warning "For the LOLIN S2 Mini only"
-    This firmware is built for one board: the
-    [WEMOS / LOLIN S2 Mini](https://www.wemos.cc/en/latest/s2/s2_mini.html) (ESP32-S2, 4 MB
-    flash, with PSRAM). It will not run on another ESP32 board, not even another ESP32-S2
-    board: the pins, the PSRAM and the flash layout are those of the S2 Mini.
+!!! warning "For the LOLIN S2 Mini and S3 Mini only"
+    This firmware is built for two boards: the
+    [WEMOS / LOLIN S2 Mini](https://www.wemos.cc/en/latest/s2/s2_mini.html) (ESP32-S2) and the
+    S3 Mini (ESP32-S3), both with 4 MB flash and PSRAM. The page picks the files for the chip
+    it finds. It will not run on another ESP32 board, not even another ESP32-S2 or ESP32-S3
+    board: the pins, the PSRAM and the flash layout are those of these two.
+
+!!! warning "A board flashed before December 2026: use 'Both firmwares' once"
+    The two firmware slots grew (the [install page](../docs/INSTALL.md) says why). A board
+    that still has the old layout must get **Both firmwares** below once, without "erase" so
+    the settings stay. "Only HDLCGW" and "Only XMSGGW" are for boards that already have the
+    new layout: on an old one they write where the board does not look.
 
 On the board, the small LED (GPIO 15) shows the WiFi state: it blinks fast when no network is
 stored, blinks slowly while it tries to join, and stays on once it has joined.

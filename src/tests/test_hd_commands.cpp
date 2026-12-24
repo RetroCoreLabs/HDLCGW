@@ -482,6 +482,20 @@ static void person_and_program(void)
     CHECK(!has(run("STATUS"), "in 4711 bytes"));
 }
 
+/* UPDATE: the rows both firmwares share (common/update.h), found from HDLCGW's table. What
+ * they do is tested in test_update.cpp; here no web server answers. */
+static void update_rows(void)
+{
+    CHECK(has(run("UPDATE"), "UPDATE CHECK asks GitHub for the newest release. UPDATE GET fetches XMSGGW into slot 2."));
+    std::string h = run("UPDATE ?");
+    CHECK(has(h, "CHECK") && has(h, "GET"));
+    CHECK(has(run("HELP UPDATE"), "FIRMWARE SWITCH then starts it."));
+    WiFi.status_value = 0;
+    CHECK(has(run("UPDATE CHECK"), "WiFi is not joined (WIFI SETUP); GitHub cannot be reached."));
+    CHECK(has(run("upd get"), "WiFi is not joined"));
+    CHECK(has(run("UPDATE NOW"), "UPDATE has no 'NOW'."));
+}
+
 int main(void)
 {
     printf("[hd_commands]\n");
@@ -495,6 +509,7 @@ int main(void)
     join_remote_setup();
     help_and_short_forms();
     person_and_program();
+    update_rows();
     CHECK_EQ(stub_nvs_open_handles(), 0);
     CHECK(stub_heap_guards_ok());
     TEST_DONE();

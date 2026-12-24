@@ -324,8 +324,27 @@ static void firmware_slots_report_and_switch(void)
     /* An empty other slot. */
     stub_ota.has_fw[0] = false;
     board_firmware_report(out, sizeof out);
-    CHECK(has(out, "Slot 1 (0x"));
-    CHECK(has(out, ": empty"));
+    CHECK(has(out, "Slot 1 (0x10000): empty\r\n"));
+    /* The address is the slot's own on this board, and the layout the boards have now has
+     * nothing more to say. */
+    CHECK(has(out, "Slot 2 (0x1f0000): XMSGGW 2.0 - running now"));
+    CHECK(!has(out, "old flash layout"));
+    /* A board that still has the layout from before December 2026: said, with what to do. */
+    stub_set_slot_size(0x140000);
+    board_firmware_report(out, sizeof out);
+    CHECK(has(out, "Slot 2 (0x150000): XMSGGW 2.0 - running now"));
+    CHECK(has(out, "  This board has the old flash layout: slots of 1280 KB, where firmware now is made for 1920 KB.\r\n"));
+    CHECK(has(out, "  Install everything once over USB (docs/INSTALL.md) before a newer firmware is written to one slot.\r\n"));
+    stub_set_slot_size(0x1E0000);
+    board_firmware_report(out, sizeof out);
+    CHECK(!has(out, "old flash layout"));
+    /* Who we are, for UPDATE (update.h). */
+    CHECK(board_me() == BOARD_FW_XMSGGW);
+    CHECK(strcmp(board_version(), "2.0") == 0);
+    CHECK(strcmp(board_firmware_name(BOARD_FW_HDLCGW), "HDLCGW") == 0);
+    CHECK(strcmp(board_firmware_name(BOARD_FW_XMSGGW), "XMSGGW") == 0);
+    CHECK(strcmp(board_chip(), "esp32s2") == 0);          /* this PC test is built as for the S2 */
+    CHECK_EQ(board_update_room(), 0x1E0000);
     CHECK_EQ(board_firmware_switch(out, sizeof out), -1);
     CHECK(has(out, "Slot 1 is empty; install a firmware there first."));
     CHECK_EQ(stub_ota.set_boot_calls, 0);

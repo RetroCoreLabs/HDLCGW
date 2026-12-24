@@ -8,8 +8,17 @@
       "chipFamily": "ESP32-S2",
       "parts": [
         {
-          "path": "XMSGGW.bin",
-          "offset": 1376256
+          "path": "XMSGGW-esp32s2.bin",
+          "offset": 2031616
+        }
+      ]
+    },
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "XMSGGW-esp32s3.bin",
+          "offset": 2031616
         }
       ]
     }

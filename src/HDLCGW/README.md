@@ -127,14 +127,21 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\Documents\Arduino\libraries\
 (The sketchbook folder is whatever Arduino IDE shows under File > Preferences; on some machines
 it is inside OneDrive.)
 
-Board `esp32:esp32:lolin_s2_mini`. With the `arduino-cli` that ships inside Arduino IDE 2:
+Board `esp32:esp32:lolin_s2_mini` (S2 Mini) or
+`esp32:esp32:lolin_s3_mini:CDCOnBoot=cdc,USBMode=default` (S3 Mini). With the `arduino-cli`
+that ships inside Arduino IDE 2:
 
 ```powershell
 $cli = "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe"
 $cfg = "$env:USERPROFILE\.arduinoIDE\arduino-cli.yaml"
-& $cli --config-file $cfg compile --clean --warnings all --fqbn esp32:esp32:lolin_s2_mini .
-& $cli --config-file $cfg upload --fqbn esp32:esp32:lolin_s2_mini -p COM10 .
+$layout = "--build-property", "build.partitions=min_spiffs", "--build-property", "upload.maximum_size=1966080"
+& $cli --config-file $cfg compile --clean --warnings all --fqbn esp32:esp32:lolin_s2_mini $layout --build-path <folder> .
+& $cli --config-file $cfg upload --fqbn esp32:esp32:lolin_s2_mini --input-dir <folder> -p COM10 .
 ```
+
+`$layout` chooses the flash layout with the two 1920 KB firmware slots, the same for both
+boards; without it the build and the upload use the core's default table with 1280 KB slots
+([Installing the firmware](../../docs/INSTALL.md) says why that matters).
 
 The upload writes slot 1, HDLCGW's place, and makes slot 1 start next; XMSGGW in slot 2 and the
 settings stay. [Installing the firmware](../../docs/INSTALL.md) has the slots and the other ways
@@ -269,6 +276,7 @@ sensitive. `HELP ALL` prints the list on the board, `HELP <command>` explains on
 | `EXIT` | Leave the console, back to forwarding frames |
 | `RESET` | Restart the board |
 | `FIRMWARE [SWITCH]` | Show both firmware slots; `SWITCH` restarts into XMSGGW ([Installing the firmware](../../docs/INSTALL.md)) |
+| `UPDATE` | The other firmware from GitHub over WiFi. `UPDATE CHECK` asks what the newest release is; `UPDATE GET` fetches XMSGGW into slot 2 while HDLCGW keeps running (the line may lose frames while the flash is written); `UPDATE` alone shows how far it is or how it went. `FIRMWARE SWITCH` then starts it. [Installing the firmware](../../docs/INSTALL.md#updating-over-wifi-update) has the checks and what can go wrong |
 | `WIFI ...`, `TCP ...`, `MIRROR ...` | See below |
 
 ## WiFi and TCP

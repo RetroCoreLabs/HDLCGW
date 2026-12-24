@@ -18,10 +18,14 @@ BaseType_t xTaskCreatePinnedToCore(TaskFunction_t fn, const char *name, uint32_t
     stub_last_task.stack = stack;
     stub_last_task.prio = prio;
     stub_last_task.core = core;
+    if (stub_last_task.fail) return 0;   /* pdFAIL */
     stub_last_task.made++;
     if (out) *out = &stub_last_task;
     return pdPASS;
 }
+void vTaskDelete(TaskHandle_t) {}
+UBaseType_t stub_stack_free = 5000;
+UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t) { return stub_stack_free; }
 void vTaskDelay(TickType_t t) { stub_set_millis(millis() + t); }   /* time passes, the test sees it */
 
 /* ---- WiFi ---- */
@@ -50,9 +54,15 @@ esp_err_t esp_wifi_set_protocol(int, uint8_t) { return ESP_OK; }
 /* ---- partitions and updates ---- */
 StubOta stub_ota;
 static esp_partition_t s_part[2] = {
-    { ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, 0x10000, 0x140000, "app0" },
-    { ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_1, 0x150000, 0x140000, "app1" },
+    { ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, 0x10000, 0x1E0000, "app0" },
+    { ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_1, 0x1F0000, 0x1E0000, "app1" },
 };
+void stub_set_slot_size(uint32_t size)
+{
+    s_part[0].size = size;
+    s_part[1].size = size;
+    s_part[1].address = s_part[0].address + size;
+}
 static int slot_of(const esp_partition_t *p) { return (p == &s_part[0]) ? 0 : (p == &s_part[1]) ? 1 : -1; }
 const esp_partition_t *esp_partition_find_first(esp_partition_type_t t, esp_partition_subtype_t s, const char *)
 {
@@ -66,7 +76,7 @@ const esp_app_desc_t *esp_app_get_description(void)
     static esp_app_desc_t d;
     snprintf(d.version, sizeof d.version, "%s", stub_ota.version[stub_ota.running]);
     memset(d.app_elf_sha256, 0, sizeof d.app_elf_sha256);
-    d.app_elf_sha256[0] = (uint8_t)(0xA0 + stub_ota.running);
+    d.app_elf_sha256[0] = stub_ota.id[stub_ota.running];
     return &d;
 }
 const esp_partition_t *esp_ota_get_running_partition(void) { return &s_part[stub_ota.running]; }
@@ -77,7 +87,44 @@ esp_err_t esp_ota_get_partition_description(const esp_partition_t *p, esp_app_de
     if (i < 0 || !stub_ota.has_fw[i]) return ESP_FAIL;
     memset(d, 0, sizeof *d);
     snprintf(d->version, sizeof d->version, "%s", stub_ota.version[i]);
-    d->app_elf_sha256[0] = (uint8_t)(0xA0 + i);
+    d->app_elf_sha256[0] = stub_ota.id[i];
+    return ESP_OK;
+}
+esp_err_t esp_ota_begin(const esp_partition_t *p, size_t size, esp_ota_handle_t *out)
+{
+    int i = slot_of(p);
+    stub_ota.begin_calls++;
+    if (stub_ota.begin_rc != ESP_OK || i < 0) return ESP_FAIL;
+    stub_ota.has_fw[i] = false;              /* erased */
+    stub_ota.open_slot = i;
+    stub_ota.begin_size = size;
+    stub_ota.written.clear();
+    *out = 77u;
+    return ESP_OK;
+}
+esp_err_t esp_ota_write(esp_ota_handle_t h, const void *data, size_t len)
+{
+    if (h != 77u || stub_ota.open_slot < 0 || stub_ota.write_rc != ESP_OK) return ESP_FAIL;
+    stub_ota.written.append((const char *)data, len);
+    return ESP_OK;
+}
+esp_err_t esp_ota_end(esp_ota_handle_t h)
+{
+    int i = stub_ota.open_slot;
+    stub_ota.end_calls++;
+    if (h != 77u || i < 0) return ESP_FAIL;
+    stub_ota.open_slot = -1;
+    if (stub_ota.end_rc != ESP_OK) return stub_ota.end_rc;
+    stub_ota.has_fw[i] = true;
+    stub_ota.id[i] = (uint8_t)(0xB0 + i);    /* another image than before */
+    stub_ota.state[i] = ESP_OTA_IMG_NEW;
+    return ESP_OK;
+}
+esp_err_t esp_ota_abort(esp_ota_handle_t h)
+{
+    stub_ota.abort_calls++;
+    if (h != 77u || stub_ota.open_slot < 0) return ESP_FAIL;
+    stub_ota.open_slot = -1;
     return ESP_OK;
 }
 esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *s)

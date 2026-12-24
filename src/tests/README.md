@@ -19,13 +19,14 @@ Build and run, with w64devkit on the path (gcc, CMake, Ninja):
 | `commands` | `XMSGGW/commands.cpp` | the text commands (BAUD, TZ, CORES, WIFI, TERM ...), who may run what |
 | `gwc` | `XMSGGW/gw_console.cpp`, `file_console.cpp` | telnet console: welcome, login, forced password, node question, rights, WHO, EXIT, restart; LIST-FILES, FILE-STAT and COPY-TERM against a scripted SINTRAN file job |
 | `board` | `common/board.cpp` | parsers, settings in NVS, firmware slots, the WiFi and node questions, scan retries |
+| `update` | `common/update.cpp` on `common/board.cpp` | the other firmware from GitHub: reading the release's list, a whole fetch into the other slot, and each way it can fail (against a scripted web server and stand-ins for the chip's slot-write calls) |
 | `cores` | `common/cores.h` | which core each task gets for each setting |
 | `hd_commands` | `HDLCGW/commands.cpp` + `common/board.cpp` | HDLCGW's text commands |
 
 Not covered, because the host PC cannot show it: timing on the board (the 6 s login block is
 B5 in `HDLCGW/BUGS.md`), anything with two cores, the line driver, WiFi radio behaviour.
 Not yet tested: the other HDLCGW files (`console_task.cpp`, `wifi_task.cpp`, `usb_tx_task.cpp`,
-`console_out.cpp`) and the XMSGGW tasks (`node_task.cpp`, `telnet_task.cpp`, `ftp_server.cpp`,
+`console_out.cpp`), `common/update_http.cpp` (the HTTPS connection, chip calls only) and the XMSGGW tasks (`node_task.cpp`, `telnet_task.cpp`, `ftp_server.cpp`,
 `file_job.cpp`).
 
 A test is only worth having if it can fail: each suite was checked by changing the firmware

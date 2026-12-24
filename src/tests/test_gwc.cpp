@@ -219,6 +219,12 @@ static void an_ordinary_user_may_not_do_admin_things(void)
     CHECK(has(r, "FIRMWARE has no 'SWITCH'."));
     CHECK_EQ(g_job_runs, posted);
     CHECK_EQ(settings_node(), 0);
+    /* The same for UPDATE: asking GitHub is every user's, fetching is the administrator's. */
+    r = say(0, "UPDATE CHECK\r", 100);
+    CHECK(has(r, "update-check"));
+    r = say(0, "UPDATE GET\r", 100);
+    CHECK(has(r, "UPDATE has no 'GET'."));
+    CHECK(!has(r, "update-get"));
     /* STAT is allowed for a user and runs through the job runner. */
     int runs = g_job_runs;
     r = say(0, "STAT\r", 100);

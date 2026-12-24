@@ -44,7 +44,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release download --repo "$GITHUB_REPOSITORY" --pattern '*.bin' --dir build-site/docs/flash
+            gh release download --repo "$GITHUB_REPOSITORY" --pattern '*.bin' --pattern 'firmware.txt' --dir build-site/docs/flash
             ls -l build-site/docs/flash
           else
             echo "No release yet: the flash page has no files to write."

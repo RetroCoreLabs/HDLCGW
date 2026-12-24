@@ -57,6 +57,7 @@
 #include "../common/board.h"
 #include "libxmsg/cli/cli.h"
 #include "../common/cli_view.h"
+#include "../common/update.h"
 
 /* Transmit clock range, same limits as RC422Dev's setTXBaudRate(). The
  * SPI master divides 80 MHz, so any value in the range is reachable within
@@ -1941,6 +1942,7 @@ static const CliCommand COMMANDS[] =
       handle_download, NULL, NULL },
     { "FIRMWARE",  G_BOARD, 0, "[SWITCH]", "Show both firmware slots, or restart into XMSGGW", NULL,
       handle_firmware, NULL, NULL },
+    { "UPDATE",    G_BOARD, 0, "", UPDATE_SUMMARY, UPDATE_DETAIL, update_show, UPDATE_SUBS, NULL },
     { "CORES",     G_BOARD, 0, "[FLOAT|LINE1|LINE0|DEFAULT]", "Which CPU core the tasks run on (two-core chips)",
       "A new setting is used after RESET. CORES alone explains each choice.",
       handle_cores, NULL, NULL },

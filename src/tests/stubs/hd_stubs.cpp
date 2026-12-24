@@ -163,3 +163,10 @@ void hd_stubs_reset(void)
     ring_buffer_init(&g_tx_buffer, s_tx_store, sizeof s_tx_store);
     ring_buffer_init(&g_usb_tx_buffer, s_usb_store, sizeof s_usb_store);
 }
+
+/* ---- the HTTPS connection of common/update.cpp (update_http.cpp is chip code): here no
+ * server answers. test_update.cpp has the scripted one. ---- */
+#include "update.h"
+int update_http_open(const char *, int *status, int64_t *length) { *status = 0; *length = -1; return -1; }
+int update_http_read(uint8_t *, int) { return -1; }
+void update_http_close(void) {}

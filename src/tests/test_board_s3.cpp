@@ -16,5 +16,6 @@ static void clean(void)
 int main(void)
 {
     rate_start_checks(78125u, 307200u);
+    CHECK(strcmp(board_chip(), "esp32s3") == 0);   /* the release file names: XMSGGW-esp32s3.bin */
     TEST_DONE();
 }

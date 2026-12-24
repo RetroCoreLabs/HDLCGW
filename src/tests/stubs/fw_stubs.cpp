@@ -103,6 +103,17 @@ void board_print_hardware(void (*print)(const char *)) { print("hardware-info\r\
 void board_print_time(void (*print)(const char *)) { print("time-info\r\n"); }
 void board_firmware_report(char *out, size_t cap) { snprintf(out, cap, "slots-report\r\n"); }
 int board_firmware_switch(char *out, size_t cap) { snprintf(out, cap, "switching\r\n"); return 0; }
+/* UPDATE (common/update.h; the real file is tested in test_update.cpp): the rows are found
+ * and say that they ran. */
+#include "update.h"
+void update_show(const CliCall *call, const char *) { cli_printf(call, "update-shown\r\n"); }
+static void stub_update_check(const CliCall *call, const char *) { cli_printf(call, "update-check\r\n"); }
+static void stub_update_get(const CliCall *call, const char *) { cli_printf(call, "update-get\r\n"); }
+const CliCommand UPDATE_SUBS[] = {
+    { "CHECK", 0, 0, "", "Ask GitHub what the newest release is", NULL, stub_update_check, NULL, NULL },
+    { "GET", 0, CLI_ADMIN, "", "Fetch the other firmware from GitHub into its slot", NULL, stub_update_get, NULL, NULL },
+    CLI_END
+};
 
 
 /* ---- the USB text console and its job runner (console_task.h) ---- */

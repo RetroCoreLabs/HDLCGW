@@ -50,9 +50,13 @@ typedef void (*TaskFunction_t)(void *);
 BaseType_t xTaskCreatePinnedToCore(TaskFunction_t fn, const char *name, uint32_t stack, void *arg,
                                    UBaseType_t prio, TaskHandle_t *out, BaseType_t core);
 void vTaskDelay(TickType_t t);
-/** Test control: the last task made. */
-struct StubTask { TaskFunction_t fn; char name[32]; uint32_t stack; UBaseType_t prio; int core; int made; };
+/** Test control: the last task made. `fail` makes the next creations answer pdFAIL (no memory). */
+struct StubTask { TaskFunction_t fn; char name[32]; uint32_t stack; UBaseType_t prio; int core; int made; bool fail; };
 extern StubTask stub_last_task;
+void vTaskDelete(TaskHandle_t t);
+/** Free stack of a task at its lowest: stub_stack_free, 5000 unless a test sets it. */
+UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t t);
+extern UBaseType_t stub_stack_free;
 
 /* ---- software timers (HDLCGW's BLINK): a timer is made and remembered, the test calls it ---- */
 typedef struct StubTimer *TimerHandle_t;
@@ -134,7 +138,17 @@ esp_err_t esp_ota_get_partition_description(const esp_partition_t *p, esp_app_de
 esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *s);
 esp_err_t esp_ota_set_boot_partition(const esp_partition_t *p);
 esp_err_t esp_ota_mark_app_valid_cancel_rollback(void);
+/* Writing a slot. begin empties it; end makes it hold a firmware again (a new image: its mark
+ * changes), unless the test says the chip refuses it. */
+typedef uint32_t esp_ota_handle_t;
+esp_err_t esp_ota_begin(const esp_partition_t *p, size_t size, esp_ota_handle_t *out);
+esp_err_t esp_ota_write(esp_ota_handle_t h, const void *data, size_t len);
+esp_err_t esp_ota_end(esp_ota_handle_t h);
+esp_err_t esp_ota_abort(esp_ota_handle_t h);
 void esp_restart(void);
+/** Test control: the size of both slots (slot 2 starts where slot 1 ends). The table starts,
+ *  and stub_ota = StubOta() leaves it, as the layout the boards have now: 0x1E0000. */
+void stub_set_slot_size(uint32_t size);
 /** Test control: what the OTA calls were asked, and what they answer. */
 struct StubOta
 {
@@ -145,6 +159,13 @@ struct StubOta
     esp_err_t set_boot_rc = ESP_OK;
     int set_boot_calls = 0, valid_calls = 0, restart_calls = 0;
     char version[2][32] = { "slot-0-fw", "slot-1-fw" };
+    uint8_t id[2] = { 0xA0, 0xA1 };          /* first byte of each image's mark (ELF SHA-256) */
+    /* writing a slot */
+    esp_err_t begin_rc = ESP_OK, write_rc = ESP_OK, end_rc = ESP_OK;
+    int begin_calls = 0, end_calls = 0, abort_calls = 0;
+    int open_slot = -1;                      /* slot being written, -1 none */
+    size_t begin_size = 0;
+    std::string written;                     /* every byte given to esp_ota_write */
 };
 extern StubOta stub_ota;
 

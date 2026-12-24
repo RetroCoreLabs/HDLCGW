@@ -13,29 +13,46 @@ from source), how to switch between them, and what keeps the settings safe.
 - [Switching between them](#switching-between-them)
 - [Installing from a release](#installing-from-a-release)
 - [Installing from the browser](#installing-from-the-browser)
+- [Updating over WiFi (UPDATE)](#updating-over-wifi-update)
 - [Building from source](#building-from-source)
 
 <!-- /contents -->
 
 ## The two slots
 
-The flash is 4 MB and uses the ESP32 core's default partition table:
+The flash is 4 MB and uses the ESP32 core's `min_spiffs` partition table, the same on both
+boards (S2 Mini and S3 Mini):
 
 | Flash address | Size | What is there |
 |---|---|---|
-| `0x1000` | | Bootloader |
+| `0x1000` (S2), `0x0` (S3) | | Bootloader |
 | `0x8000` | | Partition table |
 | `0x9000` | 20 KB | **Settings** (the `nvs` partition): one place for both firmwares |
 | `0xe000` | 8 KB | Which slot starts (`otadata`) |
-| `0x10000` | 1.25 MB | **Slot 1: HDLCGW** (`app0`) |
-| `0x150000` | 1.25 MB | **Slot 2: XMSGGW** (`app1`) |
-| `0x290000` | | Unused (`spiffs`) |
+| `0x10000` | 1920 KB | **Slot 1: HDLCGW** (`app0`) |
+| `0x1F0000` | 1920 KB | **Slot 2: XMSGGW** (`app1`) |
+| `0x3D0000` | 128 KB | Unused (`spiffs`) |
 | `0x3F0000` | 64 KB | Crash dump (`coredump`) |
+
+**Boards flashed before December 2026 have another layout** (the core's default table: slots
+of 1280 KB, slot 2 at `0x150000`). The slots grew because a firmware that can fetch the other
+one from GitHub ([`UPDATE`](#updating-over-wifi-update)) does not fit in 1280 KB: XMSGGW came
+to 105 % of it. Such a board needs **everything installed once over USB** (the complete set of
+files below, or "Both firmwares" on the browser page) before a newer firmware goes into one of
+its slots. Written to one slot of an old board, a newer firmware either does not fit or lands
+where the board does not look for it. `FIRMWARE` says so on a board that still has the old
+layout, and `UPDATE GET` refuses a file that does not fit. The settings are at the same place
+in both layouts and stay.
 
 The slots are fixed: HDLCGW always goes in slot 1 and XMSGGW in slot 2. The same image would run
 from either slot, but the commands and this page assume that order.
 
-Size on 2026-11-12: HDLCGW 995,579 bytes (75 % of a slot), XMSGGW 1,077,327 bytes (82 %).
+Size on 2026-12-24, of a 1,966,080-byte slot:
+
+| | S2 Mini | S3 Mini |
+|---|---|---|
+| HDLCGW | 1,249,471 bytes (63 %) | 1,302,979 bytes (66 %) |
+| XMSGGW | 1,338,139 bytes (68 %) | 1,390,687 bytes (70 %) |
 
 ## Settings: shared and kept
 
@@ -119,40 +136,48 @@ Each release on GitHub (https://github.com/RetroCoreLabs/HDLCGW/releases) has th
 
 | File | Write at | What it is |
 |---|---|---|
-| `HDLCGW.bin` | `0x10000` | HDLCGW, slot 1 |
-| `XMSGGW.bin` | `0x150000` | XMSGGW, slot 2 |
-| `bootloader.bin` | `0x1000` | Bootloader |
-| `partitions.bin` | `0x8000` | Partition table |
-| `boot_app0.bin` | `0xe000` | Slot choice: start slot 1 |
-| `full.bin` | `0x0` | All of the above in one file, for a new board. **Erases the settings.** |
+| `HDLCGW-esp32s2.bin`, `HDLCGW-esp32s3.bin` | `0x10000` | HDLCGW, slot 1 |
+| `XMSGGW-esp32s2.bin`, `XMSGGW-esp32s3.bin` | `0x1F0000` | XMSGGW, slot 2 |
+| `bootloader-esp32s2.bin` | `0x1000` | Bootloader for the S2 Mini |
+| `bootloader-esp32s3.bin` | `0x0` | Bootloader for the S3 Mini |
+| `partitions.bin` | `0x8000` | Partition table (the same for both chips) |
+| `boot_app0.bin` | `0xe000` | Slot choice: start slot 1 (the same for both chips) |
+| `full-esp32s2.bin`, `full-esp32s3.bin` | `0x0` | All of the above for one chip in one file, for a new board. **Erases the settings.** |
+| `firmware.txt` | not written | The list a board reads for [`UPDATE`](#updating-over-wifi-update): the version, and each firmware file's length and SHA-256 |
+
+Take the files for the chip on the board: `esp32s2` for the S2 Mini, `esp32s3` for the S3
+Mini. The commands below are for the S2 Mini; for the S3 Mini write `--chip esp32s3`, the
+`esp32s3` files, and the bootloader at `0x0`.
 
 esptool comes with the Arduino ESP32 core, or `pip install esptool`. The commands below are
 for esptool 5; esptool 4 spells them with an underscore (`write_flash`).
 
-**Download mode.** The S2 Mini talks to esptool through its own USB port, and that port only
+**Download mode.** The board talks to esptool through its own USB port, and that port only
 listens to esptool in download mode: hold the **0** button, press and let go of **RST**, then
 let go of **0**. The board shows up as a new COM port. When esptool is done, press **RST** to
-start the firmware. (The Arduino IDE does this by itself.)
+start the firmware. (The Arduino IDE does this by itself, and so does the `DOWNLOAD` command of
+a firmware that is running.)
 
 New board, both firmwares, nothing to keep:
 
 ```
-esptool --chip esp32s2 --port COM10 write-flash 0x0 full.bin
+esptool --chip esp32s2 --port COM10 write-flash 0x0 full-esp32s2.bin
 ```
 
 Or the same with the separate files:
 
 ```
-esptool --chip esp32s2 --port COM10 write-flash 0x1000 bootloader.bin 0x8000 partitions.bin 0xe000 boot_app0.bin 0x10000 HDLCGW.bin 0x150000 XMSGGW.bin
+esptool --chip esp32s2 --port COM10 write-flash 0x1000 bootloader-esp32s2.bin 0x8000 partitions.bin 0xe000 boot_app0.bin 0x10000 HDLCGW-esp32s2.bin 0x1F0000 XMSGGW-esp32s2.bin
 ```
 
-This one keeps the settings: it writes nothing between `0x9000` and `0xe000`.
+This one keeps the settings: it writes nothing between `0x9000` and `0xe000`. It is also the
+one-time install for a board that still has the old layout.
 
-Update one firmware, keep everything else:
+Update one firmware, keep everything else (only on a board that has the layout above):
 
 ```
-esptool --chip esp32s2 --port COM10 write-flash 0x10000 HDLCGW.bin
-esptool --chip esp32s2 --port COM10 write-flash 0x150000 XMSGGW.bin
+esptool --chip esp32s2 --port COM10 write-flash 0x10000 HDLCGW-esp32s2.bin
+esptool --chip esp32s2 --port COM10 write-flash 0x1F0000 XMSGGW-esp32s2.bin
 ```
 
 Writing a slot does not change which slot starts. Use `FIRMWARE SWITCH` or the button afterwards
@@ -162,9 +187,52 @@ to run the other one.
 
 The documentation site has a flash page (Chrome or Edge, which can reach a serial port):
 https://retrocorelabs.github.io/HDLCGW/flash/. It writes the files of the newest release with
-the same addresses as above. Put the board in download mode first. The page gets its files when
-the documentation site is built, so it has nothing to write until the first release exists and
-the site has been built after it.
+the same addresses as above, and picks the files for the chip it finds. Put the board in
+download mode first. The page gets its files when the documentation site is built, so it has
+nothing to write until the first release exists and the site has been built after it.
+
+## Updating over WiFi (UPDATE)
+
+A running firmware can fetch the OTHER firmware from GitHub and write it into the other slot.
+It cannot write over itself, and there is no third slot, so each firmware renews the other one.
+The files are the newest release's, read from the same folder as the browser page uses
+(`https://retrocorelabs.github.io/HDLCGW/flash/`). WiFi must be joined.
+
+| Command | What happens |
+|---|---|
+| `UPDATE CHECK` | Asks GitHub what the newest release is. Nothing on the board is changed. |
+| `UPDATE` | Shows the answer, how far a fetch is, or how the last one went. |
+| `UPDATE GET` | Fetches the other firmware into its slot. On telnet only for the admin. |
+| `FIRMWARE SWITCH` | Starts what was fetched (see [Switching between them](#switching-between-them)). |
+
+`UPDATE CHECK` and `UPDATE GET` only start the work and give the prompt back; `UPDATE` shows
+where it is. The board never changes firmware by itself: what was fetched starts only with
+`FIRMWARE SWITCH` or the button, with the usual 10 seconds on trial. To renew both firmwares:
+`UPDATE GET`, `FIRMWARE SWITCH`, and `UPDATE GET` again in the other one.
+
+How the board knows the file is the real one:
+
+1. The connection is HTTPS, and the server's certificate is checked against the chip library's
+   list of trusted authorities, so it is GitHub that answers.
+2. The file's length and SHA-256 must be the ones in `firmware.txt`.
+3. The chip reads the written slot back and checks that it is a whole firmware for this chip.
+
+The files are not signed with a key of the project's own: whoever can change the GitHub Pages
+site can change both a file and its checksum.
+
+**What can go wrong.** The other slot's old firmware is erased before the new one is written.
+A fetch that fails after that (the connection breaks, a wrong checksum) leaves that slot empty,
+`UPDATE` says so, and `UPDATE GET` tries again. The running firmware is never touched. A file
+that does not fit the slot (a board with the old layout) is refused before anything is erased.
+In HDLCGW the line may lose frames while the flash is written.
+
+Measured on an S3 Mini running HDLCGW, 2026-12-23: one secure connection to GitHub took 657 ms
+and about 70 KB of internal RAM at its worst (159 KB free before, 89 KB at the lowest). Not
+measured on an S2 Mini, whose HDLCGW had about 17 KB of internal RAM free in November 2026:
+whether `UPDATE` can connect there is not known. On the S3 Mini, 2026-12-24: `UPDATE CHECK`
+reached GitHub over HTTPS and reported what it found (no release with a `firmware.txt` existed
+yet, so the answer was "GitHub answered 404 for firmware.txt"). Not yet run on a board: a
+whole `UPDATE GET`.
 
 ## Building from source
 
@@ -172,25 +240,41 @@ The repository's README has the set-up (the library link, the ESP32 core 3.3.12)
 sketch folder:
 
 ```
-arduino-cli compile --fqbn esp32:esp32:lolin_s2_mini --build-path <folder> .
+arduino-cli compile --fqbn esp32:esp32:lolin_s2_mini --build-property build.partitions=min_spiffs --build-property upload.maximum_size=1966080 --build-path <folder> .
 ```
+
+For the S3 Mini the board is `esp32:esp32:lolin_s3_mini:CDCOnBoot=cdc,USBMode=default`. The two
+`--build-property` settings choose the flash layout above (the partition table, and how big a
+firmware may be); they are the same for both boards. They are needed on the command line
+because the S2 Mini's board menu does not offer that layout. Without them the build makes the
+core's default table, with the 1280 KB slots.
 
 The build folder then holds `HDLCGW.ino.bin` (or `XMSGGW.ino.bin`), `HDLCGW.ino.bootloader.bin`,
 `HDLCGW.ino.partitions.bin` and `boot_app0.bin`. Those are the release files with longer names.
 
 Flashing what you built:
 
-- **HDLCGW**: an upload from the Arduino IDE (or `arduino-cli upload`) is fine. It writes
-  slot 1, and also sets slot 1 to start next.
-- **XMSGGW**: **do not upload it from the Arduino IDE.** An upload always writes slot 1, so it
-  would replace HDLCGW. Write it to slot 2 with esptool instead:
+- **Do not upload from the Arduino IDE's own button for the S2 Mini.** An upload writes the
+  partition table too, and the IDE has no menu entry for this layout on that board, so it
+  would put the old table back and the board would no longer find slot 2. (For the S3 Mini,
+  Tools > Partition Scheme > "Minimal SPIFFS" is this layout.)
+- **HDLCGW**: write it to slot 1 with esptool, or `arduino-cli upload` with the same
+  `--build-path`; an upload also sets slot 1 to start next:
 
   ```
-  esptool --chip esp32s2 --port COM10 write-flash 0x150000 <folder>/XMSGGW.ino.bin
+  esptool --chip esp32s2 --port COM10 write-flash 0x10000 <folder>/HDLCGW.ino.bin
+  ```
+
+- **XMSGGW**: **never upload it.** An upload always writes slot 1, so it would replace HDLCGW.
+  Write it to slot 2 with esptool instead:
+
+  ```
+  esptool --chip esp32s2 --port COM10 write-flash 0x1F0000 <folder>/XMSGGW.ino.bin
   ```
 
   then start it with `FIRMWARE SWITCH` or the button.
 
 Both sketches compile the shared code in `src/common/` (the slots, the button, the LEDs and the
-shared settings, `board.h`): each sketch has a one-line `board.cpp` that includes
-`../common/board.cpp`, because Arduino only compiles files inside the sketch folder.
+shared settings in `board.h`; the fetch from GitHub in `update.h`): each sketch has a one-line
+`board.cpp` that includes `../common/board.cpp`, and the same for `update.cpp` and
+`update_http.cpp`, because Arduino only compiles files inside the sketch folder.

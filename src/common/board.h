@@ -5,7 +5,7 @@
 **                                                                       **
 **   slot 1  partition app0, flash 0x10000    HDLCGW (frames over USB,   **
 **                                            WiFi and TCP)              **
-**   slot 2  partition app1, flash 0x150000   XMSGGW (XMSG node, telnet, **
+**   slot 2  partition app1, flash 0x1F0000   XMSGGW (XMSG node, telnet, **
 **                                            FTP)                       **
 **                                                                       **
 ** Which one starts is kept in the otadata partition (0xe000). This      **
@@ -103,6 +103,56 @@ void board_firmware_report(char *out, size_t cap);
  *         (no firmware in that slot, or the boot choice could not be written).
  */
 int board_firmware_switch(char *out, size_t cap);
+
+/** @brief Which firmware this is (board_start()'s; HDLCGW before that). */
+board_firmware board_me(void);
+
+/** @brief This firmware's version text (board_start()'s); "" before that. */
+const char *board_version(void);
+
+/** @brief A firmware's name, "HDLCGW" or "XMSGGW". */
+const char *board_firmware_name(board_firmware fw);
+
+/** @brief The chip this build is for, as the release file names spell it: "esp32s2" or
+ *         "esp32s3". */
+const char *board_chip(void);
+
+/**
+ * @brief Writing a new firmware into the OTHER slot (UPDATE, update.h). A running firmware
+ *        cannot write over itself, and the board has no third slot, so the other slot is the
+ *        only one there is to write. Nothing here chooses what starts next: FIRMWARE SWITCH
+ *        does that, with its trial period.
+ * @return Bytes the other slot has room for; 0 when there is no other slot.
+ */
+uint32_t board_update_room(void);
+
+/**
+ * @brief Open the other slot for a firmware of `size` bytes. The slot's old content is gone
+ *        from here on.
+ * @param[in]  size  Bytes that will be written.
+ * @param[out] why   On failure, why, as a part of a sentence (no full stop).
+ * @return 0 open; -1 not (no other slot, the file does not fit, this firmware still on
+ *         trial, or the chip said no).
+ */
+int board_update_begin(uint32_t size, char *why, size_t cap);
+
+/**
+ * @brief Write the next bytes of the firmware.
+ * @return 0 written; -1 not (`why` says).
+ */
+int board_update_write(const uint8_t *data, size_t len, char *why, size_t cap);
+
+/**
+ * @brief Close the write: the chip reads the image back and checks it (for this chip, whole,
+ *        its own SHA-256). When it is good, FIRMWARE names the slot `name`.
+ * @param[in]  name  What was written, "XMSGGW 0.4.0".
+ * @param[out] why   On failure, why.
+ * @return 0 the slot holds a firmware that can be started; -1 not, and the slot is empty.
+ */
+int board_update_end(const char *name, char *why, size_t cap);
+
+/** @brief Give up an open write. The slot is left empty. */
+void board_update_abort(void);
 
 /**
  * @brief The WiFi network both firmwares join.

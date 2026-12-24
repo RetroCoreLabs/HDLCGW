@@ -1,10 +1,12 @@
-# Build both firmwares (HDLCGW for slot 1, XMSGGW for slot 2) on every push and pull request,
-# and keep the files as a build artifact. A tag v* also makes the GitHub release with the files
-# docs/INSTALL.md describes, then starts the docs workflow on master so the browser flash page
-# (src/docs-site/flash/) gets the new files.
+# Build both firmwares (HDLCGW for slot 1, XMSGGW for slot 2) for both chips (the S2 Mini and
+# the S3 Mini) on every push and pull request, and keep the files as a build artifact. A tag v*
+# also makes the GitHub release with the files docs/INSTALL.md describes, then starts the docs
+# workflow on master so the documentation site's flash folder (src/docs-site/flash/) gets the
+# new files. The browser flash page reads them from there, and so does a board: UPDATE GET
+# (src/common/update.h) fetches firmware.txt and the other firmware's file from that folder.
 #
-# Same tools as the bench build: arduino-cli 1.5.1, Arduino ESP32 core 3.3.12, board
-# lolin_s2_mini, libxmsg from the submodule at its pinned commit.
+# Same tools as the bench build: arduino-cli 1.5.1, Arduino ESP32 core 3.3.12, boards
+# lolin_s2_mini and lolin_s3_mini, libxmsg from the submodule at its pinned commit.
 name: Firmware
 
 on:
@@ -37,26 +39,70 @@ jobs:
           arduino-cli core update-index --additional-urls "$URL"
           arduino-cli core install esp32:esp32@3.3.12 --additional-urls "$URL"
 
-      - name: Build HDLCGW and XMSGGW
+      - name: Build HDLCGW and XMSGGW for both chips
         run: |
-          for fw in HDLCGW XMSGGW; do
-            arduino-cli compile --fqbn esp32:esp32:lolin_s2_mini --warnings all \
-              --library src/external/libxmsg --build-path "build/$fw" "src/$fw"
+          # The flash layout: two slots of 0x1E0000 bytes (the ESP32 core's "min_spiffs" table).
+          # It is named here, the same way for both chips, because the S2 Mini's board menu
+          # does not offer it. docs/INSTALL.md has the same two settings for a build by hand.
+          LAYOUT="--build-property build.partitions=min_spiffs --build-property upload.maximum_size=1966080"
+          for chip in esp32s2 esp32s3; do
+            case "$chip" in
+              esp32s2) fqbn="esp32:esp32:lolin_s2_mini" ;;
+              esp32s3) fqbn="esp32:esp32:lolin_s3_mini:CDCOnBoot=cdc,USBMode=default" ;;
+            esac
+            for fw in HDLCGW XMSGGW; do
+              arduino-cli compile --fqbn "$fqbn" --warnings all $LAYOUT \
+                --library src/external/libxmsg --build-path "build/$chip/$fw" "src/$fw"
+            done
           done
 
       - name: Collect the files (names as in docs/INSTALL.md)
         run: |
           mkdir -p out
-          cp build/HDLCGW/HDLCGW.ino.bin            out/HDLCGW.bin
-          cp build/XMSGGW/XMSGGW.ino.bin            out/XMSGGW.bin
-          cp build/HDLCGW/HDLCGW.ino.bootloader.bin out/bootloader.bin
-          cp build/HDLCGW/HDLCGW.ino.partitions.bin out/partitions.bin
-          cp build/HDLCGW/boot_app0.bin             out/boot_app0.bin
           ESPTOOL=$(ls -d ~/.arduino15/packages/esp32/tools/esptool_py/*/ | tail -n 1)esptool
-          "$ESPTOOL" --chip esp32s2 merge-bin -o out/full.bin \
-            --flash-mode keep --flash-freq keep --flash-size keep \
-            0x1000 out/bootloader.bin 0x8000 out/partitions.bin 0xe000 out/boot_app0.bin \
-            0x10000 out/HDLCGW.bin 0x150000 out/XMSGGW.bin
+          # One partition table and one slot choice for both chips: the build must agree.
+          cmp build/esp32s2/HDLCGW/HDLCGW.ino.partitions.bin build/esp32s3/HDLCGW/HDLCGW.ino.partitions.bin
+          cmp build/esp32s2/HDLCGW/boot_app0.bin build/esp32s3/HDLCGW/boot_app0.bin
+          cp build/esp32s2/HDLCGW/HDLCGW.ino.partitions.bin out/partitions.bin
+          cp build/esp32s2/HDLCGW/boot_app0.bin             out/boot_app0.bin
+          for chip in esp32s2 esp32s3; do
+            case "$chip" in
+              esp32s2) boot=0x1000 ;;   # where each chip's ROM looks for the bootloader
+              esp32s3) boot=0x0 ;;
+            esac
+            cp "build/$chip/HDLCGW/HDLCGW.ino.bin"            "out/HDLCGW-$chip.bin"
+            cp "build/$chip/XMSGGW/XMSGGW.ino.bin"            "out/XMSGGW-$chip.bin"
+            cp "build/$chip/HDLCGW/HDLCGW.ino.bootloader.bin" "out/bootloader-$chip.bin"
+            "$ESPTOOL" --chip "$chip" merge-bin -o "out/full-$chip.bin" \
+              --flash-mode keep --flash-freq keep --flash-size keep \
+              "$boot" "out/bootloader-$chip.bin" 0x8000 out/partitions.bin 0xe000 out/boot_app0.bin \
+              0x10000 "out/HDLCGW-$chip.bin" 0x1F0000 "out/XMSGGW-$chip.bin"
+          done
+
+      - name: Write the list a board reads (firmware.txt, src/common/update.h)
+        run: |
+          # The version is the one the firmwares themselves show. Both must say the same, and
+          # a release tag must be that version: the list has one version for all four files.
+          h=$(sed -n 's/^#define HDLCGW_VERSION "\(.*\)"$/\1/p' src/HDLCGW/console_task.h)
+          x=$(sed -n 's/^#define XMSGGW_VERSION "\(.*\)"$/\1/p' src/XMSGGW/console_task.h)
+          if [ -z "$h" ] || [ "$h" != "$x" ]; then
+            echo "HDLCGW_VERSION is '$h' and XMSGGW_VERSION is '$x': they must be the same."
+            exit 1
+          fi
+          if [ "${GITHUB_REF#refs/tags/v}" != "$GITHUB_REF" ] && [ "v$h" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag is $GITHUB_REF_NAME and the firmwares say version $h."
+            exit 1
+          fi
+          {
+            echo "version $h"
+            for fw in HDLCGW XMSGGW; do
+              for chip in esp32s2 esp32s3; do
+                f="$fw-$chip.bin"
+                echo "$f $(stat -c %s "out/$f") $(sha256sum "out/$f" | cut -d' ' -f1)"
+              done
+            done
+          } > out/firmware.txt
+          cat out/firmware.txt
           ls -l out
 
       - uses: actions/upload-artifact@v4
@@ -69,7 +115,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" out/*.bin --repo "$GITHUB_REPOSITORY" \
+          gh release create "$GITHUB_REF_NAME" out/*.bin out/firmware.txt --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" \
-            --notes "HDLCGW and XMSGGW for the HDLC-ESP32-S2 board. How to install: docs/INSTALL.md, or the browser flash page https://retrocorelabs.github.io/HDLCGW/flash/"
+            --notes "HDLCGW and XMSGGW for the HDLCGateway board with an S2 Mini (esp32s2) or an S3 Mini (esp32s3). How to install: docs/INSTALL.md, or the browser flash page https://retrocorelabs.github.io/HDLCGW/flash/"
           gh workflow run docs.yml --ref master --repo "$GITHUB_REPOSITORY"

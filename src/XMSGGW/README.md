@@ -88,6 +88,7 @@ Commands at the `XMSG> ` prompt:
 | `NODE [n]` | show or store our node number, used after `RESTART` (admin) |
 | `RESTART` | restart the gateway; every session ends (admin) |
 | `FIRMWARE [SWITCH]` | show both firmware slots; `SWITCH` restarts into HDLCGW (admin) |
+| `UPDATE [CHECK\|GET]` | HDLCGW from GitHub over WiFi: `CHECK` asks what the newest release is, `GET` fetches it into slot 1 (admin), `UPDATE` alone shows how far it is or how it went |
 
 An admin who logs in while no node number is stored is asked for one: a number typed next is
 stored (`RESTART` then starts the link), any other command skips the question.
@@ -359,6 +360,7 @@ program still run the table below directly, `INFO` included.
 | `INFO` | build, chip and memory (COMMAND frames; the text console's `INFO` is the shared one) |
 | `RESET` | restart the gateway |
 | `FIRMWARE [SWITCH]` | show both firmware slots; `SWITCH` restarts into HDLCGW (also on telnet: `FIRMWARE` for every user, `SWITCH` for the admin) |
+| `UPDATE [CHECK\|GET]` | the other firmware (HDLCGW) from GitHub over WiFi, into slot 1 while XMSGGW keeps running; `FIRMWARE SWITCH` then starts it (also on telnet: `GET` for the admin). [Installing the firmware](../../docs/INSTALL.md#updating-over-wifi-update) has the checks and what can go wrong |
 | `EXIT` | leave the text console, back to control frames |
 
 Stored in NVS: the node number, Flags1 counters, port-word seed, terminal type, parity and aliases
@@ -380,17 +382,22 @@ Stored in NVS: the node number, Flags1 counters, port-word seed, terminal type, 
 ## Building
 
 Needs the libhdlc and libxmsg libraries in the Arduino `libraries` folder (a link to each
-checkout is enough). Board `esp32:esp32:lolin_s2_mini`, Arduino ESP32 core 3.3.12. `build_opt.h`
-sets `XMSG_MAX_SESSIONS=12` (8 telnet sessions and the console's one need 9).
+checkout is enough). Board `esp32:esp32:lolin_s2_mini` (S2 Mini) or
+`esp32:esp32:lolin_s3_mini:CDCOnBoot=cdc,USBMode=default` (S3 Mini), Arduino ESP32 core 3.3.12.
+`build_opt.h` sets `XMSG_MAX_SESSIONS=12` (8 telnet sessions and the console's one need 9).
 
 ```sh
-arduino-cli compile --clean --fqbn esp32:esp32:lolin_s2_mini --warnings all .
+arduino-cli compile --clean --fqbn esp32:esp32:lolin_s2_mini --warnings all --build-property build.partitions=min_spiffs --build-property upload.maximum_size=1966080 .
 ```
+
+The two `--build-property` settings choose the flash layout with the two 1920 KB firmware slots
+([Installing the firmware](../../docs/INSTALL.md)); XMSGGW does not fit the core's default
+1280 KB slot.
 
 Use `--clean`: without it the build time that `INFO` shows can come from an older build.
 
 XMSGGW lives in slot 2. **Do not upload it from the Arduino IDE**: an upload always writes slot 1
-and would replace HDLCGW. Write the built `XMSGGW.ino.bin` to `0x150000` with esptool, then start
+and would replace HDLCGW. Write the built `XMSGGW.ino.bin` to `0x1F0000` with esptool, then start
 it with `FIRMWARE SWITCH` (from HDLCGW) or the button. [Installing the firmware](../../docs/INSTALL.md)
 has the commands.
 

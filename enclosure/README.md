@@ -18,6 +18,7 @@ lip on the base and a lid that prints without supports (see [Lid fit and printin
 - [DB-25 marking inside the base](#db-25-marking-inside-the-base)
 - [Lid fit and printing without supports](#lid-fit-and-printing-without-supports)
 - [Screwless variant (pins and snap lid)](#screwless-variant-pins-and-snap-lid)
+- [Lid text](#lid-text)
 - [Hardware](#hardware)
 - [Printing](#printing)
   - [Bambu Studio project HDLCGateway_Print.3mf](#bambu-studio-project-hdlcgateway_print3mf)
@@ -137,7 +138,7 @@ objects `Base_pins` and `Lid_pins` (hidden). They are built from the same parts 
 Checks (FreeCAD): Base_pins and Lid_pins are each one valid solid; closed, the pins, beads, rim
 and USB-C lip do not overlap the lid walls or sleeves; no board part touches a pin or a sleeve.
 Bambu Studio CLI 02.09.02.62, plate 2: no floating regions, no warnings; 74 layers, about
-1 h 18 min, 37.8 g (35.7 g white, 2.1 g blue).
+1 h 25 min, 39.3 g (36.6 g white, 2.7 g blue).
 
 Not tested on a print yet: how hard the snap is. Too stiff to close: lower `snap_r` (0.4 gives
 0.25 mm of snap). Falls off: raise it (0.5). The lid can be pried off at the DB-25 side.
@@ -147,6 +148,29 @@ Not tested on a print yet: how hard the snap is. Too stiff to close: lower `snap
 ![Screwless lid from below: sleeves, snap grooves, no screw holes](enclosure-pins-lid-underside.png)
 
 ![Section through two pins: board (green) held between the base pins and the lid sleeves](enclosure-pins-section.png)
+
+## Lid text
+
+Changed 2026-12-24 after the first two-colour print: only "HDLC Gateway" and part of
+"RetroCoreLabs" stayed; the smaller blue letters fell off. Their strokes were 0.2 to 0.35 mm wide
+(regular Arial, 1.8 to 3 mm), thinner than one 0.4 mm nozzle line, so the slicer printed slivers
+that did not bond. Now:
+
+| Text | Size (Arial Bold) | Stroke, about |
+|---|---|---|
+| HDLC Gateway | 5.5 mm | 0.93 mm |
+| RetroCoreLabs | 4.2 mm | 0.69 mm |
+| SW2, SW1 (by the switch window) | 3.5 mm | 0.62 mm |
+| HDLC 3015 = SW1, MEGALINK 3023 = SW2 | 3.4 mm | 0.58 mm |
+
+(Stroke = 2 x area / outline length of the letters, an average.) The lid is 66 mm wide, so the
+two switch lines cannot be larger. The text is engraved 1.0 mm (`engrave`, was 0.5): the blue
+inlay is 5 layers instead of 2-3, so it holds on more white. Both lids (`Lid`, `Lid_pins`) and
+both Bambu projects have the new text. Clearances: 1.5 mm or more to the DIP window and the
+screw counterbores, 1.9 mm to the lid edge.
+
+Print tips: peel the lid off the plate when it has cooled; the Arachne wall generator (Bambu's
+default) prints the thin strokes best.
 
 ## Hardware
 
@@ -162,7 +186,7 @@ Not tested on a print yet: how hard the snap is. Too stiff to close: lower `snap
 - Material: PETG or ASA (sits next to a warm machine). No metal- or carbon-filled filament
   (WiFi antenna).
 - `Base.stl`: as exported, floor on the bed.
-- `Lid.stl`: flip it upside down, lid plate on the bed. The text is engraved 0.5 mm into the top.
+- `Lid.stl`: flip it upside down, lid plate on the bed. The text is engraved 1.0 mm into the top.
   No supports needed (see [Lid fit and printing without supports](#lid-fit-and-printing-without-supports)).
 - `HDLCGateway-board-dummy.stl`: flat underside on the bed. The DB-25 shell and the module block
   overhang: use supports for those.
@@ -183,17 +207,17 @@ Two colours by default (filament 1 white Bambu PLA Basic, filament 2 blue Generi
 |---|---|---|
 | `Base` | `Base body` (the base without the floor marking) | 1, white |
 | `Base` | `DB-25 marking` (the 0.6 mm raised bar, arrow and "DB-25" text on the floor) | 2, blue |
-| `Lid` | `Lid.stl` (the lid with its 0.5 mm engraved text) | 1, white |
+| `Lid` | `Lid.stl` (the lid with its 1.0 mm engraved text) | 1, white |
 | `Lid` | `Lid text inlay` (fills the engraved letters, flush with the top) | 2, blue |
 
 The parts do not overlap: `Base body` + `DB-25 marking` has the same volume as `Base.stl`
-(13508.2 mm³), and the inlay is the text cut ∩ the lid plate (90.4 mm³), so the lid top prints
+(13508.2 mm³), and the inlay is the text cut ∩ the lid plate (367.1 mm³), so the lid top prints
 flat with blue letters. The colour parts only exist in this project; `Base.stl` and `Lid.stl`
 stay single-part for one-colour printing. To print in one colour, set both parts to the same
 filament (or delete filament 2) in Bambu Studio.
 
 Why the lid is flipped: top-up the whole roof (about 3500 mm²) would need support. Flipped, the
-only downward faces are the bottoms of the engraved letters, 0.5 mm up, and in the two-colour
+only downward faces are the bottoms of the engraved letters, 1.0 mm up, and in the two-colour
 project the blue inlay fills those. The USB-C roof and the flat counterbore steps of version 1
 are gone (see above). The base floor-down has no overhang at all. Supports are off on plate 2.
 
@@ -202,8 +226,8 @@ Settings saved in the project (2026-12-23):
 - Process `0.20mm Standard @BBL X1C` (Bambu's 0.20 mm process for the P1S), printer
   `Bambu Lab P1S 0.4 nozzle`. Heights round to 0.2 mm steps. 0.12 or 0.16 mm for a nicer
   final print.
-- Plate 2 sliced in Bambu Studio 02.09.02.62: 74 layers, about 1 h 18 min, 37.3 g
-  (35.2 g white, 2.1 g blue, including purge and the prime tower), no slicer warnings and no
+- Plate 2 sliced in Bambu Studio 02.09.02.62: 74 layers, about 1 h 25 min, 38.8 g
+  (36.1 g white, 2.7 g blue, including purge and the prime tower), no slicer warnings and no
   floating regions.
 - PLA is fine for the test fit; for the real enclosure use PETG or ASA (see Material above)
   and select that filament preset for filament 1.

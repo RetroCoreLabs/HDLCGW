@@ -72,7 +72,7 @@ PARAMS = [
     ("cb_depth", 3.0, "counterbore depth"),
     ("ring_od", 7.4, "support ring under a DB-25 board lock, outer (merges into the right wall)"),
     ("ring_id", 4.6, "support ring bore (room for a board-lock peg)"),
-    ("engrave", 0.5, "text depth in the lid"),
+    ("engrave", 1.0, "text depth in the lid (5 layers of 0.2 mm for the colour inlay)"),
     ("strip_drop", 0.25, "front strip under the flange sits this much below the PCB top"),
     ("mark_h", 0.6, "floor marking (DB-25 side): raised height on the floor top"),
     ("mark_y", 14.0, "floor marking: front edge of the bar along the DB-25, behind the board-lock rings"),
@@ -291,22 +291,28 @@ lid_cutters += [
 ]
 
 # Engraved text on the lid top (skipped with a message if Draft or a font is missing).
-TEXTS = [  # (string, x, y, size)
-    ('HDLC Gateway', 4.0, 46.0, 5.0),
-    ('RetroCoreLabs', 4.0, 39.5, 3.0),
-    ('SW2 MEGALINK', 26.4, 29.4, 1.8),
-    ('SW1 HDLC', 43.4, 26.4, 1.8),
-    ('HDLC 3015: SW1 ON, SW2 OFF', 9.0, 8.0, 2.2),
-    ('MEGALINK 3023: SW1 OFF, SW2 ON', 9.0, 4.0, 2.2),
+LID_FONT_CANDIDATES = [r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\segoeuib.ttf",
+                       "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
+LID_CX = (-(0.4 + 2.0) + 61.84 + 0.4 + 2.0) / 2  # x_min..x_max centre with the default params
+# Bold and large enough that every stroke is about 0.6 mm or wider (1.5 nozzle lines or more);
+# 2026-12-23 the 1.8-2.2 mm regular Arial (0.2-0.25 mm strokes) did not print and the inlay fell off.
+TEXTS = [  # (string, x, y, size, justification)
+    ('HDLC Gateway', LID_CX, 47.6, 5.5, "Bottom-Center"),
+    ('RetroCoreLabs', LID_CX, 39.6, 4.2, "Bottom-Center"),
+    ('SW2', 26.4, 27.6, 3.5, "Bottom-Left"),
+    ('SW1', 43.4, 27.6, 3.5, "Bottom-Left"),
+    ('HDLC 3015 = SW1', 8.2, 7.6, 3.4, "Bottom-Left"),
+    ('MEGALINK 3023 = SW2', 8.2, 2.0, 3.4, "Bottom-Left"),
 ]
-font = next((f for f in FONT_CANDIDATES if os.path.exists(f)), None)
+font = next((f for f in LID_FONT_CANDIDATES + FONT_CANDIDATES if os.path.exists(f)), None)
 try:
     import Draft
     if font is None:
         raise RuntimeError("no font file found")
-    for i, (s, x, y, size) in enumerate(TEXTS, start=1):
+    for i, (s, x, y, size, justification) in enumerate(TEXTS, start=1):
         ss = Draft.make_shapestring(String=s, FontFile=font, Size=size, Tracking=0)
         ss.Label = "Text_%d" % i
+        ss.Justification = justification
         bind(ss, "Placement.Base.x", x)
         bind(ss, "Placement.Base.y", y)
         bind(ss, "Placement.Base.z", "{z_top} - {engrave}")

@@ -194,8 +194,9 @@ void wifi_task_print_status(void);
  * @brief Scan for networks and print them through console_out: SSID,
  *        channel, signal, open or secured. Blocks the caller about 3 s and
  *        interrupts a connection attempt in progress (the station retries).
+ * @return true when the scan ran; false when it could not be done (the text says why).
  */
-void wifi_task_scan(void);
+bool wifi_task_scan(void);
 
 /** @brief WIFI SHOW: the stored network name and password (USB console only). */
 void wifi_task_show(void);

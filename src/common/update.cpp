@@ -410,11 +410,19 @@ static void start(const CliCall *call, job_kind kind)
     if (g_job.running)
     {
         show_running(call);
+        if (g_job.kind != kind)
+        {
+            /* One job at a time. Asking for the same one again just shows how far it is;
+             * asking for the OTHER one is not carried out, and the line says so. */
+            cli_printf(call, "That runs first; give the command again when it is done.\r\n");
+            cli_fail(call);
+        }
         return;
     }
     if (WiFi.status() != WL_CONNECTED)
     {
         cli_printf(call, "WiFi is not joined (WIFI SETUP); GitHub cannot be reached.\r\n");
+        cli_fail(call);
         return;
     }
     memset(&g_job, 0, sizeof g_job);
@@ -426,6 +434,7 @@ static void start(const CliCall *call, job_kind kind)
         g_job.kind = JOB_NONE;
         cli_printf(call, "No %u bytes of memory for the task that does it; nothing was tried.\r\n",
                    (unsigned)UPDATE_STACK);
+        cli_fail(call);
         return;
     }
     if (kind == JOB_GET)

@@ -22,6 +22,16 @@ static std::string run(const char *line)
 }
 static bool has(const std::string &s, const char *p) { return s.find(p) != std::string::npos; }
 
+/* Run one line and say whether it was carried out: what a COMMAND control frame's reply
+ * carries as its ERROR flag (commands.h). */
+static bool carried_out(const char *line)
+{
+    char buf[256];
+    snprintf(buf, sizeof buf, "%s", line);
+    stub_console_clear();
+    return commands_process(buf);
+}
+
 static void fresh(void)
 {
     stub_nvs_erase_all();
@@ -496,6 +506,235 @@ static void update_rows(void)
     CHECK(has(run("UPDATE NOW"), "UPDATE has no 'NOW'."));
 }
 
+/* Whether a line was carried out, for every row of the command table and every sub-command
+ * row: at least one line that is carried out, and one line for each way the handler refuses.
+ * The answer is what a COMMAND control frame's reply carries as its ERROR flag. Not in the
+ * table, because nothing here can make it happen: no memory for TASK's list or BLINK's timer,
+ * and a core setting that cannot be stored. */
+static void outcome_of_every_command(void)
+{
+    /* What the stand-ins are set to before the line runs. */
+    enum
+    {
+        PLAIN,           /* a board just started: WiFi off, nothing received */
+        STORE_REFUSED,   /* the WiFi task refuses what it is asked to store */
+        PASS_REFUSED,    /* the WiFi task refuses the password only */
+        PUSH_REFUSED,    /* the transmit buffer takes nothing */
+        JOINS,           /* the network answers: WIFI JOIN gets an address */
+        NO_CONSOLE,      /* the text console is not open: nobody can answer SETUP's questions */
+        PROGRAM,         /* the line came in a COMMAND control frame */
+        WIFI_UP,         /* WiFi is joined */
+        NO_TASK_MEMORY,  /* WiFi is joined, but a new task cannot be made */
+        SLOT_EMPTY,      /* the other firmware slot holds nothing */
+        BOOT_REFUSED,    /* the chip does not take the choice of the other slot */
+        RECEIVED,        /* a frame, a bad frame and a byte have come from the line */
+        SCAN_FAILS,      /* the WiFi radio does not do the scan */
+        NO_STORE         /* the settings store takes no write */
+    };
+    static const struct
+    {
+        const char *line;
+        bool carried_out;
+        int with;
+    } CASES[] = {
+        /* The engine's own answers. */
+        { "NOSUCH", false, PLAIN }, { "HELP", true, PLAIN }, { "", true, PLAIN }, { "BAUD ?", true, PLAIN },
+        /* Start here */
+        { "SETUP", true, PLAIN }, { "SETUP", false, NO_CONSOLE },
+        { "STATUS", true, PLAIN },
+        { "HELP ALL", true, PLAIN },
+        { "ADVANCED", true, PLAIN }, { "ADVANCED ON", true, PLAIN }, { "ADVANCED OFF", true, PLAIN },
+        { "ADVANCED MAYBE", false, PLAIN },
+        { "EXIT", true, PLAIN },
+        /* WIFI and its sub-commands */
+        { "WIFI", true, PLAIN },
+        { "WIFI JOIN Home pw", true, JOINS },
+        { "WIFI JOIN", false, PLAIN },                                         /* no name */
+        { "WIFI JOIN ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGH pw", false, PLAIN },    /* the name is too long */
+        { "WIFI JOIN Home pw", false, STORE_REFUSED },                         /* the name is refused */
+        { "WIFI JOIN Home pw", false, PASS_REFUSED },                          /* the password is refused */
+        { "WIFI JOIN Home pw", false, PLAIN },                                 /* not joined after the wait */
+        { "WIFI SETUP", true, PLAIN }, { "WIFI SETUP", false, NO_CONSOLE },
+        { "WIFI SCAN", true, PLAIN }, { "WIFI STATUS", true, PLAIN }, { "WIFI ON", true, PLAIN },
+        { "WIFI OFF", true, PLAIN }, { "WIFI CONNECT", true, PLAIN }, { "WIFI SHOW", true, PLAIN },
+        { "WIFI SSID Home", true, PLAIN }, { "WIFI SSID Home", false, STORE_REFUSED },
+        { "WIFI PASS secret", true, PLAIN }, { "WIFI PASS secret", false, STORE_REFUSED },
+        { "WIFI CLEAR", true, PLAIN },
+        { "WIFI BOGUS", false, PLAIN },
+        /* REMOTE and its sub-commands */
+        { "REMOTE", true, PLAIN }, { "REMOTE pc 1362", true, PLAIN },
+        { "REMOTE pc", false, PLAIN }, { "REMOTE pc 0", false, PLAIN }, { "REMOTE pc 1362", false, STORE_REFUSED },
+        { "REMOTE SERVER", true, PLAIN }, { "REMOTE SERVER 2000", true, PLAIN }, { "REMOTE SERVER 0", false, PLAIN },
+        { "REMOTE OFF", true, PLAIN },
+        /* TCP and its sub-commands */
+        { "TCP", true, PLAIN },
+        { "TCP SERVER", true, PLAIN }, { "TCP SERVER 2000", true, PLAIN }, { "TCP SERVER x", false, PLAIN },
+        { "TCP SERVER 65536", false, PLAIN },
+        { "TCP CLIENT pc 1362", true, PLAIN }, { "TCP CLIENT", false, PLAIN }, { "TCP CLIENT pc 70000", false, PLAIN },
+        { "TCP CLIENT pc 1362", false, STORE_REFUSED },
+        { "TCP OFF", true, PLAIN }, { "TCP DEBUG", true, PLAIN },
+        { "TCP WHAT", false, PLAIN },
+        { "MIRROR", true, PLAIN }, { "MIRROR ON", true, PLAIN }, { "MIRROR OFF", true, PLAIN }, { "MIRROR x", false, PLAIN },
+        { "WIRELESS", true, PLAIN }, { "WIRELESS ON", true, PLAIN }, { "WIRELESS ON FORCE", true, PLAIN },
+        { "WIRELESS OFF", true, PLAIN }, { "WIRELESS 1", false, PLAIN },
+        /* Line */
+        { "BAUD", true, PLAIN }, { "BAUD 307200", true, PLAIN }, { "BAUD MAX", true, PLAIN }, { "BAUD DEFAULT", true, PLAIN },
+        { "BAUD HELP", true, PLAIN },
+        { "BAUD 12x", false, PLAIN }, { "BAUD 9599", false, PLAIN },
+        { "CLOCK", true, PLAIN }, { "CLOCK OFF", true, PLAIN }, { "CLOCK ON", true, PLAIN }, { "CLOCK MAYBE", false, PLAIN },
+        { "LOOPBACK", true, PLAIN }, { "LOOPBACK ON", true, PLAIN }, { "LOOPBACK OFF", true, PLAIN },
+        { "LOOPBACK MAYBE", false, PLAIN },
+        { "STAT", true, PLAIN }, { "STAT", true, PROGRAM }, { "STAT LINE", true, PLAIN }, { "STAT USB", true, PLAIN },
+        { "STAT TCP", true, PLAIN }, { "STAT MEM", true, PLAIN }, { "STAT ALL", true, PLAIN }, { "STAT RAW", true, PLAIN },
+        { "STAT NOPE", false, PLAIN },
+        { "INSPECT", true, RECEIVED }, { "INSPECT BAD", true, RECEIVED }, { "INSPECT BAD 0", true, RECEIVED },
+        { "INSPECT", true, PLAIN }, { "INSPECT BAD", true, PLAIN },        /* nothing to show yet is an answer */
+        { "INSPECT BAD 4", false, PLAIN }, { "INSPECT BAD x", false, PLAIN },
+        { "DEBUG", true, PLAIN },
+        { "DEBUG HDLC ON", true, PLAIN }, { "DEBUG HDLC OFF", true, PLAIN }, { "DEBUG HDLC", false, PLAIN },
+        { "DEBUG HDLC MAYBE", false, PLAIN },
+        { "DEBUG ECHO ON", true, PLAIN }, { "DEBUG ECHO OFF", true, PLAIN }, { "DEBUG ECHO", false, PLAIN },
+        { "DEBUG ECHO MAYBE", false, PLAIN },
+        { "DEBUG FOO ON", false, PLAIN },
+        { "LOG", true, PLAIN }, { "LOG 3", true, PLAIN }, { "LOG 6", false, PLAIN }, { "LOG x", false, PLAIN },
+        /* Frames and bench tools */
+        { "F", true, PLAIN }, { "F 01 3F 00 64", true, PLAIN }, { "F zz", false, PLAIN },
+        { "SEND 01 02", true, PLAIN }, { "SEND", false, PLAIN }, { "SEND zz", false, PLAIN },
+        { "SEND 01", false, PUSH_REFUSED },
+        { ".", true, PLAIN }, { ". 5", true, PLAIN }, { ". 0", false, PLAIN }, { ". 300", false, PLAIN },
+        { ". x", false, PLAIN },
+        { "DECODE 01 3F", true, PLAIN }, { "DECODE", false, PLAIN }, { "DECODE zz", false, PLAIN },
+        { "DUMP", true, RECEIVED }, { "DUMP", true, PLAIN },                /* nothing to dump is an answer */
+        { "CLEAR", true, PLAIN },
+        { "PACKETGEN", true, PLAIN }, { "PACKETGEN", false, PROGRAM },
+        { "RXDMA", true, PLAIN },
+        { "TASK", true, PLAIN },
+        /* Board */
+        { "INFO", true, PLAIN }, { "INFO", true, PROGRAM },
+        { "TZ", true, PLAIN }, { "TZ UTC0", true, PLAIN }, { "TZ DEFAULT", true, PLAIN },
+        { "TZ ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ", false, PLAIN },
+        { "RESET", true, PLAIN },
+        { "DOWNLOAD", true, PLAIN },
+        { "FIRMWARE", true, PLAIN }, { "FIRMWARE SWITCH", true, PLAIN }, { "FIRMWARE NOW", false, PLAIN },
+        { "FIRMWARE SWITCH", false, SLOT_EMPTY }, { "FIRMWARE SWITCH", false, BOOT_REFUSED },
+        { "UPDATE", true, PLAIN },
+        /* Refusals that come from under the command. */
+        { "WIFI SCAN", false, SCAN_FAILS },
+        { "BAUD 307200", false, NO_STORE },        /* the clock runs at it, but it is not stored */
+        { "CORES LINE1", false, NO_STORE },
+        { "TZ UTC0", false, NO_STORE },
+        { "UPDATE CHECK", true, WIFI_UP }, { "UPDATE CHECK", false, PLAIN }, { "UPDATE CHECK", false, NO_TASK_MEMORY },
+        { "UPDATE GET", true, WIFI_UP }, { "UPDATE GET", false, PLAIN }, { "UPDATE GET", false, NO_TASK_MEMORY },
+        { "UPDATE NOW", false, PLAIN },
+        { "CORES", true, PLAIN }, { "CORES LINE1", true, PLAIN }, { "CORES DEFAULT", true, PLAIN },
+        { "CORES BOTH", false, PLAIN },
+        { "BLINK", true, PLAIN }, { "BLINK FAST", true, PLAIN }, { "BLINK ON", true, PLAIN }, { "BLINK OFF", true, PLAIN },
+        { "BLINK MAYBE", false, PLAIN },
+    };
+    uint8_t log_level = g_console_out_log_level;
+    int restarts = ESP.restarts;
+    int usb_restart_mode = stub_usb_restart_mode;
+    int button = stub_pin_input[BOARD_PIN_BUTTON];
+
+    /* FIRMWARE SWITCH must know which slot this firmware runs from: the board file is started,
+     * as the sketch does at power-up, with the button not held. */
+    stub_pin_input[BOARD_PIN_BUTTON] = 1;
+    stub_ota = StubOta();
+    board_start(BOARD_FW_HDLCGW, "test");
+
+    for (size_t i = 0; i < sizeof CASES / sizeof CASES[0]; i++)
+    {
+        fresh();
+        cli_set_advanced(false);
+        stub_console_in_reply = false;
+        hd_wifi_setup_ok = true;
+        hd_push_rc = 0;
+        WiFi.reset();
+        stub_ota = StubOta();
+        stub_last_task.fail = false;
+        stub_nvs_refuse_writes = false;
+        switch (CASES[i].with)
+        {
+        case SCAN_FAILS:
+            hd_wifi_scan_ok = false;
+            break;
+        case NO_STORE:
+            stub_nvs_refuse_writes = true;
+            break;
+        case STORE_REFUSED:
+            hd_wifi_rc = -1;
+            break;
+        case PASS_REFUSED:
+            hd_wifi_pass_rc = -1;
+            break;
+        case PUSH_REFUSED:
+            hd_push_rc = -1;
+            break;
+        case JOINS:
+            hd_wifi_join_ok = true;
+            hd_wifi_summary.wifi_on = true;
+            break;
+        case NO_CONSOLE:
+            hd_wifi_setup_ok = false;
+            break;
+        case PROGRAM:
+            stub_console_in_reply = true;
+            break;
+        case WIFI_UP:
+            WiFi.status_value = WL_CONNECTED;
+            break;
+        case NO_TASK_MEMORY:
+            WiFi.status_value = WL_CONNECTED;
+            stub_last_task.fail = true;
+            break;
+        case SLOT_EMPTY:
+            stub_ota.has_fw[1] = false;
+            break;
+        case BOOT_REFUSED:
+            stub_ota.set_boot_rc = ESP_FAIL;
+            break;
+        case RECEIVED:
+            hd_last_len = 6;
+            memset(hd_last, 0, 6);
+            hd_bad_count = 1;
+            hd_bad_len[0] = 6;
+            memset(hd_bad[0], 0, 6);
+            ring_buffer_write(&g_rx_buffer, 0x41);
+            break;
+        default:
+            break;
+        }
+
+        int made = stub_last_task.made;
+        bool got = carried_out(CASES[i].line);
+        if (got != CASES[i].carried_out)
+        {
+            printf("  line '%s' (case %u, stand-ins %d): carried out=%d, expected %d (%s)\n", CASES[i].line,
+                   (unsigned)i, CASES[i].with, (int)got, (int)CASES[i].carried_out, stub_console_text());
+        }
+        CHECK(got == CASES[i].carried_out);
+        if (stub_last_task.made != made)
+        {
+            stub_last_task.fn(NULL);   /* UPDATE made its task: run it to its end, so none is left running */
+        }
+    }
+
+    /* Put back what the lines and this test changed. */
+    fresh();
+    cli_set_advanced(false);
+    stub_console_in_reply = false;
+    hd_wifi_setup_ok = true;
+    hd_push_rc = 0;
+    WiFi.reset();
+    stub_ota = StubOta();
+    stub_last_task.fail = false;
+    stub_nvs_refuse_writes = false;
+    g_console_out_log_level = log_level;
+    ESP.restarts = restarts;
+    stub_usb_restart_mode = usb_restart_mode;
+    stub_pin_input[BOARD_PIN_BUTTON] = button;
+}
+
 int main(void)
 {
     printf("[hd_commands]\n");
@@ -510,6 +749,7 @@ int main(void)
     help_and_short_forms();
     person_and_program();
     update_rows();
+    outcome_of_every_command();
     CHECK_EQ(stub_nvs_open_handles(), 0);
     CHECK(stub_heap_guards_ok());
     TEST_DONE();

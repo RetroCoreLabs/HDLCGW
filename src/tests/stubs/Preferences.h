@@ -43,6 +43,9 @@ private:
     char _ns[16];
 };
 
+/** Test control: true makes every write fail (answer 0 bytes), as a full or broken store does.
+ *  Reading still works. A test that sets it puts it back to false. */
+extern bool stub_nvs_refuse_writes;
 /** Test control: forget everything stored. */
 void stub_nvs_erase_all(void);
 /** Test control: how many handles are open right now (a leak shows as more than 0). */

@@ -671,12 +671,33 @@ static void wifi_scan_and_show_commands(void)
 {
     ask_reset();
     g_said.clear();
-    board_wifi_scan(say_text);
+    CHECK(board_wifi_scan(say_text));                        /* the scan ran */
     CHECK(has(g_said, "Strong_Net"));
     CHECK(has(g_said, "Open Cafe"));
     CHECK(has(g_said, "open"));
     CHECK(has(g_said, "secured"));
     CHECK_EQ(stub_nvs_open_handles(), 0);
+    /* What WIFI SCAN tells its command: false when the scan could not be done (the command is
+     * then marked as failed), true when it ran, also when it found nothing. */
+    ask_reset();
+    g_said.clear();
+    WiFi.scan_dies = true;
+    CHECK(!board_wifi_scan(say_text));
+    CHECK(has(g_said, "The scan stopped before it finished. Try again."));
+    ask_reset();
+    g_said.clear();
+    WiFi.mode = WIFI_OFF;
+    WiFi.enable_sta_ok = 0;
+    CHECK(!board_wifi_scan(say_text));
+    CHECK(has(g_said, "The WiFi radio could not be switched on, so nothing was scanned."));
+    ask_reset();
+    g_said.clear();
+    WiFi.net_count = 0;
+    CHECK(board_wifi_scan(say_text));
+    CHECK(has(g_said, "No networks found"));
+    CHECK(!board_wifi_scan(NULL));
+    ask_reset();
+    g_said.clear();
     /* WIFI SHOW: name and password; and when none is stored, a line saying so. */
     g_said.clear();
     board_wifi_show(say_text);

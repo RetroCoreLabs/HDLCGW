@@ -62,7 +62,13 @@ static void out_print(void *ctx, const char *text)
 }
 
 /** @brief A call with only the print function set, for code that has no call of its own. */
-static const CliCall OUT_CALL = { NULL, NULL, out_print, 0 };
+/* Set by a command that was NOT carried out (cli_fail(&OUT_CALL) next to the text that says
+ * why, and the engine for a line no command fits). commands_run() clears it before the line;
+ * commands_process() returns it, and a COMMAND control frame's reply carries it as its ERROR
+ * flag. */
+static bool g_line_failed = false;
+
+static const CliCall OUT_CALL = { NULL, NULL, out_print, 0, &g_line_failed };
 
 /** @brief Whether the line being run was typed in the full view (commands_run sets it): the
  *         view belongs to the user who typed the line, and each telnet user has their own. */
@@ -90,7 +96,10 @@ static bool set_bit_rate(uint32_t rate)
     spi_tx_task_set_bit_rate(rate);
     if (board_set_rate(rate) != 0)
     {
+        /* The clock runs at the new rate, but the next start will not have it: the command
+         * was only half carried out, and a program must know. */
         console_out_println("Rate set, but could not be stored.");
+        cli_fail(&OUT_CALL);
     }
     return true;
 }
@@ -112,6 +121,7 @@ static void handle_tz(const CliCall *, const char *args)
         {
             console_out_printf("The zone could not be stored (at most %u characters).\r\n",
                                (unsigned)(BOARD_TZ_SIZE - 1u));
+            cli_fail(&OUT_CALL);
             return;
         }
     }
@@ -166,6 +176,7 @@ static void handle_baud(const CliCall *, const char *args)
         {
             console_out_println("Not a number, MAX, DEFAULT or HELP.");
             baud_help(&OUT_CALL);
+            cli_fail(&OUT_CALL);
             return;
         }
         rate = (uint32_t)value;
@@ -173,6 +184,10 @@ static void handle_baud(const CliCall *, const char *args)
     if (set_bit_rate(rate))
     {
         console_out_printf("Baud rate set to %u\r\n", (unsigned)spi_tx_task_bit_rate());
+    }
+    else
+    {
+        cli_fail(&OUT_CALL);   /* set_bit_rate said why */
     }
 }
 
@@ -199,6 +214,7 @@ static void handle_clock(const CliCall *, const char *args)
     else
     {
         console_out_println("Usage: CLOCK ON|OFF");
+        cli_fail(&OUT_CALL);
     }
 }
 
@@ -216,11 +232,13 @@ static void handle_cores(const CliCall *, const char *args)
         if (mode == -1 && strcasecmp(args, "DEFAULT") != 0)
         {
             console_out_println("Usage: CORES [FLOAT|LINE1|LINE0|DEFAULT]");
+            cli_fail(&OUT_CALL);
             return;
         }
         if (board_set_cores(mode) != 0)
         {
             console_out_println("Could not store the core setting.");
+            cli_fail(&OUT_CALL);
             return;
         }
     }
@@ -245,6 +263,7 @@ static void handle_task(const CliCall *, const char *args)
     if (status == NULL)
     {
         console_out_println("Out of memory");
+        cli_fail(&OUT_CALL);
         return;
     }
     configRUN_TIME_COUNTER_TYPE total = 0;
@@ -552,6 +571,7 @@ static void handle_log(const CliCall *, const char *args)
         if (end == args || *end != '\0' || value > CONTROL_FRAME_LOG_TRACE)
         {
             console_out_println("Usage: LOG [0..5]");
+            cli_fail(&OUT_CALL);
             return;
         }
         g_console_out_log_level = (uint8_t)value;
@@ -582,11 +602,13 @@ static void handle_firmware(const CliCall *, const char *args)
     if (strcasecmp(args, "SWITCH") != 0)
     {
         console_out_println("Usage: FIRMWARE [SWITCH]");
+        cli_fail(&OUT_CALL);
         return;
     }
     if (board_firmware_switch(text, sizeof text) != 0)
     {
         console_out_printf("%s", text);
+        cli_fail(&OUT_CALL);   /* board_firmware_switch said why */
         return;
     }
     console_out_printf("%s", text);
@@ -692,6 +714,7 @@ static void handle_inspect(const CliCall *, const char *args)
             if (end == rest || *end != '\0' || value > 3u)
             {
                 console_out_println("Use INSPECT BAD [0..3], 0 = newest.");
+                cli_fail(&OUT_CALL);
                 return;
             }
             index = (int)value;
@@ -747,11 +770,13 @@ static void handle_node(const CliCall *, const char *args)
     if (end == args || *end != '\0' || value == 0 || value > 65535u)
     {
         console_out_println("NODE takes a number from 1 to 65535.");
+        cli_fail(&OUT_CALL);
         return;
     }
     if (settings_set_node((uint16_t)value) != 0)
     {
         console_out_println("Could not store the node number.");
+        cli_fail(&OUT_CALL);
         return;
     }
     console_out_printf("Node number %u stored; RESET to use it.\r\n", (unsigned)value);
@@ -781,6 +806,7 @@ static void handle_link(const CliCall *, const char *args)
 {
     (void)args;
     console_out_println("Usage: LINK START|STOP");
+    cli_fail(&OUT_CALL);
 }
 
 /**
@@ -797,6 +823,7 @@ static void handle_reach(const CliCall *, const char *args)
     if (!st.up || st.peer_node < 0)
     {
         console_out_println("The link is not up (or the peer is not known yet); nothing sent.");
+        cli_fail(&OUT_CALL);
         return;
     }
     node_task_request_reach();
@@ -845,15 +872,18 @@ static void term_cmd_connect(const CliCall *, const char *args)
     if (args == NULL || *args == '\0')
     {
         console_out_println("Usage: TERM CONNECT <system number or alias>, e.g. TERM CONNECT 100");
+        cli_fail(&OUT_CALL);
     }
     else if (int rc = term_open(TERM_CONSOLE_SLOT, args, NULL); rc == -2)
     {
         console_out_printf("%s is not a system number, and not an alias (ALIAS lists them).\r\n",
                            args);
+        cli_fail(&OUT_CALL);
     }
     else if (rc != 0)
     {
         console_out_println("Not started: a session is open, or the name is too long.");
+        cli_fail(&OUT_CALL);
     }
     else
     {
@@ -883,6 +913,7 @@ static void term_cmd_type(const CliCall *, const char *args)
     if (took < 0)
     {
         console_out_println("No session open.");
+        cli_fail(&OUT_CALL);
     }
     else
     {
@@ -970,6 +1001,7 @@ static void wifi_ssid(const CliCall *, const char *args)
     if (board_set_wifi_ssid((args != NULL) ? args : "") != 0)
     {
         console_out_println("Not stored: 1 to 32 characters.");
+        cli_fail(&OUT_CALL);
         return;
     }
     console_out_println("Network name stored; WIFI CONNECT to use it.");
@@ -985,6 +1017,7 @@ static void wifi_pass(const CliCall *, const char *args)
     if (board_set_wifi_pass((args != NULL) ? args : "") != 0)
     {
         console_out_println("Not stored: at most 64 characters.");
+        cli_fail(&OUT_CALL);
         return;
     }
     console_out_println("Password stored (not shown); WIFI CONNECT to use it.");
@@ -994,7 +1027,10 @@ static void wifi_pass(const CliCall *, const char *args)
 static void wifi_scan(const CliCall *, const char *args)
 {
     (void)args;
-    board_wifi_scan(console_out_print);
+    if (!board_wifi_scan(console_out_print))
+    {
+        cli_fail(&OUT_CALL);   /* the scan said why it could not be done */
+    }
 }
 
 /**
@@ -1009,6 +1045,7 @@ static void wifi_setup(const CliCall *, const char *args)
     {
         console_out_println("WIFI SETUP asks questions: open the USB text console "
                             "(ESC ESC ESC) and type it there.");
+        cli_fail(&OUT_CALL);
     }
 }
 
@@ -1045,6 +1082,7 @@ static void wifi_join(const CliCall *, const char *args)
     if (args == NULL || *args == '\0')
     {
         console_out_println("WIFI JOIN <name> <password> (a name with spaces: use SETUP)");
+        cli_fail(&OUT_CALL);
         return;
     }
     while (args[n] != '\0' && args[n] != ' ' && n + 1u < sizeof name)
@@ -1057,6 +1095,7 @@ static void wifi_join(const CliCall *, const char *args)
     {
         /* Longer than a name may be: refused here, or its tail would become the password. */
         console_out_println("Not stored: the name must be 1 to 32 characters.");
+        cli_fail(&OUT_CALL);
         return;
     }
     args += n;
@@ -1067,11 +1106,13 @@ static void wifi_join(const CliCall *, const char *args)
     if (board_set_wifi_ssid(name) != 0)
     {
         console_out_println("Not stored: the name must be 1 to 32 characters.");
+        cli_fail(&OUT_CALL);
         return;
     }
     if (board_set_wifi_pass(args) != 0)
     {
         console_out_println("Not stored: the password is at most 64 characters.");
+        cli_fail(&OUT_CALL);
         return;
     }
     telnet_task_reconnect();
@@ -1090,8 +1131,15 @@ static void alias_read(const CliCall *, const char *args)
 /** @brief ALIAS DEL <name>: remove a name set by hand. @param[in] args  The name, or NULL. */
 static void alias_del(const CliCall *, const char *args)
 {
-    console_out_printf("%s\r\n", (settings_alias_delete((args != NULL) ? args : "") == 0) ? "Deleted."
-                                                                                            : "No such alias.");
+    if (settings_alias_delete((args != NULL) ? args : "") == 0)
+    {
+        console_out_println("Deleted.");
+    }
+    else
+    {
+        console_out_println("No such alias.");
+        cli_fail(&OUT_CALL);
+    }
 }
 
 /**
@@ -1113,6 +1161,7 @@ static void handle_alias(const CliCall *, const char *args)
             if (text == NULL)
             {
                 console_out_println("No memory for the list.");
+                cli_fail(&OUT_CALL);
                 return;
             }
         }
@@ -1139,6 +1188,7 @@ static void handle_alias(const CliCall *, const char *args)
         || no > 65535ul)
     {
         console_out_println("Usage: ALIAS <name> <system number>, e.g. ALIAS D102 102");
+        cli_fail(&OUT_CALL);
         return;
     }
     memcpy(name, args, len);
@@ -1146,6 +1196,7 @@ static void handle_alias(const CliCall *, const char *args)
     if (settings_alias_set(name, (uint16_t)no) != 0)
     {
         console_out_println("Not stored: a name of only digits, a full list, or a write error.");
+        cli_fail(&OUT_CALL);
         return;
     }
     console_out_printf("%s = system %lu stored.\r\n", name, no);
@@ -1165,11 +1216,13 @@ static void handle_ttyp(const CliCall *, const char *args)
         if (end == args || *end != '\0' || v > 65535u)
         {
             console_out_println("Usage: TTYP [0..65535]");
+            cli_fail(&OUT_CALL);
             return;
         }
         if (settings_set_ttyp((uint16_t)v) != 0)
         {
             console_out_println("Could not store the terminal type.");
+            cli_fail(&OUT_CALL);
             return;
         }
     }
@@ -1198,11 +1251,13 @@ static void handle_parity(const CliCall *, const char *args)
         else
         {
             console_out_println("Usage: PARITY [ON|OFF]");
+            cli_fail(&OUT_CALL);
             return;
         }
         if (settings_set_parity(on) != 0)
         {
             console_out_println("Could not store the parity choice.");
+            cli_fail(&OUT_CALL);
             return;
         }
     }
@@ -1375,6 +1430,7 @@ static void handle_advanced(const CliCall *, const char *args)
     if (on == -2)
     {
         console_out_println("ADVANCED ON or ADVANCED OFF");
+        cli_fail(&OUT_CALL);
         return;
     }
     if (on >= 0)
@@ -1579,7 +1635,7 @@ static void handle_help(const CliCall *call, const char *args)
 
 bool commands_has(const char *line, uint8_t rights)
 {
-    CliCall call = { &OWN_SET, NULL, NULL, rights };
+    CliCall call = { &OWN_SET, NULL, NULL, rights, NULL };
     const CliCommand *c;
     size_t len = 0;
 
@@ -1604,15 +1660,17 @@ bool commands_has(const char *line, uint8_t rights)
 
 void commands_run(const char *line, uint8_t rights)
 {
-    CliCall call = { &OWN_SET, NULL, out_print, rights };
+    CliCall call = { &OWN_SET, NULL, out_print, rights, &g_line_failed };
 
     g_run_full = (rights & CLI_CALL_FULL) != 0u;
+    g_line_failed = false;
     (void)cli_run(&call, line);
 }
 
-void commands_process(char *line)
+bool commands_process(char *line)
 {
     /* A COMMAND control frame: the PC program on the USB cable is the administrator on the
      * local console. Its view is the one this list's own ADVANCED row set. */
     commands_run(line, (uint8_t)(CLI_CALL_ADMIN | CLI_CALL_LOCAL | (cli_advanced() ? CLI_CALL_FULL : 0u)));
+    return !g_line_failed;
 }

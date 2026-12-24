@@ -185,8 +185,8 @@ static void handle_control_command(const control_frame *cf)
     g_input[cf->payload_len] = '\0';
 
     console_out_reply_begin(cf->id);
-    commands_process(g_input);
-    console_out_reply_end(false);
+    /* The reply's ERROR flag says whether the line was carried out (commands.h). */
+    console_out_reply_end(!commands_process(g_input));
 }
 
 /**
@@ -344,7 +344,7 @@ static void handle_debug_input(char c)
         if (g_input_pos > 0)
         {
             g_input[g_input_pos] = '\0';
-            commands_process(g_input);
+            (void)commands_process(g_input);   /* a person reads the answer */
             g_input_pos = 0;
         }
         if (g_console_mode == CONSOLE_DEBUG)

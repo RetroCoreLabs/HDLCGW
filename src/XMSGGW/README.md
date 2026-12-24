@@ -329,6 +329,9 @@ whole list the same way for every console place:
 
 `HELP`, `INFO` and `EXIT` are the shared console's own. COMMAND control frames from a host
 program still run the table below directly, `INFO` included.
+The last REPLY frame of a command has the ERROR flag when the line was not carried out (no such
+command, a wrong argument, something refused, a thing that did not work), as in HDLCGW; a
+program reads the flag, not the words.
 
 | Command | What it does |
 |---|---|

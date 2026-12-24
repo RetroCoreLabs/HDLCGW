@@ -18,6 +18,10 @@ uint32_t g_line_rate = 38400;
 bool g_clock_on = true;
 uint32_t g_set_rate_calls = 0;
 int g_board_rate_rc = 0;       /* what board_set_rate answers */
+bool g_wifi_scan_ok = true;    /* false: board_wifi_scan says the scan could not be done */
+int g_cores_rc = 0;            /* not 0: board_set_cores answers it (the store failed) */
+int g_wifi_ssid_rc = 0;        /* not 0: board_set_wifi_ssid answers it (the store failed) */
+int g_firmware_switch_rc = 0;  /* not 0: board_firmware_switch refuses and answers it */
 uint32_t g_board_rate = 0;
 char g_tz[BOARD_TZ_SIZE] = "";
 node_status g_node;
@@ -63,6 +67,7 @@ int board_cores_active(void) { return g_cores_active; }
 int board_set_cores(int m)
 {
     if (m != -1 && (m < 0 || m >= CORES_MODES)) return -1;
+    if (g_cores_rc != 0) return g_cores_rc;
     g_cores_stored = (m == -1) ? BOARD_CORES_DEFAULT : m;
     return 0;
 }
@@ -87,6 +92,7 @@ int board_wifi(char *ssid, char *pass)
 int board_set_wifi_ssid(const char *s)
 {
     if (strlen(s) < 1 || strlen(s) > 32) return -1;
+    if (g_wifi_ssid_rc != 0) return g_wifi_ssid_rc;
     snprintf(g_ssid, sizeof g_ssid, "%s", s);
     return 0;
 }
@@ -96,13 +102,18 @@ int board_set_wifi_pass(const char *p)
     snprintf(g_pass, sizeof g_pass, "%s", p);
     return 0;
 }
-void board_wifi_scan(void (*print)(const char *)) { print("SCAN-LIST\r\n"); }
+bool board_wifi_scan(void (*print)(const char *)) { print("SCAN-LIST\r\n"); return g_wifi_scan_ok; }
 void board_wifi_show(void (*print)(const char *)) { print("SHOW-WIFI\r\n"); }
 void board_print_restart(void (*print)(const char *)) { print("restart-info\r\n"); }
 void board_print_hardware(void (*print)(const char *)) { print("hardware-info\r\n"); }
 void board_print_time(void (*print)(const char *)) { print("time-info\r\n"); }
 void board_firmware_report(char *out, size_t cap) { snprintf(out, cap, "slots-report\r\n"); }
-int board_firmware_switch(char *out, size_t cap) { snprintf(out, cap, "switching\r\n"); return 0; }
+int board_firmware_switch(char *out, size_t cap)
+{
+    if (g_firmware_switch_rc != 0) { snprintf(out, cap, "not switching\r\n"); return g_firmware_switch_rc; }
+    snprintf(out, cap, "switching\r\n");
+    return 0;
+}
 /* UPDATE (common/update.h; the real file is tested in test_update.cpp): the rows are found
  * and say that they ran. */
 #include "update.h"

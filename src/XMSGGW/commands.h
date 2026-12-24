@@ -24,8 +24,12 @@
  * a message for an unknown command.
  *
  * @param[in,out] line  NUL-terminated line. Not changed.
+ * @return true when the line was carried out (or asked for help, or was empty); false when it
+ *         was not: no such command, a wrong argument, something refused, a thing that did not
+ *         work. The text says why to a person; a COMMAND control frame's reply carries this
+ *         as its ERROR flag, so a program need not read the text (libhdlc control-frames.md).
  */
-void commands_process(char *line);
+bool commands_process(char *line);
 
 /**
  * @brief The gateway's own commands (STATUS, WIFI, BAUD, LINK ...) as one table of the command

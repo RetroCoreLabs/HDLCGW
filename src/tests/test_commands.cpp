@@ -59,6 +59,16 @@ static const char *say(const char *line)
 
 static bool has(const char *hay, const char *needle) { return strstr(hay, needle) != NULL; }
 
+/* Run one line and say whether it was carried out: what a COMMAND control frame's reply
+ * carries as its ERROR flag (commands.h). */
+static bool carried_out(const char *line)
+{
+    char buf[256];
+    snprintf(buf, sizeof buf, "%s", line);
+    stub_console_clear();
+    return commands_process(buf);
+}
+
 /* ---------------------------------------------------------------- tests */
 
 static void unknown_and_empty(void)
@@ -768,6 +778,208 @@ static void status_and_views(void)
     CHECK(has(say("WIFI SETU"), "Type SETUP in full"));
 }
 
+/* Whether a line was carried out, for every row of the command table and every sub-command
+ * row: at least one line that is carried out, and one line for each way the handler refuses.
+ * The answer is what a COMMAND control frame's reply carries as its ERROR flag. The lines run in
+ * the order written: ALIAS DEL deletes what the line before it stored, and the second
+ * TERM CONNECT finds the first one's session. Not in the table, because nothing here can make
+ * it happen: no memory for TASK's list or ALIAS's list, a node number, terminal type or parity
+ * choice that cannot be stored, and TERM TYPE into an open session (a session is opened by the
+ * task that keeps the link, which does not run here; test_term.cpp has it). */
+static void outcome_of_every_command(void)
+{
+    /* What the stand-ins are set to before the line runs. */
+    enum
+    {
+        PLAIN,            /* a board just started: no node number, the link down */
+        NO_CONSOLE,       /* the text console is not open: nobody can answer SETUP's questions */
+        LINK_UP,          /* the link is up and the far end is known */
+        CORES_REFUSED,    /* the core setting cannot be stored */
+        SSID_REFUSED,     /* the network name cannot be stored */
+        SWITCH_REFUSED,   /* the board file refuses to switch firmware */
+        SCAN_FAILS,       /* the WiFi radio does not do the scan */
+        RATE_NOT_STORED,  /* the board file cannot store the line rate */
+        NO_STORE          /* the settings store takes no write */
+    };
+    static const struct
+    {
+        const char *line;
+        bool carried_out;
+        int with;
+    } CASES[] = {
+        /* Refusals that come from under the command. */
+        { "WIFI SCAN", false, SCAN_FAILS },
+        { "BAUD 307200", false, RATE_NOT_STORED },   /* the clock runs at it, but it is not stored */
+        { "ALIAS DEL NOSUCH", false, PLAIN },
+        { "NODE 210", false, NO_STORE }, { "TTYP 3", false, NO_STORE }, { "PARITY ON", false, NO_STORE },
+        { "ALIAS D102 102", false, NO_STORE },
+        /* The engine's own answers. */
+        { "NOSUCH", false, PLAIN }, { "HELP", true, PLAIN }, { "", true, PLAIN }, { "BAUD ?", true, PLAIN },
+        /* Start here */
+        { "SETUP", true, PLAIN }, { "SETUP", false, NO_CONSOLE },
+        { "STATUS", true, PLAIN },
+        { "HELP ALL", true, PLAIN },
+        { "ADVANCED", true, PLAIN }, { "ADVANCED ON", true, PLAIN }, { "ADVANCED OFF", true, PLAIN },
+        { "ADVANCED MAYBE", false, PLAIN },
+        { "EXIT", true, PLAIN },
+        /* Node and link */
+        { "NODE", true, PLAIN }, { "NODE 210", true, PLAIN }, { "NODE 0", false, PLAIN }, { "NODE abc", false, PLAIN },
+        { "LINK START", true, PLAIN }, { "LINK STOP", true, PLAIN },
+        { "LINK", false, PLAIN },                                          /* START or STOP is missing */
+        { "LINK RESTART", false, PLAIN },
+        { "REACH", true, LINK_UP }, { "REACH", false, PLAIN },
+        { "STAT", true, PLAIN }, { "STAT LINE", true, PLAIN }, { "STAT LINK", true, PLAIN }, { "STAT USB", true, PLAIN },
+        { "STAT WIFI", true, PLAIN }, { "STAT TASK", true, PLAIN }, { "STAT ALL", true, PLAIN }, { "STAT RAW", true, PLAIN },
+        { "STAT NOPE", false, PLAIN },
+        { "ALIAS", true, PLAIN }, { "ALIAS D102 102", true, PLAIN },
+        { "ALIAS D102", false, PLAIN },                                    /* no system number */
+        { "ALIAS 102 5", false, PLAIN },                                   /* a name of only digits is not stored */
+        { "ALIAS DEL D102", true, PLAIN }, { "ALIAS READ", true, PLAIN },
+        /* WiFi and terminals */
+        { "WIFI", true, PLAIN },
+        { "WIFI JOIN Home pw", true, PLAIN },
+        { "WIFI JOIN", false, PLAIN },                                      /* no name */
+        { "WIFI JOIN ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGH pw", false, PLAIN }, /* the name is too long */
+        { "WIFI JOIN Home pw", false, SSID_REFUSED },                       /* the name is not stored */
+        { "WIFI JOIN Home 01234567890123456789012345678901234567890123456789012345678901234", false, PLAIN },
+        { "WIFI SETUP", true, PLAIN }, { "WIFI SETUP", false, NO_CONSOLE },
+        { "WIFI SCAN", true, PLAIN }, { "WIFI STATUS", true, PLAIN }, { "WIFI CONNECT", true, PLAIN },
+        { "WIFI SHOW", true, PLAIN },
+        { "WIFI SSID Home", true, PLAIN }, { "WIFI SSID", false, PLAIN },
+        { "WIFI PASS secret", true, PLAIN },
+        { "WIFI PASS 01234567890123456789012345678901234567890123456789012345678901234", false, PLAIN },
+        { "WIFI NONSENSE", false, PLAIN },
+        { "TERM", true, PLAIN },
+        { "TERM CONNECT", false, PLAIN }, { "TERM CONNECT NOSUCH", false, PLAIN },
+        { "TERM CONNECT 100", true, PLAIN },
+        { "TERM CONNECT 101", false, PLAIN },                               /* one is asked for already */
+        { "TERM TYPE hello", false, PLAIN },                                /* no session is open */
+        { "TERM SHOW", true, PLAIN }, { "TERM STATUS", true, PLAIN }, { "TERM HANGUP", true, PLAIN },
+        { "TERM FLY", false, PLAIN },
+        { "TTYP", true, PLAIN }, { "TTYP 93", true, PLAIN }, { "TTYP x", false, PLAIN }, { "TTYP 65536", false, PLAIN },
+        { "PARITY", true, PLAIN }, { "PARITY OFF", true, PLAIN }, { "PARITY ON", true, PLAIN },
+        { "PARITY MAYBE", false, PLAIN },
+        /* Line */
+        { "BAUD", true, PLAIN }, { "BAUD 307200", true, PLAIN }, { "BAUD MAX", true, PLAIN }, { "BAUD DEFAULT", true, PLAIN },
+        { "BAUD HELP", true, PLAIN },
+        { "BAUD abc", false, PLAIN }, { "BAUD 9599", false, PLAIN },
+        { "CLOCK", true, PLAIN }, { "CLOCK OFF", true, PLAIN }, { "CLOCK ON", true, PLAIN }, { "CLOCK MAYBE", false, PLAIN },
+        { "INSPECT", true, PLAIN }, { "INSPECT BAD", true, PLAIN },         /* nothing to show yet is an answer */
+        { "INSPECT BAD 4", false, PLAIN }, { "INSPECT BAD x", false, PLAIN },
+        { "LOG", true, PLAIN }, { "LOG 3", true, PLAIN }, { "LOG 6", false, PLAIN }, { "LOG x", false, PLAIN },
+        /* Board */
+        { "INFO", true, PLAIN },
+        { "TZ", true, PLAIN }, { "TZ UTC0", true, PLAIN }, { "TZ DEFAULT", true, PLAIN },
+        { "TZ YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY", false, PLAIN },
+        { "RESET", true, PLAIN },
+        { "DOWNLOAD", true, PLAIN },
+        { "FIRMWARE", true, PLAIN }, { "FIRMWARE SWITCH", true, PLAIN }, { "FIRMWARE NOW", false, PLAIN },
+        { "FIRMWARE SWITCH", false, SWITCH_REFUSED },
+        { "UPDATE", true, PLAIN }, { "UPDATE CHECK", true, PLAIN }, { "UPDATE GET", true, PLAIN },
+        { "UPDATE NOW", false, PLAIN },
+        { "CORES", true, PLAIN }, { "CORES LINE1", true, PLAIN }, { "CORES DEFAULT", true, PLAIN },
+        { "CORES BOTH", false, PLAIN }, { "CORES LINE1", false, CORES_REFUSED },
+        { "TASK", true, PLAIN },
+    };
+    /* What the lines change, kept to be put back. */
+    uint32_t line_rate = g_line_rate, board_rate = g_board_rate, set_rate_calls = g_set_rate_calls;
+    bool clock_on = g_clock_on;
+    node_status node = g_node;
+    telnet_task_stats tel = g_tel;
+    int restarts = g_restarts, restarts_download = g_restarts_download;
+    int start = g_start, stop = g_stop, reach = g_reach, reconnect = g_reconnect;
+    int cores_stored = g_cores_stored, cores_active = g_cores_active;
+    uint8_t log_level = g_console_out_log_level;
+    console_mode mode = g_console_mode;
+    char tz_text[BOARD_TZ_SIZE], ssid[BOARD_SSID_SIZE], pass[BOARD_PASS_SIZE];
+    memcpy(tz_text, g_tz, sizeof tz_text);
+    memcpy(ssid, g_ssid, sizeof ssid);
+    memcpy(pass, g_pass, sizeof pass);
+
+    stub_nvs_erase_all();
+    cli_set_advanced(false);
+    for (size_t i = 0; i < sizeof CASES / sizeof CASES[0]; i++)
+    {
+        memset(&g_node, 0, sizeof g_node);
+        g_node.peer_node = -1;
+        g_wifi_setup_ok = true;
+        g_cores_rc = 0;
+        g_wifi_ssid_rc = 0;
+        g_firmware_switch_rc = 0;
+        g_wifi_scan_ok = true;
+        g_board_rate_rc = 0;
+        stub_nvs_refuse_writes = false;
+        switch (CASES[i].with)
+        {
+        case SCAN_FAILS:
+            g_wifi_scan_ok = false;
+            break;
+        case RATE_NOT_STORED:
+            g_board_rate_rc = -1;
+            break;
+        case NO_STORE:
+            stub_nvs_refuse_writes = true;
+            break;
+        case NO_CONSOLE:
+            g_wifi_setup_ok = false;
+            break;
+        case LINK_UP:
+            g_node.up = true;
+            g_node.peer_node = 100;
+            break;
+        case CORES_REFUSED:
+            g_cores_rc = -1;
+            break;
+        case SSID_REFUSED:
+            g_wifi_ssid_rc = -1;
+            break;
+        case SWITCH_REFUSED:
+            g_firmware_switch_rc = -1;
+            break;
+        default:
+            break;
+        }
+
+        bool got = carried_out(CASES[i].line);
+        if (got != CASES[i].carried_out)
+        {
+            printf("  line '%s' (case %u, stand-ins %d): carried out=%d, expected %d (%s)\n", CASES[i].line,
+                   (unsigned)i, CASES[i].with, (int)got, (int)CASES[i].carried_out, stub_console_text());
+        }
+        CHECK(got == CASES[i].carried_out);
+    }
+
+    /* Put back what the lines and this test changed. */
+    g_wifi_setup_ok = true;
+    g_cores_rc = 0;
+    g_wifi_ssid_rc = 0;
+    g_firmware_switch_rc = 0;
+    g_wifi_scan_ok = true;
+    g_board_rate_rc = 0;
+    stub_nvs_refuse_writes = false;
+    g_line_rate = line_rate;
+    g_board_rate = board_rate;
+    g_set_rate_calls = set_rate_calls;
+    g_clock_on = clock_on;
+    g_node = node;
+    g_tel = tel;
+    g_restarts = restarts;
+    g_restarts_download = restarts_download;
+    g_start = start;
+    g_stop = stop;
+    g_reach = reach;
+    g_reconnect = reconnect;
+    g_cores_stored = cores_stored;
+    g_cores_active = cores_active;
+    g_console_out_log_level = log_level;
+    g_console_mode = mode;
+    memcpy(g_tz, tz_text, sizeof tz_text);
+    memcpy(g_ssid, ssid, sizeof ssid);
+    memcpy(g_pass, pass, sizeof pass);
+    cli_set_advanced(false);
+    stub_nvs_erase_all();
+}
+
 int main(void)
 {
     printf("[commands]\n");
@@ -789,6 +1001,7 @@ int main(void)
     shared_table();
     extra_spaces();
     status_and_views();
+    outcome_of_every_command();
     CHECK_EQ(stub_sem_held_count(), 0);
     CHECK_EQ(stub_nvs_open_handles(), 0);
     TEST_DONE();

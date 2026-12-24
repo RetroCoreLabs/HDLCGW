@@ -1168,9 +1168,9 @@ static void scan_print(const char *text)
     console_out_printf("%s", text);
 }
 
-void wifi_task_scan(void)
+bool wifi_task_scan(void)
 {
-    board_wifi_scan(scan_print);   /* shared with XMSGGW's WIFI SCAN */
+    return board_wifi_scan(scan_print);   /* shared with XMSGGW's WIFI SCAN */
 }
 
 void wifi_task_show(void)

@@ -94,7 +94,12 @@ static void out_print(void *ctx, const char *text)
 
 /** @brief A call with only the print function set, for the engine's layout helpers
  *         (cli_field, cli_heading) in code that has no call of its own. Const: no RAM. */
-static const CliCall OUT_CALL = { NULL, NULL, out_print, 0 };
+/* Set by a command that was NOT carried out (cli_fail(&OUT_CALL) next to the text that says
+ * why, and the engine for a line no command fits). commands_process() clears it before the
+ * line and returns it; a COMMAND control frame's reply carries it as its ERROR flag. */
+static bool g_line_failed = false;
+
+static const CliCall OUT_CALL = { NULL, NULL, out_print, 0, &g_line_failed };
 
 /**
  * @brief Parse pairs of hex digits (spaces allowed) into bytes.
@@ -261,11 +266,13 @@ static void handle_send(const CliCall *, const char *args)
     if (n <= 0)
     {
         console_out_println("Usage: SEND <hex bytes>");
+        cli_fail(&OUT_CALL);
         return;
     }
     if (spi_tx_task_push(bytes, n) != 0)
     {
         console_out_println("Too many bytes for the transmit buffer.");
+        cli_fail(&OUT_CALL);
         return;
     }
     console_out_println("Data sent to buffer.");
@@ -288,7 +295,10 @@ static bool set_bit_rate(uint32_t rate)
      * survives a restart and a switch to XMSGGW. */
     if (board_set_rate(rate) != 0)
     {
+        /* The clock runs at the new rate, but the next start will not have it: the command
+         * was only half carried out, and a program must know. */
         console_out_println("Rate set, but could not be stored.");
+        cli_fail(&OUT_CALL);
     }
     return true;
 }
@@ -347,6 +357,7 @@ static void handle_blink(const CliCall *, const char *args)
             if (s_blink_timer == NULL)
             {
                 console_out_println("BLINK: no memory for the timer");
+                cli_fail(&OUT_CALL);
                 return;
             }
         }
@@ -357,6 +368,7 @@ static void handle_blink(const CliCall *, const char *args)
         return;
     }
     console_out_println("BLINK VERYSLOW|SLOW|FAST|VERYFAST|ON|OFF");
+    cli_fail(&OUT_CALL);
 }
 
 /**
@@ -386,11 +398,13 @@ static void handle_cores(const CliCall *, const char *args)
         if (mode == -1 && strcasecmp(args, "DEFAULT") != 0)
         {
             console_out_println("Usage: CORES [FLOAT|LINE1|LINE0|DEFAULT]");
+            cli_fail(&OUT_CALL);
             return;
         }
         if (board_set_cores(mode) != 0)
         {
             console_out_println("Could not store the core setting.");
+            cli_fail(&OUT_CALL);
             return;
         }
     }
@@ -419,6 +433,7 @@ static void handle_tz(const CliCall *, const char *args)
         {
             console_out_printf("The zone could not be stored (at most %u characters).\r\n",
                                (unsigned)(BOARD_TZ_SIZE - 1u));
+            cli_fail(&OUT_CALL);
             return;
         }
     }
@@ -463,6 +478,10 @@ static void handle_baud(const CliCall *, const char *args)
         {
             console_out_printf("Baud rate set to MAX (%u)\r\n", (unsigned)spi_tx_task_bit_rate());
         }
+        else
+        {
+            cli_fail(&OUT_CALL);   /* set_bit_rate said why */
+        }
         return;
     }
     if (strcasecmp(args, "DEFAULT") == 0)
@@ -471,6 +490,10 @@ static void handle_baud(const CliCall *, const char *args)
         {
             console_out_printf("Baud rate set to DEFAULT (%u)\r\n",
                                (unsigned)spi_tx_task_bit_rate());
+        }
+        else
+        {
+            cli_fail(&OUT_CALL);
         }
         return;
     }
@@ -481,11 +504,16 @@ static void handle_baud(const CliCall *, const char *args)
     {
         console_out_println("Invalid baud rate selection!");
         baud_help(&OUT_CALL);
+        cli_fail(&OUT_CALL);
         return;
     }
     if (set_bit_rate((uint32_t)value))
     {
         console_out_printf("Baud rate set to %u\r\n", (unsigned)spi_tx_task_bit_rate());
+    }
+    else
+    {
+        cli_fail(&OUT_CALL);
     }
 }
 
@@ -512,6 +540,7 @@ static void handle_loopback(const CliCall *, const char *args)
     else
     {
         console_out_println("Invalid parameter. Use ON or OFF.");
+        cli_fail(&OUT_CALL);
     }
 }
 
@@ -528,6 +557,7 @@ static void debug_switch(const char *args, bool *flag, const char *name)
     if (on < 0)
     {
         console_out_println("Usage: DEBUG [HDLC|ECHO ON|OFF]");
+        cli_fail(&OUT_CALL);
         return;
     }
     *flag = (on == 1);
@@ -622,6 +652,7 @@ static void handle_send_debug(const CliCall *, const char *args)
         if (end == args || *end != '\0' || value == 0 || value > CMD_MAX_BYTES)
         {
             console_out_printf("Usage: . [count], 1..%d\r\n", CMD_MAX_BYTES);
+            cli_fail(&OUT_CALL);
             return;
         }
         count = (int)value;
@@ -667,6 +698,7 @@ static void handle_frame(const CliCall *, const char *args)
         if (n <= 0)
         {
             console_out_println("Usage: F <hex bytes>");
+            cli_fail(&OUT_CALL);
             return;
         }
     }
@@ -698,6 +730,7 @@ static void handle_task(const CliCall *, const char *args)
     if (status == NULL)
     {
         console_out_println("Out of memory");
+        cli_fail(&OUT_CALL);
         return;
     }
     configRUN_TIME_COUNTER_TYPE total = 0;
@@ -945,6 +978,7 @@ static void handle_advanced(const CliCall *, const char *args)
     if (on == -2)
     {
         console_out_println("ADVANCED ON or ADVANCED OFF");
+        cli_fail(&OUT_CALL);
         return;
     }
     if (on >= 0)
@@ -1006,6 +1040,7 @@ static void wifi_join(const CliCall *, const char *args)
     if (args == NULL || *args == '\0')
     {
         console_out_println("WIFI JOIN <name> <password> (a name with spaces: use SETUP)");
+        cli_fail(&OUT_CALL);
         return;
     }
     pass = take_word(args, name, (int)sizeof name);
@@ -1015,11 +1050,13 @@ static void wifi_join(const CliCall *, const char *args)
         || wifi_task_set_ssid(name) != 0)
     {
         console_out_printf("The name must be 1..%d characters.\r\n", WIFI_TASK_SSID_MAX);
+        cli_fail(&OUT_CALL);
         return;
     }
     if (wifi_task_set_pass(pass) != 0)
     {
         console_out_printf("The password is at most %d characters.\r\n", WIFI_TASK_PASS_MAX);
+        cli_fail(&OUT_CALL);
         return;
     }
     wifi_task_set_enabled(true);
@@ -1038,6 +1075,7 @@ static void wifi_join(const CliCall *, const char *args)
     }
     console_out_println("Not joined after 15 s. Wrong name or password, or the network is 5 GHz only "
                         "(the board needs 2.4 GHz). WIFI SCAN lists what it can see; STATUS shows the state.");
+    cli_fail(&OUT_CALL);
 }
 
 /**
@@ -1049,6 +1087,7 @@ static void wifi_ssid(const CliCall *, const char *args)
     if (wifi_task_set_ssid((args != NULL) ? args : "") != 0)
     {
         console_out_printf("SSID must be 1..%d characters.\r\n", WIFI_TASK_SSID_MAX);
+        cli_fail(&OUT_CALL);
         return;
     }
     console_out_println("SSID stored. WIFI ON or WIFI CONNECT to use it.");
@@ -1064,6 +1103,7 @@ static void wifi_pass(const CliCall *, const char *args)
     if (wifi_task_set_pass((args != NULL) ? args : "") != 0)
     {
         console_out_printf("Passphrase is at most %d characters.\r\n", WIFI_TASK_PASS_MAX);
+        cli_fail(&OUT_CALL);
         return;
     }
     console_out_println("Passphrase stored.");
@@ -1116,7 +1156,10 @@ static void wifi_clear(const CliCall *, const char *args)
 static void wifi_scan(const CliCall *, const char *args)
 {
     (void)args;
-    wifi_task_scan();
+    if (!wifi_task_scan())
+    {
+        cli_fail(&OUT_CALL);   /* the scan said why it could not be done */
+    }
 }
 
 /**
@@ -1131,6 +1174,7 @@ static void wifi_setup(const CliCall *, const char *args)
     {
         console_out_println("WIFI SETUP asks questions: open the text console (ESC ESC ESC) "
                             "and type it there.");
+        cli_fail(&OUT_CALL);
     }
 }
 
@@ -1158,6 +1202,7 @@ static void tcp_server(const CliCall *, const char *args)
         if (end == args || *end != '\0' || value == 0 || value > 65535u)
         {
             console_out_println("Port must be 1..65535.");
+            cli_fail(&OUT_CALL);
             return;
         }
         port = (uint16_t)value;
@@ -1185,11 +1230,13 @@ static void tcp_client(const CliCall *, const char *args)
         || value > 65535u)
     {
         console_out_println("Use TCP CLIENT <host> <port>.");
+        cli_fail(&OUT_CALL);
         return;
     }
     if (wifi_task_set_tcp(WIFI_TASK_TCP_CLIENT, host, (uint16_t)value) != 0)
     {
         console_out_printf("Host name is at most %d characters.\r\n", WIFI_TASK_HOST_MAX);
+        cli_fail(&OUT_CALL);
         return;
     }
     console_out_printf("TCP CLIENT: dialing %s:%lu whenever WiFi is up.\r\n", host, value);
@@ -1274,6 +1321,7 @@ static void handle_wireless(const CliCall *, const char *args)
     else
     {
         console_out_println("Use WIRELESS ON or WIRELESS OFF.");
+        cli_fail(&OUT_CALL);
     }
 }
 
@@ -1300,6 +1348,7 @@ static void handle_mirror(const CliCall *, const char *args)
     else
     {
         console_out_println("Invalid parameter. Use ON or OFF.");
+        cli_fail(&OUT_CALL);
     }
 }
 
@@ -1567,11 +1616,13 @@ static void handle_firmware(const CliCall *, const char *args)
     if (strcasecmp(args, "SWITCH") != 0)
     {
         console_out_println("Usage: FIRMWARE [SWITCH]");
+        cli_fail(&OUT_CALL);
         return;
     }
     if (board_firmware_switch(text, sizeof text) != 0)
     {
         console_out_printf("%s", text);
+        cli_fail(&OUT_CALL);   /* board_firmware_switch said why */
         return;
     }
     console_out_printf("%s", text);
@@ -1610,6 +1661,7 @@ static void handle_log(const CliCall *, const char *args)
         if (end == args || *end != '\0' || value > CONTROL_FRAME_LOG_TRACE)
         {
             console_out_println("Usage: LOG [0..5]");
+            cli_fail(&OUT_CALL);
             return;
         }
         g_console_out_log_level = (uint8_t)value;
@@ -1647,6 +1699,7 @@ static void handle_inspect(const CliCall *, const char *args)
             if (end == rest || *end != '\0' || value > 3u)
             {
                 console_out_println("Use INSPECT BAD [0..3], 0 = newest.");
+                cli_fail(&OUT_CALL);
                 return;
             }
             index = (int)value;
@@ -1685,6 +1738,7 @@ static void handle_decode(const CliCall *, const char *args)
     if (n <= 0)
     {
         console_out_println("Usage: DECODE <hex bytes>");
+        cli_fail(&OUT_CALL);
         return;
     }
     int total = build_frame(bytes, n, frame);
@@ -1716,6 +1770,7 @@ static void handle_packet_gen(const CliCall *, const char *args)
          * shortened PACKETGEN, which the engine accepts. */
         console_out_println("PACKETGEN is not available through a control frame; "
                             "use the text console.");
+        cli_fail(&OUT_CALL);
         return;
     }
     console_out_println("Switching to Packet Generation mode...");
@@ -1749,6 +1804,7 @@ static void handle_clock(const CliCall *, const char *args)
     else
     {
         console_out_println("Invalid parameter. Use ON or OFF.");
+        cli_fail(&OUT_CALL);
     }
 }
 
@@ -1980,12 +2036,15 @@ static void handle_help(const CliCall *call, const char *args)
     cli_help(call, args);
 }
 
-void commands_process(char *line)
+bool commands_process(char *line)
 {
     /* Whoever reaches this console holds the USB cable or the PC program on it: the
      * administrator, on the local console. The view is the one ADVANCED set. */
     CliCall call = { &COMMAND_SET, NULL, out_print,
-                     (uint8_t)(CLI_CALL_ADMIN | CLI_CALL_LOCAL | (cli_advanced() ? CLI_CALL_FULL : 0u)) };
+                     (uint8_t)(CLI_CALL_ADMIN | CLI_CALL_LOCAL | (cli_advanced() ? CLI_CALL_FULL : 0u)),
+                     &g_line_failed };
 
+    g_line_failed = false;
     (void)cli_run(&call, line);
+    return !g_line_failed;
 }

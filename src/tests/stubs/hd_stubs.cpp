@@ -102,6 +102,8 @@ int spi_tx_task_push(const uint8_t *, int n) { hd_pushed += n; return hd_push_rc
 wifi_task_stats hd_wifi_stats;
 std::string hd_wifi_calls;
 int hd_wifi_rc = 0;
+bool hd_wifi_scan_ok = true;                    /* false: the scan could not be done */
+int hd_wifi_pass_rc = 0;                       /* what the password alone answers when hd_wifi_rc is 0 */
 bool hd_wifi_join_ok = false;
 extern wifi_task_summary hd_wifi_summary;
 void wifi_task_get_stats(wifi_task_stats *out) { *out = hd_wifi_stats; }
@@ -111,7 +113,7 @@ void wifi_task_set_mirror(bool on) { hd_mirror = on; hd_wifi_calls += on ? "mirr
 bool wifi_task_wireless(void) { return hd_wireless; }
 void wifi_task_set_wireless(bool on) { hd_wireless = on; hd_wifi_calls += on ? "wireless-on;" : "wireless-off;"; }
 int wifi_task_set_ssid(const char *s) { hd_wifi_calls += std::string("ssid=") + s + ";"; return hd_wifi_rc; }
-int wifi_task_set_pass(const char *s) { hd_wifi_calls += "pass;"; (void)s; return hd_wifi_rc; }
+int wifi_task_set_pass(const char *s) { hd_wifi_calls += "pass;"; (void)s; return (hd_wifi_rc != 0) ? hd_wifi_rc : hd_wifi_pass_rc; }
 void wifi_task_set_enabled(bool on) { hd_wifi_calls += on ? "enable;" : "disable;"; }
 void wifi_task_connect_now(void) { hd_wifi_calls += "connect;"; }
 int wifi_task_set_tcp(wifi_task_tcp_mode m, const char *host, uint16_t port)
@@ -133,7 +135,7 @@ void wifi_task_get_summary(wifi_task_summary *out)
         out->wifi_connected = true;
     }
 }
-void wifi_task_scan(void) { hd_wifi_calls += "scan;"; }
+bool wifi_task_scan(void) { hd_wifi_calls += "scan;"; return hd_wifi_scan_ok; }
 void wifi_task_show(void) { hd_wifi_calls += "show;"; }
 void wifi_task_peer_debug(void) { hd_wifi_calls += "peer-debug;"; }
 
@@ -149,6 +151,8 @@ void hd_stubs_reset(void)
     hd_set_rate_calls = 0;
     hd_wifi_calls.clear();
     hd_wifi_rc = 0;
+    hd_wifi_pass_rc = 0;
+    hd_wifi_scan_ok = true;
     memset(&hd_wifi_summary, 0, sizeof hd_wifi_summary);
     hd_wifi_summary_calls = 0;
     hd_wifi_join_ok = false;

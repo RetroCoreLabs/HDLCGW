@@ -52,6 +52,7 @@ int update_http_open(const char *url, int *status, int64_t *length)
 }
 
 static std::string say(void);   /* UPDATE alone, below */
+static void ask_while_it_runs(void);   /* UPDATE CHECK and UPDATE GET typed during a fetch, below */
 
 int update_http_read(uint8_t *buf, int cap)
 {
@@ -64,7 +65,7 @@ int update_http_read(uint8_t *buf, int cap)
     g_pos += n;
     stub_set_millis(millis() + 100);          /* a read takes time */
     /* Half way through a big file: what does UPDATE say while it runs? */
-    if (g_now->body.size() > 4000 && g_pos == 2 * UPDATE_CHUNK) g_progress = say();
+    if (g_now->body.size() > 4000 && g_pos == 2 * UPDATE_CHUNK) { g_progress = say(); ask_while_it_runs(); }
     return (int)n;
 }
 
@@ -77,7 +78,7 @@ void update_http_close(void)
 /* ---- the commands, called as the command engine calls them ---- */
 static std::string g_out;
 static void out_print(void *, const char *text) { g_out += text; }
-static const CliCall CALL = { NULL, NULL, out_print, CLI_CALL_FULL };
+static const CliCall CALL = { NULL, NULL, out_print, CLI_CALL_FULL, NULL };
 
 static const CliCommand *sub(const char *name)
 {
@@ -100,6 +101,27 @@ static std::string type(const char *word)
     std::string first = g_out;
     if (stub_last_task.made != made) stub_last_task.fn(NULL);
     return first;
+}
+
+/* What the two commands answer when typed while a fetch runs, and whether each was carried out. */
+static std::string g_get_again, g_check_meanwhile;
+static bool g_get_again_failed, g_check_meanwhile_failed;
+static void ask_while_it_runs(void)
+{
+    std::string keep = g_out;
+    bool failed = false;
+    CliCall call = { NULL, NULL, out_print, CLI_CALL_FULL, &failed };
+
+    g_out.clear();
+    sub("GET")->handler(&call, "");
+    g_get_again = g_out;
+    g_get_again_failed = failed;
+    failed = false;
+    g_out.clear();
+    sub("CHECK")->handler(&call, "");
+    g_check_meanwhile = g_out;
+    g_check_meanwhile_failed = failed;
+    g_out = keep;
 }
 
 /* ---- a release ---- */
@@ -245,6 +267,15 @@ static void get_fetches_the_other_firmware_into_the_other_slot(void)
     /* While it runs (asked during the second read: one piece of 2048 is in the slot by then)
      * UPDATE says how far it is. */
     CHECK(has(g_progress, "Fetching XMSGGW-esp32s2.bin from GitHub: 2 of 9 KB. UPDATE shows how far it is.\r\n"));
+    /* The same command again while it runs: how far it is, and that is no failure. The OTHER
+     * command is not carried out, and says so; neither starts a second task. */
+    CHECK(has(g_get_again, "Fetching XMSGGW-esp32s2.bin from GitHub: 2 of 9 KB."));
+    CHECK(!has(g_get_again, "That runs first"));
+    CHECK(!g_get_again_failed);
+    CHECK(has(g_check_meanwhile, "Fetching XMSGGW-esp32s2.bin from GitHub: 2 of 9 KB."));
+    CHECK(has(g_check_meanwhile, "That runs first; give the command again when it is done.\r\n"));
+    CHECK(g_check_meanwhile_failed);
+    CHECK_EQ(stub_ota.begin_calls, 1);
     /* Every byte, in order, into slot 2, and the chip was asked to check it. */
     CHECK_EQ(stub_ota.begin_calls, 1);
     CHECK_EQ(stub_ota.begin_size, 10000);

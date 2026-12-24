@@ -1851,27 +1851,27 @@ void board_ask_answer(const char *typed)
     }
 }
 
-void board_wifi_scan(void (*print)(const char *text))
+bool board_wifi_scan(void (*print)(const char *text))
 {
     char text[96];
     int16_t n;
 
     if (print == NULL)
     {
-        return;
+        return false;
     }
     print("Looking for networks (a few seconds)...\r\n");
     n = scan_wait(print);
     if (n < 0)
     {
-        return;   /* scan_wait said why */
+        return false;   /* scan_wait said why */
     }
     if (n == 0)
     {
         print("No networks found: none in range, or the router is on 5 GHz only\r\n"
               "(this board has 2.4 GHz only).\r\n");
         WiFi.scanDelete();
-        return;
+        return true;   /* the scan ran; that it found nothing is its answer */
     }
     for (int16_t i = 0; i < n; i++)
     {
@@ -1882,6 +1882,7 @@ void board_wifi_scan(void (*print)(const char *text))
         print(text);
     }
     WiFi.scanDelete();
+    return true;
 }
 
 void board_wifi_show(void (*print)(const char *text))

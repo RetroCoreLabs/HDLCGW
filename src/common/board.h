@@ -188,8 +188,10 @@ bool board_no_wifi(void);
  *        Blocks about 3 s (the radio listens on every channel; 2.4 GHz only).
  *        Turns the radio on as a station first when it is off.
  * @param[in] print  Prints text on the console, as typed.
+ * @return true when the scan ran (also when it found no network); false when it could not
+ *         be done (the radio would not start, or the scan stopped), which the text says.
  */
-void board_wifi_scan(void (*print)(const char *text));
+bool board_wifi_scan(void (*print)(const char *text));
 
 /**
  * @brief WIFI SHOW in both firmwares: the stored network name AND password.

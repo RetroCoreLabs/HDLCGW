@@ -182,6 +182,14 @@ for what a Pico can tell):
 
 `INFO` prints the same facts as text.
 
+**Whether a command was carried out** is in the reply itself: the last REPLY frame has the ERROR
+flag (bit 1 of the flags byte) when the line was not carried out. That covers a command that
+does not exist, a wrong or missing argument (`BAUD 12x`), something refused now (`UPDATE GET`
+with WiFi not joined, `PACKETGEN` in a frame) and a thing that was tried and did not work (a
+setting that could not be stored, a WiFi scan the radio did not do). A report with bad news in
+it (`STATUS`, `STAT`) and a request for help are carried out. A program reads the flag and never
+looks for words in the text; the text says why, for a person. The same holds in XMSGGW.
+
 `hdlc-loopback --port COM10 --no-console --command "<command>"` sends a COMMAND frame and prints
 the reply; repeat `--command` for several. The full wire format is described in libhdlc,
 `extras/docs/control-frames.md`, and the code is its `control_frame.h`.

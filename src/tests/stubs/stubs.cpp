@@ -111,6 +111,7 @@ std::map<std::string, Space> g_nvs;   /* only a namespace written to is in here 
 int g_open = 0;
 }
 
+bool stub_nvs_refuse_writes = false;
 void stub_nvs_erase_all(void) { g_nvs.clear(); }
 int stub_nvs_open_handles(void) { return g_open; }
 
@@ -160,7 +161,7 @@ uint16_t Preferences::getUShort(const char *key, uint16_t d)
 
 size_t Preferences::putUShort(const char *key, uint16_t v)
 {
-    if (!_started || key == nullptr || _readOnly || strlen(key) > 15) return 0;
+    if (!_started || key == nullptr || _readOnly || stub_nvs_refuse_writes || strlen(key) > 15) return 0;
     Value x;
     x.type = 'u';
     x.u = v;
@@ -178,7 +179,7 @@ uint8_t Preferences::getUChar(const char *key, uint8_t d)
 
 size_t Preferences::putUChar(const char *key, uint8_t v)
 {
-    if (!_started || key == nullptr || _readOnly || strlen(key) > 15) return 0;
+    if (!_started || key == nullptr || _readOnly || stub_nvs_refuse_writes || strlen(key) > 15) return 0;
     Value x;
     x.type = 'c';
     x.u = v;
@@ -196,7 +197,7 @@ uint32_t Preferences::getULong(const char *key, uint32_t d)
 
 size_t Preferences::putULong(const char *key, uint32_t v)
 {
-    if (!_started || key == nullptr || _readOnly || strlen(key) > 15) return 0;
+    if (!_started || key == nullptr || _readOnly || stub_nvs_refuse_writes || strlen(key) > 15) return 0;
     Value x;
     x.type = 'l';
     x.u = v;
@@ -218,7 +219,7 @@ size_t Preferences::getBytes(const char *key, void *buf, size_t maxLen)
 
 size_t Preferences::putBytes(const char *key, const void *value, size_t len)
 {
-    if (!_started || key == nullptr || value == nullptr || _readOnly || strlen(key) > 15) return 0;
+    if (!_started || key == nullptr || value == nullptr || _readOnly || stub_nvs_refuse_writes || strlen(key) > 15) return 0;
     Value x;
     x.type = 'b';
     x.u = 0;
@@ -244,7 +245,7 @@ size_t Preferences::getString(const char *key, char *value, size_t maxLen)
 
 size_t Preferences::putString(const char *key, const char *value)
 {
-    if (!_started || key == nullptr || value == nullptr || _readOnly || strlen(key) > 15) return 0;
+    if (!_started || key == nullptr || value == nullptr || _readOnly || stub_nvs_refuse_writes || strlen(key) > 15) return 0;
     if (strlen(value) + 1 > 4000) return 0;   /* ESP_ERR_NVS_VALUE_TOO_LONG */
     Value x;
     x.type = 's';

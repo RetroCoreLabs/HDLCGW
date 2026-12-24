@@ -219,6 +219,13 @@ typedef struct
     char host[WIFI_TASK_HOST_MAX + 1];      /**< client target host */
     uint16_t port;                          /**< server port or client target port */
     bool peer_connected;                    /**< a TCP peer is connected now */
+    const char *wifi_state;                 /**< the station's state, a HOST_WIFI_* word (common/host_lines.h) */
+    const char *hostname;                   /**< the name the board answers to on the network */
+    unsigned reason;                        /**< the chip's reason number for the last WiFi disconnect, 0 none */
+    bool listening;                         /**< server mode: the socket is open */
+    char peer[20];                          /**< the connected peer's address, empty when none */
+    bool mirror;                            /**< MIRROR: line frames are copied to the TCP peer */
+    bool wireless;                          /**< WIRELESS: the TCP peer replaces the cable */
 } wifi_task_summary;
 
 /**

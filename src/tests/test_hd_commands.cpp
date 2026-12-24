@@ -7,6 +7,9 @@
 #include "board_idf.h"
 #include "cli_view.h"
 #include "hd_stubs.h"
+#include "host_lines.h"
+#include "wifi_task.h"
+#include "console_out.h"
 #include "test_util.h"
 
 extern const char *stub_console_text(void);
@@ -506,6 +509,80 @@ static void update_rows(void)
     CHECK(has(run("UPDATE NOW"), "UPDATE has no 'NOW'."));
 }
 
+
+/* What a STATE control frame is answered with: the keys both firmwares send, then HDLCGW's
+ * own, each on a line of its own. The text is compared whole, so a key that moves, changes
+ * its name or its words shows here. */
+static void the_state_text(void)
+{
+    char text[512];
+    size_t n;
+
+    /* A board just started: WiFi off, no TCP link. Nothing set is an empty value. */
+    fresh();
+    hd_wifi_summary.wifi_state = HOST_WIFI_OFF;
+    hd_wifi_summary.hostname = "hdlcgw";
+    snprintf(hd_wifi_summary.ip, sizeof hd_wifi_summary.ip, "none");   /* as the WiFi task gives it */
+    hd_rate = 38400;
+    g_console_out_log_level = 0;
+    n = commands_state_text(text, sizeof text);
+    CHECK(std::string(text, n) ==
+          "wifi=off\nssid=\nwifi_state=off\nip=\nrssi=0\nhostname=hdlcgw\nbaud=38400\nlog=0\n"
+          "wifi_reason=0\ntcp=off\ntcp_port=0\ntcp_host=\ntcp_listening=no\ntcp_connected=no\n"
+          "tcp_peer=\nmirror=off\nwireless=off\n");
+
+    /* Joined, a server with a peer on, mirror and wireless on. */
+    hd_wifi_summary.wifi_on = true;
+    hd_wifi_summary.wifi_connected = true;
+    snprintf(hd_wifi_summary.ssid, sizeof hd_wifi_summary.ssid, "Home net=5G");
+    hd_wifi_summary.wifi_state = HOST_WIFI_CONNECTED;
+    snprintf(hd_wifi_summary.ip, sizeof hd_wifi_summary.ip, "192.168.1.40");
+    hd_wifi_summary.rssi = -61;
+    hd_wifi_summary.reason = 201;
+    hd_wifi_summary.tcp_mode = WIFI_TASK_TCP_SERVER;
+    hd_wifi_summary.port = 10364;
+    hd_wifi_summary.listening = true;
+    hd_wifi_summary.peer_connected = true;
+    snprintf(hd_wifi_summary.peer, sizeof hd_wifi_summary.peer, "192.168.1.7");
+    hd_wifi_summary.mirror = true;
+    hd_wifi_summary.wireless = true;
+    hd_rate = 307200;
+    g_console_out_log_level = 4;
+    n = commands_state_text(text, sizeof text);
+    CHECK(std::string(text, n) ==
+          "wifi=on\nssid=Home net=5G\nwifi_state=connected\nip=192.168.1.40\nrssi=-61\n"
+          "hostname=hdlcgw\nbaud=307200\nlog=4\n"
+          "wifi_reason=201\ntcp=server\ntcp_port=10364\ntcp_host=\ntcp_listening=yes\n"
+          "tcp_connected=yes\ntcp_peer=192.168.1.7\nmirror=on\nwireless=on\n");
+
+    /* A client that is still dialling: the host it dials, no peer, and it does not listen
+     * (a flag left from a server mode before must not show). */
+    hd_wifi_summary.tcp_mode = WIFI_TASK_TCP_CLIENT;
+    snprintf(hd_wifi_summary.host, sizeof hd_wifi_summary.host, "d100.local");
+    hd_wifi_summary.peer_connected = false;
+    hd_wifi_summary.mirror = false;
+    n = commands_state_text(text, sizeof text);
+    std::string t(text, n);
+    CHECK(has(t, "\ntcp=client\ntcp_port=10364\ntcp_host=d100.local\ntcp_listening=no\n"
+                 "tcp_connected=no\ntcp_peer=\nmirror=off\nwireless=on\n"));
+
+    /* WiFi on but not joined: an address or a signal left in the snapshot is not shown. */
+    hd_wifi_summary.wifi_connected = false;
+    hd_wifi_summary.wifi_state = HOST_WIFI_CONNECTING;
+    n = commands_state_text(text, sizeof text);
+    t = std::string(text, n);
+    CHECK(has(t, "wifi=on\nssid=Home net=5G\nwifi_state=connecting\nip=\nrssi=0\n"));
+
+    /* Little room: whole lines only. */
+    memset(text, '#', sizeof text);
+    n = commands_state_text(text, 10);
+    CHECK(std::string(text, n) == "wifi=on\n");
+    CHECK_EQ(text[10], '#');
+
+    g_console_out_log_level = 3;   /* as the stand-ins start */
+    fresh();
+}
+
 /* Whether a line was carried out, for every row of the command table and every sub-command
  * row: at least one line that is carried out, and one line for each way the handler refuses.
  * The answer is what a COMMAND control frame's reply carries as its ERROR flag. Not in the
@@ -749,6 +826,7 @@ int main(void)
     help_and_short_forms();
     person_and_program();
     update_rows();
+    the_state_text();
     outcome_of_every_command();
     CHECK_EQ(stub_nvs_open_handles(), 0);
     CHECK(stub_heap_guards_ok());

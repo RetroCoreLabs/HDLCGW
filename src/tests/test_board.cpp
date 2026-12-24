@@ -775,6 +775,8 @@ static void hello_and_the_restart_reason(void)
     CHECK_EQ(board_dma_least(), 150000u);
 }
 
+#include "hello_text_checks.h"
+
 int main(void)
 {
     printf("[board]\n");
@@ -796,6 +798,7 @@ int main(void)
     the_scan_copes_with_a_busy_or_dead_radio();
     wifi_scan_and_show_commands();
     hello_and_the_restart_reason();
+    hello_text_checks("LOLIN S2 Mini");   /* this PC test is built as for the S2 */
     CHECK(stub_heap_guards_ok());
     TEST_DONE();
 }

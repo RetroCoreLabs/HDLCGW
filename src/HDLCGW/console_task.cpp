@@ -603,25 +603,39 @@ static void handle_control_hello(const control_frame *cf)
     console_out_host_reset();
     console_out_host_hello();
 
-    n = snprintf(text, TEXT_SIZE,
-                 "name=HDLCGW\nversion=%s\nbuild=%s %s\nmaxframe=%d\n"
-                 "caps=cmd,log,stat,event,clock,wifi\n"
-                 "chip=%s\nboard=LOLIN S2 Mini\n",
-                 HDLCGW_VERSION, __DATE__, __TIME__, GW_FRAME_MAX, ESP.getChipModel());
-    if (n < 0)
-    {
-        n = 0;
-    }
-    if (n >= (int)TEXT_SIZE)
-    {
-        n = (int)TEXT_SIZE - 1;
-    }
-    /* cores, mhz, flash, ram, ramfree, psram: the same keys as RC422Dev. */
-    n += board_hello_hardware(&text[n], TEXT_SIZE - (size_t)n);
+    /* name, version, build, maxframe, caps, chip, board, then the hardware facts: built in
+     * one place for both firmwares (board_hello_text). "state" in caps: this firmware
+     * answers the STATE frame. */
+    n = (int)board_hello_text(__DATE__ " " __TIME__, (unsigned)GW_FRAME_MAX, "cmd,log,stat,event,clock,wifi,state", text, TEXT_SIZE);
     payload[0] = CONTROL_FRAME_VERSION;
     memcpy(&payload[1], text, (size_t)n);
     (void)console_out_send_frame(CONTROL_FRAME_HELLO_REPLY, cf->id, CONTROL_FRAME_FLAG_LAST,
                                  payload, 1 + n);
+}
+
+/**
+ * @brief Answer STATE: what the firmware is doing now, as key=value lines in one
+ *        STATE_REPLY frame (commands_state_text()).
+ * @param[in] cf  The STATE frame.
+ */
+static void handle_control_state(const control_frame *cf)
+{
+    /* In PSRAM, allocated on the first STATE, for the reason given at HELLO above. */
+    enum { TEXT_SIZE = 512 };
+    static uint8_t *text = NULL;
+    size_t n;
+
+    if (text == NULL)
+    {
+        text = (uint8_t *)heap_caps_malloc(TEXT_SIZE, MALLOC_CAP_SPIRAM);
+        if (text == NULL)
+        {
+            return;
+        }
+    }
+    n = commands_state_text((char *)text, TEXT_SIZE);
+    (void)console_out_send_frame(CONTROL_FRAME_STATE_REPLY, cf->id, CONTROL_FRAME_FLAG_LAST, text,
+                                 (int)n);
 }
 
 /**
@@ -672,6 +686,10 @@ static void handle_control_frame(const control_frame *cf)
 
     case CONTROL_FRAME_COMMAND:
         handle_control_command(cf);
+        break;
+
+    case CONTROL_FRAME_STATE:
+        handle_control_state(cf);
         break;
 
     case CONTROL_FRAME_LOG_LEVEL:

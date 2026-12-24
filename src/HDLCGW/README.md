@@ -166,13 +166,15 @@ CRC register *not* inverted is for the firmware and never reaches the line. Type
 | 03 LOG_LEVEL | 0 off .. 5 trace | 83 LOG | a log line |
 | 04 STAT_PUSH | send counters every N ms | 84 STAT | the counters as 32-bit numbers |
 | 05 PING | empty | 85 EVENT | boot, mode change, line, clock, WiFi, TCP events |
-| | | 86 NAK | refused, with a reason |
+| 06 STATE | what are you doing now | 86 NAK | refused, with a reason |
+| | | 87 STATE_REPLY | key=value lines: WiFi, line rate, TCP link |
 
 HELLO_REPLY keys (HDLCGW and XMSGGW send the same hardware keys; RC422Dev uses the same names
 for what a Pico can tell):
 
-- **Firmware:** `name`, `version`, `build`, `maxframe`, `caps` (comma separated), `chip` (read
-  from the chip), `board`.
+- **Firmware:** `name`, `version`, `build`, `maxframe`, `caps` (comma separated; `state` in it
+  means the firmware answers STATE), `chip` (read from the chip), `board` (`LOLIN S2 Mini` or
+  `LOLIN S3 Mini`, the board the firmware was built for; up to 0.3.5 an S3 said S2 here).
 - **Chip:** `rev` (major.minor), `serial` (the factory MAC from eFuse, 12 hex digits; the S2 has
   no other serial number), `cores`, `mhz`.
 - **Flash:** `flash` (bytes, read from the flash chip), `flashimage` (bytes the image is built
@@ -181,6 +183,34 @@ for what a Pico can tell):
   (largest free block), `psram` (0 when none), `psramfree`, `psramblock`.
 
 `INFO` prints the same facts as text.
+
+**State.** STATE is answered with one STATE_REPLY: lines `key=value`, an empty value for
+"none", words in lower case. A program asks whenever it wants a fresh picture and does not have
+to read the text of `WIFI STATUS`. The first eight keys mean the same in XMSGGW (they are
+described in libhdlc, `extras/docs/libhdlc/control-frames.md`, section "State"); the rest are
+HDLCGW's own.
+
+| Key | Value |
+|---|---|
+| `wifi` | `on` or `off` (WIFI ON / WIFI OFF) |
+| `ssid` | the network name; may hold spaces and `=` |
+| `wifi_state` | `off`, `idle`, `connecting`, `connected`, `no_ssid`, `failed`, `lost`, `disconnected` |
+| `ip` | the board's address; empty when not joined |
+| `rssi` | signal in dBm; 0 when not joined |
+| `hostname` | `hdlcgw` |
+| `baud` | the transmit clock now |
+| `log` | the log level the program set, 0 to 5 |
+| `wifi_reason` | the chip's reason number for the last WiFi disconnect, 0 when none |
+| `tcp` | `off`, `server` or `client` |
+| `tcp_port` | the port listened on or dialled; 0 when `tcp=off` |
+| `tcp_host` | client mode: the host dialled; else empty |
+| `tcp_listening` | `yes` when the server socket is open |
+| `tcp_connected` | `yes` when a TCP peer is connected now |
+| `tcp_peer` | the connected peer's address; empty when none |
+| `mirror` | `on` or `off` |
+| `wireless` | `on` or `off` |
+
+The lines `WiFi:`, `TCP:` and `MIRROR:` that `WIFI STATUS` prints stay as they are.
 
 **Whether a command was carried out** is in the reply itself: the last REPLY frame has the ERROR
 flag (bit 1 of the flags byte) when the line was not carried out. That covers a command that

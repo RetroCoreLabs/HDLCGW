@@ -35,6 +35,8 @@
 #include <esp32-hal-tinyusb.h>   /* usb_persist_restart() for board_restart_into_download() */
 #include <stdlib.h>
 
+#include "libhdlc/control_frame.h"   /* control_frame_line(): the key=value lines of HELLO */
+
 /* The shared NVS namespace. Keys: "ssid", "pass", "rate"; "fw1"/"fw2" and
  * "id1"/"id2" (what each slot was last seen running); "mig" (the one-time copy
  * from the old per-firmware keys has been done). */
@@ -1905,4 +1907,31 @@ void board_wifi_show(void (*print)(const char *text))
     print(text);
     memset(pass, 0, sizeof pass);
     memset(text, 0, sizeof text);
+}
+
+size_t board_hello_text(const char *build, unsigned maxframe, const char *caps, char *text,
+                       size_t cap)
+{
+    size_t n = 0;
+    int hw;
+
+    n = control_frame_line(text, cap, n, "name", board_firmware_name(board_me()));
+    n = control_frame_line(text, cap, n, "version", board_version());
+    n = control_frame_line(text, cap, n, "build", build);
+    n = control_frame_line_int(text, cap, n, "maxframe", (long)maxframe);
+    n = control_frame_line(text, cap, n, "caps", caps);
+    n = control_frame_line(text, cap, n, "chip", ESP.getChipModel());
+    /* The board the firmware was BUILT for: both are LOLIN Mini boards, told apart by the
+     * chip (board_chip() comes from the build's target). Until 0.3.5 this line said
+     * "LOLIN S2 Mini" on an S3 too. */
+    n = control_frame_line(text, cap, n, "board",
+                           (strcmp(board_chip(), "esp32s3") == 0) ? "LOLIN S3 Mini" : "LOLIN S2 Mini");
+    /* cores, mhz, flash, ram, ramfree, psram ...: the same keys as RC422Dev. They come as
+     * finished lines, with an end mark that is not part of the text. */
+    if (n < cap)
+    {
+        hw = board_hello_hardware(&text[n], cap - n);
+        n += (hw > 0) ? (size_t)hw : 0u;
+    }
+    return n;
 }

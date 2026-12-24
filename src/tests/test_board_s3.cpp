@@ -12,10 +12,12 @@ static void clean(void)
 }
 
 #include "rate_start_checks.h"
+#include "hello_text_checks.h"
 
 int main(void)
 {
     rate_start_checks(78125u, 307200u);
     CHECK(strcmp(board_chip(), "esp32s3") == 0);   /* the release file names: XMSGGW-esp32s3.bin */
+    hello_text_checks("LOLIN S3 Mini");
     TEST_DONE();
 }

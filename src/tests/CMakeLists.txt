@@ -67,8 +67,8 @@ fw_test(term ${FW}/term.cpp ${FW}/settings.cpp ${FW}/names.cpp)
 # cli_view.cpp: the console view both firmwares share. The command engine itself is in libxmsg
 # (cli/cli.h) and is tested there (extras/tests/test_cli.c, test_console.c).
 set(CLI ${CMAKE_CURRENT_SOURCE_DIR}/../common/cli_view.cpp)
-fw_test(commands ${FW}/commands.cpp ${FW}/settings.cpp ${FW}/term.cpp ${FW}/names.cpp ${CLI})
-fw_test(gwc ${FW}/gw_console.cpp ${FW}/file_console.cpp ${FW}/settings.cpp ${FW}/users.cpp ${FW}/term.cpp ${FW}/names.cpp ${FW}/commands.cpp ${FW}/sintran_accounts.cpp ${CLI})
+fw_test(commands ${FW}/commands.cpp ${FW}/settings.cpp ${FW}/term.cpp ${FW}/names.cpp ${CLI} ${CMAKE_CURRENT_SOURCE_DIR}/../common/host_lines.cpp)
+fw_test(gwc ${FW}/gw_console.cpp ${FW}/file_console.cpp ${FW}/settings.cpp ${FW}/users.cpp ${FW}/term.cpp ${FW}/names.cpp ${FW}/commands.cpp ${FW}/sintran_accounts.cpp ${CLI} ${CMAKE_CURRENT_SOURCE_DIR}/../common/host_lines.cpp)
 target_link_libraries(test_commands PRIVATE fw_stubs)
 target_link_libraries(test_gwc PRIVATE fw_stubs)
 
@@ -82,6 +82,9 @@ target_link_libraries(test_board PRIVATE board_idf_stubs)
 # connection (common/update_http.cpp, chip calls only) is a scripted stand-in in the test.
 fw_test(update ${CMAKE_CURRENT_SOURCE_DIR}/../common/update.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/board.cpp)
 target_link_libraries(test_update PRIVATE board_idf_stubs)
+# common/host_lines.cpp: the key=value lines of STATE_REPLY that both firmwares send.
+fw_test(host_lines ${CMAKE_CURRENT_SOURCE_DIR}/../common/host_lines.cpp)
+target_link_libraries(test_host_lines PRIVATE board_idf_stubs)
 # The same board.cpp built as for the S3 (its rate limits differ)
 fw_test(board_s3 ${CMAKE_CURRENT_SOURCE_DIR}/../common/board.cpp)
 target_link_libraries(test_board_s3 PRIVATE board_idf_stubs)
@@ -104,5 +107,5 @@ endfunction()
 add_library(hd_stubs STATIC stubs/hd_stubs.cpp)
 target_include_directories(hd_stubs PUBLIC ${HD} ${CMAKE_CURRENT_SOURCE_DIR}/../common stubs)
 target_link_libraries(hd_stubs PUBLIC board_idf_stubs hd_console_out_stub xmsg::xmsg)
-hd_test(hd_commands ${HD}/commands.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/board.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/cli_view.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/update.cpp)
+hd_test(hd_commands ${HD}/commands.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/board.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/cli_view.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/update.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/host_lines.cpp)
 target_link_libraries(test_hd_commands PRIVATE hd_stubs)

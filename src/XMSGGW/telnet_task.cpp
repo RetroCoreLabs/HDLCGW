@@ -26,6 +26,7 @@
 #include "ftp_server.h"
 #include "settings.h"
 #include "../common/board.h"
+#include "../common/host_lines.h"
 
 #define WIFI_RETRY_MS 20000u
 #define HOSTNAME "xmsggw"
@@ -92,6 +93,9 @@ void telnet_task_reconnect(void)
 void telnet_task_get_stats(telnet_task_stats *out)
 {
     *out = s_stats;
+    /* Read at the moment of asking: WiFi is used when a network is stored. */
+    out->wifi_state = host_wifi_state(s_ssid[0] != '\0', s_wifi_begun, (int)WiFi.status());
+    out->hostname = HOSTNAME;
 }
 
 /** @brief The connection for an index, or NULL. */

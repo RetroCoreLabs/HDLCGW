@@ -329,6 +329,12 @@ whole list the same way for every console place:
 
 `HELP`, `INFO` and `EXIT` are the shared console's own. COMMAND control frames from a host
 program still run the table below directly, `INFO` included.
+A STATE frame is answered with one STATE_REPLY, lines `key=value`: `wifi`, `ssid`, `wifi_state`,
+`ip`, `rssi`, `hostname` (`xmsggw`), `baud` and `log` as in HDLCGW (its README, "State"; `wifi`
+is `on` when a network is stored), then XMSGGW's own: `node` (this board's node number, 0 when
+not set), `link` (`up` or `down`), `peer` (the node at the far end, empty until it is known) and
+`users` (people on telnet now).
+
 The last REPLY frame of a command has the ERROR flag when the line was not carried out (no such
 command, a wrong argument, something refused, a thing that did not work), as in HDLCGW; a
 program reads the flag, not the words.

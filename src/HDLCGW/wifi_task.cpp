@@ -12,6 +12,7 @@
 #include "wifi_task.h"
 #include "usb_tx_task.h"
 #include "../common/board.h"
+#include "../common/host_lines.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -485,6 +486,16 @@ void wifi_task_get_summary(wifi_task_summary *out)
     snprintf(out->host, sizeof out->host, "%s", c.host);
     out->port = c.port;
     out->peer_connected = g_peer_connected;
+    out->wifi_state = host_wifi_state(g_live.wifi_on, g_wifi_begun, (int)WiFi.status());
+    out->hostname = HOSTNAME;
+    out->reason = (unsigned)g_last_reason;
+    out->listening = g_server_running;
+    if (out->peer_connected)
+    {
+        snprintf(out->peer, sizeof out->peer, "%s", g_peer.remoteIP().toString().c_str());
+    }
+    out->mirror = c.mirror;
+    out->wireless = c.wireless;
 }
 
 void wifi_task_print_status(void)

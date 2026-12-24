@@ -58,6 +58,8 @@
 #include "libxmsg/cli/cli.h"
 #include "../common/cli_view.h"
 #include "../common/update.h"
+#include "../common/host_lines.h"
+#include "libhdlc/control_frame.h"
 
 /* Transmit clock range, same limits as RC422Dev's setTXBaudRate(). The
  * SPI master divides 80 MHz, so any value in the range is reachable within
@@ -2034,6 +2036,40 @@ static const CliSet COMMAND_SET = {
 static void handle_help(const CliCall *call, const char *args)
 {
     cli_help(call, args);
+}
+
+size_t commands_state_text(char *text, size_t cap)
+{
+    wifi_task_summary w;
+    host_state s;
+    size_t n;
+
+    wifi_task_get_summary(&w);
+    s.wifi_on = w.wifi_on;
+    s.ssid = w.ssid;
+    s.wifi_state = w.wifi_state;
+    s.ip = w.wifi_connected ? w.ip : "";   /* the summary says "none" for STATUS; here none is empty */
+    s.rssi = w.wifi_connected ? w.rssi : 0;
+    s.hostname = w.hostname;
+    s.baud = spi_tx_task_bit_rate();
+    s.log_level = g_console_out_log_level;
+    n = host_state_text(&s, text, cap);
+
+    /* HDLCGW's own: the TCP link that carries line frames to another program or gateway. */
+    n = control_frame_line_int(text, cap, n, "wifi_reason", (long)w.reason);
+    n = control_frame_line(text, cap, n, "tcp",
+                           (w.tcp_mode == WIFI_TASK_TCP_SERVER)   ? "server"
+                           : (w.tcp_mode == WIFI_TASK_TCP_CLIENT) ? "client"
+                                                                  : "off");
+    n = control_frame_line_int(text, cap, n, "tcp_port", (w.tcp_mode != WIFI_TASK_TCP_OFF) ? (long)w.port : 0L);
+    n = control_frame_line(text, cap, n, "tcp_host", (w.tcp_mode == WIFI_TASK_TCP_CLIENT) ? w.host : "");
+    n = control_frame_line(text, cap, n, "tcp_listening",
+                           (w.tcp_mode == WIFI_TASK_TCP_SERVER && w.listening) ? "yes" : "no");
+    n = control_frame_line(text, cap, n, "tcp_connected", w.peer_connected ? "yes" : "no");
+    n = control_frame_line(text, cap, n, "tcp_peer", w.peer_connected ? w.peer : "");
+    n = control_frame_line(text, cap, n, "mirror", w.mirror ? "on" : "off");
+    n = control_frame_line(text, cap, n, "wireless", w.wireless ? "on" : "off");
+    return n;
 }
 
 bool commands_process(char *line)

@@ -32,6 +32,16 @@
 bool commands_process(char *line);
 
 /**
+ * @brief The text of a STATE_REPLY control frame: what the firmware is doing now, as
+ *        "key=value\n" lines. First the keys every firmware has (common/host_lines.h), then
+ *        this firmware's own (README, "State").
+ * @param[out] text  Receives the lines. Not zero-terminated.
+ * @param[in]  cap   Room in text.
+ * @return Bytes written. A line that does not fit is left out whole.
+ */
+size_t commands_state_text(char *text, size_t cap);
+
+/**
  * @brief The gateway's own commands (STATUS, WIFI, BAUD, LINK ...) as one table of the command
  *        engine in libxmsg (cli/cli.h). gw_console.cpp adds it to the telnet console's list,
  *        after the console core's table (CONNECT, LIST, HELP, INFO, EXIT ...), the file

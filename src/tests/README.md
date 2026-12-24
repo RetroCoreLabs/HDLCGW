@@ -20,6 +20,7 @@ Build and run, with w64devkit on the path (gcc, CMake, Ninja):
 | `gwc` | `XMSGGW/gw_console.cpp`, `file_console.cpp` | telnet console: welcome, login, forced password, node question, rights, WHO, EXIT, restart; LIST-FILES, FILE-STAT and COPY-TERM against a scripted SINTRAN file job |
 | `board` | `common/board.cpp` | parsers, settings in NVS, firmware slots, the WiFi and node questions, scan retries |
 | `update` | `common/update.cpp` on `common/board.cpp` | the other firmware from GitHub: reading the release's list, a whole fetch into the other slot, and each way it can fail (against a scripted web server and stand-ins for the chip's slot-write calls) |
+| `host_lines` | `common/host_lines.cpp` | the key=value lines of a STATE_REPLY both firmwares send, and the words of the WiFi state |
 | `cores` | `common/cores.h` | which core each task gets for each setting |
 | `hd_commands` | `HDLCGW/commands.cpp` + `common/board.cpp` | HDLCGW's text commands |
 

@@ -432,6 +432,20 @@ void board_print_memory(void (*print)(const char *text));
  */
 int board_hello_hardware(char *out, size_t size);
 
+/**
+ * @brief The whole text of a HELLO_REPLY control frame, for both firmwares: name and version
+ *        (from board_start()), build, maxframe, caps, chip, board, then the hardware facts
+ *        (board_hello_hardware()). Lines "key=value\n", written with control_frame_line().
+ * @param[in]  build     When the firmware was built, "Dec 24 2026 10:00:00".
+ * @param[in]  maxframe  The longest frame the firmware takes, in bytes.
+ * @param[in]  caps      What it can do, comma separated: "cmd,log,stat,event,clock,wifi,state".
+ * @param[out] text      Receives the lines. Not zero-terminated.
+ * @param[in]  cap       Room in text.
+ * @return Bytes written.
+ */
+size_t board_hello_text(const char *build, unsigned maxframe, const char *caps, char *text,
+                        size_t cap);
+
 /** @brief Whether the waiting answer is a password: echo '*' instead of the letters. */
 bool board_ask_hidden(void);
 

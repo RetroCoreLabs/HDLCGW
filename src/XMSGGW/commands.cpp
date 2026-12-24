@@ -47,6 +47,8 @@
 #include "libxmsg/cli/cli.h"
 #include "../common/cli_view.h"
 #include "../common/update.h"
+#include "../common/host_lines.h"
+#include "libhdlc/control_frame.h"
 
 /**
  * @brief The engine's print function: through console_out, which prints on the USB text
@@ -1665,6 +1667,52 @@ void commands_run(const char *line, uint8_t rights)
     g_run_full = (rights & CLI_CALL_FULL) != 0u;
     g_line_failed = false;
     (void)cli_run(&call, line);
+}
+
+size_t commands_state_text(char *text, size_t cap)
+{
+    telnet_task_stats ts;
+    node_status st;
+    host_state s;
+    char ssid[BOARD_SSID_SIZE];
+    char pass[BOARD_PASS_SIZE];
+    char ip[20] = "";
+    size_t n;
+    int stored = board_wifi(ssid, pass);
+
+    memset(pass, 0, sizeof pass);   /* the password is not part of the state */
+    telnet_task_get_stats(&ts);
+    node_task_get_status(&st);
+    if (ts.wifi_up)
+    {
+        (void)snprintf(ip, sizeof ip, "%u.%u.%u.%u", (unsigned)(ts.ip & 0xFFu),
+                       (unsigned)((ts.ip >> 8u) & 0xFFu), (unsigned)((ts.ip >> 16u) & 0xFFu),
+                       (unsigned)(ts.ip >> 24u));
+    }
+    /* XMSGGW has no WIFI ON/OFF: it uses WiFi when a network is stored. */
+    s.wifi_on = (stored == 0);
+    s.ssid = (stored == 0) ? ssid : "";
+    s.wifi_state = ts.wifi_state;
+    s.ip = ip;
+    s.rssi = ts.wifi_up ? ts.rssi : 0;
+    s.hostname = ts.hostname;
+    s.baud = spi_tx_task_bit_rate();
+    s.log_level = g_console_out_log_level;
+    n = host_state_text(&s, text, cap);
+
+    /* XMSGGW's own: the XMSG node on the line and the people on telnet. */
+    n = control_frame_line_int(text, cap, n, "node", (long)st.own_node);
+    n = control_frame_line(text, cap, n, "link", st.up ? "up" : "down");
+    if (st.peer_node >= 0)
+    {
+        n = control_frame_line_int(text, cap, n, "peer", (long)st.peer_node);
+    }
+    else
+    {
+        n = control_frame_line(text, cap, n, "peer", "");
+    }
+    n = control_frame_line_int(text, cap, n, "users", (long)ts.users_on);
+    return n;
 }
 
 bool commands_process(char *line)

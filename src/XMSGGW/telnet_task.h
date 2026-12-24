@@ -47,6 +47,8 @@ typedef struct
     uint32_t users_on;         /**< connections open now */
     uint32_t bytes_from_user;  /**< bytes typed (telnet commands not counted) */
     uint32_t bytes_to_user;    /**< bytes written to the user */
+    const char *wifi_state;    /**< the station's state, a HOST_WIFI_* word (common/host_lines.h) */
+    const char *hostname;      /**< the name the board answers to on the network */
 } telnet_task_stats;
 
 /** @brief Read the WiFi settings, make the queues. Once, from setup(). */

@@ -31,6 +31,7 @@
 #include "Preferences.h"
 #include "freertos/semphr.h"
 #include "fw_stubs.h"
+#include "../common/host_lines.h"
 #include "test_util.h"
 
 const char *stub_console_text(void);
@@ -778,6 +779,77 @@ static void status_and_views(void)
     CHECK(has(say("WIFI SETU"), "Type SETUP in full"));
 }
 
+
+/* What a STATE control frame is answered with: the keys both firmwares send, then XMSGGW's
+ * own, each on a line of its own. The text is compared whole. */
+static void the_state_text(void)
+{
+    char text[512];
+    size_t n;
+
+    /* A board just started: no network stored, no node number, the link down. */
+    stub_nvs_erase_all();
+    std::string ssid_before = g_ssid, pass_before = g_pass;   /* what earlier tests stored */
+    g_ssid[0] = '\0';                        /* no network stored */
+    g_pass[0] = '\0';
+    memset(&g_tel, 0, sizeof g_tel);
+    g_tel.wifi_state = HOST_WIFI_OFF;
+    g_tel.hostname = "xmsggw";
+    memset(&g_node, 0, sizeof g_node);
+    g_node.peer_node = -1;
+    g_line_rate = 38400;
+    g_console_out_log_level = 0;
+    n = commands_state_text(text, sizeof text);
+    CHECK(std::string(text, n) ==
+          "wifi=off\nssid=\nwifi_state=off\nip=\nrssi=0\nhostname=xmsggw\nbaud=38400\nlog=0\n"
+          "node=0\nlink=down\npeer=\nusers=0\n");
+
+    /* A network stored and joined, the link up with node 100, two people on telnet. */
+    (void)say("WIFI SSID Home net=5G");
+    (void)say("WIFI PASS secretpw");
+    g_tel.wifi_up = true;
+    g_tel.wifi_state = HOST_WIFI_CONNECTED;
+    g_tel.ip = 0x2801A8C0u;                 /* 192.168.1.40, first number in the low byte */
+    g_tel.rssi = -58;
+    g_tel.users_on = 2;
+    g_node.own_node = 210;
+    g_node.up = true;
+    g_node.peer_node = 100;
+    g_line_rate = 307200;
+    g_console_out_log_level = 5;
+    n = commands_state_text(text, sizeof text);
+    std::string t(text, n);
+    if (t != "wifi=on\nssid=Home net=5G\nwifi_state=connected\nip=192.168.1.40\nrssi=-58\n"
+             "hostname=xmsggw\nbaud=307200\nlog=5\nnode=210\nlink=up\npeer=100\nusers=2\n")
+    {
+        printf("  state text: [%s]\n", t.c_str());
+    }
+    CHECK(t == "wifi=on\nssid=Home net=5G\nwifi_state=connected\nip=192.168.1.40\nrssi=-58\n"
+               "hostname=xmsggw\nbaud=307200\nlog=5\nnode=210\nlink=up\npeer=100\nusers=2\n");
+    CHECK(!has(t.c_str(), "secretpw"));      /* the password is never part of it */
+
+    /* Stored but not joined: no address and no signal, also when old ones are in the counters. */
+    g_tel.wifi_up = false;
+    g_tel.wifi_state = HOST_WIFI_NO_SSID;
+    n = commands_state_text(text, sizeof text);
+    t = std::string(text, n);
+    CHECK(has(t.c_str(), "wifi=on\n"));
+    CHECK(has(t.c_str(), "\nwifi_state=no_ssid\nip=\nrssi=0\n"));
+
+    /* Little room: whole lines only. */
+    memset(text, '#', sizeof text);
+    n = commands_state_text(text, 10);
+    CHECK(std::string(text, n) == "wifi=on\n");
+    CHECK_EQ(text[10], '#');
+
+    g_console_out_log_level = 3;   /* as the stand-ins start */
+    memset(&g_tel, 0, sizeof g_tel);
+    memset(&g_node, 0, sizeof g_node);
+    g_node.peer_node = -1;
+    snprintf(g_ssid, sizeof g_ssid, "%s", ssid_before.c_str());
+    snprintf(g_pass, sizeof g_pass, "%s", pass_before.c_str());
+}
+
 /* Whether a line was carried out, for every row of the command table and every sub-command
  * row: at least one line that is carried out, and one line for each way the handler refuses.
  * The answer is what a COMMAND control frame's reply carries as its ERROR flag. The lines run in
@@ -1001,6 +1073,7 @@ int main(void)
     shared_table();
     extra_spaces();
     status_and_views();
+    the_state_text();
     outcome_of_every_command();
     CHECK_EQ(stub_sem_held_count(), 0);
     CHECK_EQ(stub_nvs_open_handles(), 0);

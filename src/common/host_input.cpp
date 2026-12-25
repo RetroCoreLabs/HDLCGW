@@ -32,6 +32,10 @@ static const host_input_config *g_config = NULL;
 /* Set from the USB CDC event callback (ESP event task) when the host drops
  * DTR or pulls the cable; the loop acts on it. */
 static volatile bool g_host_lost = false;
+/** This close of the port has been dealt with. Two things report one close (the core's event
+ *  and the DTR line read by usb_rx), a few milliseconds apart; the second is not a new loss.
+ *  Cleared when a host has the port open again or sends anything. */
+static bool g_host_loss_handled = false;
 
 /* STAT push timer. */
 static uint32_t g_last_stat_push_ms = 0;
@@ -441,6 +445,8 @@ static void host_input_read(void)
     if (got > 0)
     {
         g_usb_rx_bytes = g_usb_rx_bytes + (uint32_t)got;
+        /* Bytes mean a host is there, also one that raises no DTR: its leaving counts. */
+        g_host_loss_handled = false;
     }
     for (int i = 0; i < got; i++)
     {
@@ -593,9 +599,22 @@ void host_input_pass(void)
 
 void host_input_housekeeping(void)
 {
+    /* Two reports of the same thing: the core's event (needs a host that raised DTR and RTS;
+     * also comes when the cable goes) and the DTR line itself (usb_rx.h says why). */
+    bool gone = usb_rx_host_gone();
+
+    if (usb_rx_host_open())
+    {
+        g_host_loss_handled = false;
+    }
     if (g_host_lost)
     {
         g_host_lost = false;
+        gone = true;
+    }
+    if (gone && !g_host_loss_handled)
+    {
+        g_host_loss_handled = true;
         if (g_config->host_lost != NULL)
         {
             g_config->host_lost();

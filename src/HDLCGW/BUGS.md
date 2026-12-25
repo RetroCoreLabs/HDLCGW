@@ -25,6 +25,30 @@ PCB 3023 MegaLink, not in this phase), and a dropped COMPLETE frame is resent by
 
 <!-- /contents -->
 
+## B9 - WIFI JOIN stops the console task for up to 15 seconds
+
+Seen 25 December 2026 on the S3 board, HDLCGW 0.4.0, command frames from the PC tool.
+
+`WIFI JOIN <name> <password>` waits inside the command handler until the station has an address,
+at most 15 s (`SHARED_COMMANDS_JOIN_WAIT_MS`, `common/shared_commands.cpp`). The handler runs in
+the console task, so for that time the task does nothing else:
+
+- with a right password the answer came in time ("Joined. IP 192.168.1.94, signal -70 dBm");
+- with a wrong password the PC tool gave up before the answer ("reply did not complete
+  cleanly"), and the next program that opened the port got no HELLO answer until the 15 s were
+  over;
+- not measured, read in the code: in HDLCGW the same task moves frames between the PC and the
+  line (`host_input_pass`, `handle_line_bytes`), so line traffic stands still for those seconds.
+
+Both firmwares have it since the WiFi commands became one shared copy; HDLCGW had it before.
+
+What a fix needs: JOIN starts the join and returns at once, and the result ("Joined" or "Not
+joined") is sent when it is known, from the task loop. A command answer that comes later than
+the command needs a decision on how it reaches the PC (an event frame, or a reply kept open).
+
+Also learned the hard way: JOIN stores the new password before it knows the join works, so a
+wrong password replaces a working one.
+
 ## B8 - UPDATE GET holds up the line receiver for up to 38 ms while the flash is written
 
 Found 2026-12-24 on the S3 Mini on the PCB, HDLCGW built from the 0.4.0 sources, the first whole

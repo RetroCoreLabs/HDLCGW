@@ -30,6 +30,8 @@ extern USBCDC *devices[];
 static cdc_line_coding_t g_last_coding;
 /** Last line state handed to the core (bit 0 DTR, bit 1 RTS). */
 static uint8_t g_last_state = 0xFFu;
+/** DTR went from set to clear and usb_rx_host_gone() has not been asked yet. */
+static bool g_host_gone = false;
 
 void usb_rx_begin(void)
 {
@@ -56,9 +58,27 @@ void usb_rx_poll(void)
     }
     if (state != g_last_state)
     {
+        /* The first pass (0xFF) is no edge: nothing was open before it. */
+        if (g_last_state != 0xFFu && (g_last_state & 0x01u) != 0 && (state & 0x01u) == 0)
+        {
+            g_host_gone = true;
+        }
         g_last_state = state;
         Serial._onLineState((state & 0x01u) != 0, (state & 0x02u) != 0);
     }
+}
+
+bool usb_rx_host_gone(void)
+{
+    bool gone = g_host_gone;
+
+    g_host_gone = false;
+    return gone;
+}
+
+bool usb_rx_host_open(void)
+{
+    return g_last_state != 0xFFu && (g_last_state & 0x01u) != 0;
 }
 
 /* Not HOT_PATH_CODE: it runs once per block, and tud_cdc_n_read(), where
@@ -90,6 +110,16 @@ void usb_rx_begin(void)
 
 void usb_rx_poll(void)
 {
+}
+
+bool usb_rx_host_gone(void)
+{
+    return false;
+}
+
+bool usb_rx_host_open(void)
+{
+    return true;
 }
 
 int usb_rx_read(uint8_t *buf, int max)

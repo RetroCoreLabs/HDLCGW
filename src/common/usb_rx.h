@@ -54,6 +54,24 @@ void usb_rx_begin(void);
 void usb_rx_poll(void);
 
 /**
+ * @brief Whether the host closed the port since the last call: its DTR line went from set to
+ *        clear, seen by usb_rx_poll(). True once per close.
+ *
+ * The core's own "disconnected" event is not enough: USBCDC::_onLineState (core 3.3.12)
+ * counts a host as connected only when it raises DTR AND RTS, so a program that raises DTR
+ * alone is never reported as gone and would keep getting events and log lines meant for a
+ * host that said HELLO.
+ * @return true once after each close. Always false when USB_RX_DIRECT is 0.
+ */
+bool usb_rx_host_gone(void);
+
+/**
+ * @brief Whether a host has the port open now (DTR set at the last usb_rx_poll()).
+ * @return true when open. Always true when USB_RX_DIRECT is 0 (not known there).
+ */
+bool usb_rx_host_open(void);
+
+/**
  * @brief Read up to max bytes the host has sent.
  * @param[out] buf  At least max bytes.
  * @param[in]  max  Most bytes to take.

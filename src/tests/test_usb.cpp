@@ -208,6 +208,34 @@ static void line_changes_reach_the_core_once_each(void)
     CHECK(usb_host.state_calls == 3);
     CHECK(usb_host.dtr && usb_host.rts);
     CHECK(usb_host.coding_calls == 2);
+
+    /* The host closing the port is DTR going from set to clear: told once per close. RTS
+     * plays no part (a program may raise DTR alone). */
+    CHECK(usb_rx_host_open());
+    CHECK(!usb_rx_host_gone());
+    usb_host.line_state = 0x01;                 /* RTS dropped, DTR still set: still open */
+    usb_rx_poll();
+    CHECK(usb_rx_host_open());
+    CHECK(!usb_rx_host_gone());
+    usb_host.line_state = 0x00;
+    CHECK(!usb_rx_host_gone());                 /* not before the poll sees it */
+    usb_rx_poll();
+    CHECK(!usb_rx_host_open());
+    CHECK(usb_rx_host_gone());
+    CHECK(!usb_rx_host_gone());                 /* once */
+    usb_rx_poll();
+    CHECK(!usb_rx_host_gone());
+    usb_host.line_state = 0x02;                 /* RTS alone opens nothing and closes nothing */
+    usb_rx_poll();
+    usb_host.line_state = 0x00;
+    usb_rx_poll();
+    CHECK(!usb_rx_host_gone());
+    usb_host.line_state = 0x01;                 /* a DTR-only program opens and closes */
+    usb_rx_poll();
+    CHECK(usb_rx_host_open());
+    usb_host.line_state = 0x00;
+    usb_rx_poll();
+    CHECK(usb_rx_host_gone());
 }
 
 int main(void)

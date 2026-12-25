@@ -20,6 +20,7 @@
 #include "board_idf.h"
 #include "console_out.h"
 #include "host_input.h"
+#include "usb_rx.h"
 #include "libhdlc/byte_frame.h"
 #include "libhdlc/control_frame.h"
 #include "test_util.h"
@@ -646,6 +647,68 @@ static void the_pc_goes_away(void)
     CHECK(pc_frames().empty());
 }
 
+/* A program that raises DTR alone (no RTS) never gets the core's "disconnected" event; the
+ * DTR line going down is what tells that it left. One close is one loss, also when both
+ * reports come. */
+static void the_pc_goes_away_dtr_only(void)
+{
+    fresh(&HD);
+    usb_host.line_state = 0x01;
+    usb_rx_poll();
+    pc_sends(control(CONTROL_FRAME_HELLO, 1, ""));
+    pc_sends(control(CONTROL_FRAME_LOG_LEVEL, 2, std::string(1, (char)CONTROL_FRAME_LOG_INFO)));
+    (void)pc_frames();
+    host_input_housekeeping();
+    CHECK_EQ(s_lost, 0);
+
+    usb_host.line_state = 0x00;                         /* the port is closed */
+    usb_rx_poll();
+    host_input_housekeeping();
+    CHECK_EQ(s_lost, 1);
+    CHECK_EQ((int)g_console_out_log_level, CONTROL_FRAME_LOG_OFF);
+    usb_host.fire_disconnected();                       /* the core's report of the same close */
+    host_input_housekeeping();
+    CHECK_EQ(s_lost, 1);                                /* not a second loss */
+    console_out_event(CONTROL_FRAME_EVENT_WIFI_UP, "nobody asked");
+    CHECK(pc_frames().empty());
+
+    /* The next program opens, says HELLO, and its own close counts again. */
+    usb_host.line_state = 0x03;
+    usb_rx_poll();
+    host_input_housekeeping();
+    pc_sends(control(CONTROL_FRAME_HELLO, 3, ""));
+    (void)pc_frames();
+    console_out_event(CONTROL_FRAME_EVENT_WIFI_UP, "for the new one");
+    CHECK(!pc_frames().empty());
+    usb_host.fire_disconnected();                       /* the event first this time */
+    host_input_housekeeping();
+    CHECK_EQ(s_lost, 2);
+    usb_host.line_state = 0x00;
+    usb_rx_poll();
+    host_input_housekeeping();
+    CHECK_EQ(s_lost, 2);                                /* the DTR report of the same close */
+
+    /* A program that opens and closes without sending a byte is a loss of its own. */
+    usb_host.line_state = 0x01;
+    usb_rx_poll();
+    host_input_housekeeping();
+    usb_host.line_state = 0x00;
+    usb_rx_poll();
+    host_input_housekeeping();
+    CHECK_EQ(s_lost, 3);
+
+    /* A program that raises no line at all is known only by its bytes: each time it has
+     * sent something, the core's event (the cable went) counts again. */
+    usb_host.fire_disconnected();
+    host_input_housekeeping();
+    CHECK_EQ(s_lost, 3);                                /* nobody came in between */
+    pc_sends(control(CONTROL_FRAME_HELLO, 4, ""));
+    (void)pc_frames();
+    usb_host.fire_disconnected();
+    host_input_housekeeping();
+    CHECK_EQ(s_lost, 4);
+}
+
 /* The numbers STAT shows about the port. */
 static void counters_and_timing(void)
 {
@@ -710,6 +773,7 @@ int main(void)
     other_mode_and_mode_changes();
     frames_start_clean_after_the_console();
     the_pc_goes_away();
+    the_pc_goes_away_dtr_only();
     counters_and_timing();
     TEST_DONE();
 }

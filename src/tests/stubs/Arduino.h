@@ -50,4 +50,8 @@ struct EspClass
     void restart() { restarts++; }             /* the real one does not return; a test goes on */
 };
 extern EspClass ESP;
+
+/* The USB serial port: Serial is a USBCDC on these boards (CDC on boot). Its behaviour is in
+ * usb_stubs.cpp; only the tests that use the port link it. */
+#include "USBCDC.h"
 #endif

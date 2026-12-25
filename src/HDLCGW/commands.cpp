@@ -52,7 +52,7 @@
 #include "libhdlc/hdlc.h"
 #include "libhdlc/esp32s2/spi_rx_task.h"
 #include "libhdlc/esp32s2/spi_tx_task.h"
-#include "usb_tx_task.h"
+#include "../common/usb_tx_task.h"
 #include "wifi_task.h"
 #include "../common/board.h"
 #include "libxmsg/cli/cli.h"

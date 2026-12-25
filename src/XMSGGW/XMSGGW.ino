@@ -45,8 +45,8 @@ SET_LOOP_TASK_STACK_SIZE(3 * 1024);
 #include "telnet_task.h"
 #include "ftp_server.h"
 #include "sintran_accounts.h"
-#include "usb_rx.h"
-#include "usb_tx_task.h"
+#include "../common/usb_rx.h"
+#include "../common/usb_tx_task.h"
 
 /** @brief Error text from the line tasks before the console is up:
  *         straight to USB serial. */
@@ -88,7 +88,7 @@ void setup(void)
     spi_rx_task_init();
     rate = board_rate_start();   /* shared with HDLCGW (../common/board.h); within this chip's limits */
     spi_tx_task_set_bit_rate(rate);
-    usb_tx_task_init();
+    usb_tx_task_init(4096, true);   /* command answers only: see usb_tx_task.h */
     console_out_init();
     line_log_set_error(line_error);
     node_task_init();

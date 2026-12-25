@@ -28,8 +28,8 @@
 
 #include "commands.h"
 #include "console_out.h"
-#include "usb_rx.h"
-#include "usb_tx_task.h"
+#include "../common/usb_rx.h"
+#include "../common/usb_tx_task.h"
 #include "settings.h"
 #include "telnet_task.h"
 #include "../common/board.h"

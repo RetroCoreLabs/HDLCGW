@@ -27,7 +27,7 @@
 #include "console_task.h"
 #include "../common/board.h"
 #include "node_task.h"
-#include "usb_tx_task.h"
+#include "../common/usb_tx_task.h"
 
 uint8_t g_console_out_log_level = CONTROL_FRAME_LOG_OFF;
 uint16_t g_console_out_stat_period_ms = 0;

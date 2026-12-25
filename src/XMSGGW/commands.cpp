@@ -41,7 +41,7 @@
 #include "names.h"
 #include "settings.h"
 #include "telnet_task.h"
-#include "usb_tx_task.h"
+#include "../common/usb_tx_task.h"
 #include "users.h"
 #include "../common/board.h"
 #include "libxmsg/cli/cli.h"

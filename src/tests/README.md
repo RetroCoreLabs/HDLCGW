@@ -21,12 +21,13 @@ Build and run, with w64devkit on the path (gcc, CMake, Ninja):
 | `board` | `common/board.cpp` | parsers, settings in NVS, firmware slots, the WiFi and node questions, scan retries |
 | `update` | `common/update.cpp` on `common/board.cpp` | the other firmware from GitHub: reading the release's list, a whole fetch into the other slot, and each way it can fail (against a scripted web server and stand-ins for the chip's slot-write calls) |
 | `host_lines` | `common/host_lines.cpp` | the key=value lines of a STATE_REPLY both firmwares send, and the words of the WiFi state |
+| `usb` | `common/usb_tx_task.cpp`, `common/usb_rx.cpp` | the USB port of both firmwares against a scripted host: pieces of 64 bytes, a slow host loses nothing, no host throws the queue away, the timing numbers of `STAT`; every waiting packet is read; line changes reach the core once each |
 | `cores` | `common/cores.h` | which core each task gets for each setting |
 | `hd_commands` | `HDLCGW/commands.cpp` + `common/board.cpp` | HDLCGW's text commands |
 
 Not covered, because the host PC cannot show it: timing on the board (the 6 s login block is
 B5 in `HDLCGW/BUGS.md`), anything with two cores, the line driver, WiFi radio behaviour.
-Not yet tested: the other HDLCGW files (`console_task.cpp`, `wifi_task.cpp`, `usb_tx_task.cpp`,
+Not yet tested: the other HDLCGW files (`console_task.cpp`, `wifi_task.cpp`,
 `console_out.cpp`), `common/update_http.cpp` (the HTTPS connection, chip calls only) and the XMSGGW tasks (`node_task.cpp`, `telnet_task.cpp`, `ftp_server.cpp`,
 `file_job.cpp`).
 

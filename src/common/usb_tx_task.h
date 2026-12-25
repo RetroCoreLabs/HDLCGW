@@ -27,8 +27,32 @@ extern ring_buffer g_usb_tx_buffer;   /**< byte-stuffed frames waiting for the h
 
 /**
  * @brief Set up g_usb_tx_buffer. Call once from setup(), before any task starts.
+ *        Does not return when the memory cannot be had (says so on the port once a second
+ *        is not possible either: it prints one line and waits forever).
+ *
+ * Each firmware gives its own size, because what goes through differs:
+ *  - HDLCGW: 16384 bytes, PSRAM when the board has it. Every line frame goes to the host
+ *    through this ring; one frame of 4105 bytes needs up to 2 * 4112 + 2 bytes after
+ *    escaping, and a 4 KB ring dropped every 4103-byte frame (2026-11-16, Ronny chose
+ *    PSRAM here over the hot-path rule).
+ *  - XMSGGW: 4096 bytes of internal RAM. Only command answers, log lines and events go
+ *    through; no line frame does.
+ *
+ * @param[in] bytes         Size of the ring.
+ * @param[in] internal_ram  true: internal RAM only (ring_buffer_alloc_internal).
+ *                          false: PSRAM when the board has it, internal heap otherwise
+ *                          (ring_buffer_alloc).
  */
-void usb_tx_task_init(void);
+void usb_tx_task_init(int bytes, bool internal_ram);
+
+/**
+ * @brief One pass of the task: take up to one piece (64 bytes) from the ring and write it
+ *        to the host completely (or throw the queue away when no host has the port open).
+ *        usb_tx_task_run() is this in a loop, with a 1 ms sleep when it returns 0. Its own
+ *        function so the PC tests can run a pass.
+ * @return Bytes taken from the ring; 0 when it was empty.
+ */
+int usb_tx_task_step(void);
 
 /**
  * @brief FreeRTOS task entry point. Copies g_usb_tx_buffer to the USB port forever.

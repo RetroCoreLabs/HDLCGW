@@ -147,7 +147,7 @@ The upload writes slot 1, HDLCGW's place, and makes slot 1 start next; XMSGGW in
 settings stay. [Installing the firmware](../../docs/INSTALL.md) has the slots and the other ways
 to install.
 
-Build option: `USB_RX_DIRECT` (in `usb_rx.h`, default 1) reads USB input straight from TinyUSB,
+Build option: `USB_RX_DIRECT` (in `common/usb_rx.h`, default 1) reads USB input straight from TinyUSB,
 so the PC is held back instead of bytes being dropped. 0 builds the Arduino core's
 `Serial.read()` path, kept for comparison.
 

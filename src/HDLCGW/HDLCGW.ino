@@ -41,9 +41,9 @@ SET_LOOP_TASK_STACK_SIZE(3 * 1024);
 #include "console_task.h"
 #include "libhdlc/esp32s2/spi_rx_task.h"
 #include "libhdlc/esp32s2/spi_tx_task.h"
-#include "usb_rx.h"
+#include "../common/usb_rx.h"
 #include "libhdlc/esp32s2/line_log.h"
-#include "usb_tx_task.h"
+#include "../common/usb_tx_task.h"
 #include "wifi_task.h"
 #include "../common/board.h"
 
@@ -112,7 +112,7 @@ void setup(void)
     /* The line rate both firmwares share (BAUD stores it); none stored keeps
      * the transmit task's own start-up rate. */
     spi_tx_task_set_bit_rate(board_rate_start());
-    usb_tx_task_init();
+    usb_tx_task_init(16384, false);   /* line frames go to the host: see usb_tx_task.h */
     console_task_init();
     wifi_task_init();
     console_out_init();

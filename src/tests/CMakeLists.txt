@@ -82,6 +82,11 @@ target_link_libraries(test_board PRIVATE board_idf_stubs)
 # connection (common/update_http.cpp, chip calls only) is a scripted stand-in in the test.
 fw_test(update ${CMAKE_CURRENT_SOURCE_DIR}/../common/update.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/board.cpp)
 target_link_libraries(test_update PRIVATE board_idf_stubs)
+# common/usb_tx_task.cpp and common/usb_rx.cpp: the USB port of both firmwares, against a
+# scripted host (stubs/USBCDC.h).
+fw_test(usb ${CMAKE_CURRENT_SOURCE_DIR}/../common/usb_tx_task.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/usb_rx.cpp stubs/usb_stubs.cpp)
+target_link_libraries(test_usb PRIVATE board_idf_stubs)
+
 # common/host_lines.cpp: the key=value lines of STATE_REPLY that both firmwares send.
 fw_test(host_lines ${CMAKE_CURRENT_SOURCE_DIR}/../common/host_lines.cpp)
 target_link_libraries(test_host_lines PRIVATE board_idf_stubs)

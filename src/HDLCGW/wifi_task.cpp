@@ -10,7 +10,7 @@
 ** Ronny Hansen                                                          **
 ***************************************************************************/
 #include "wifi_task.h"
-#include "usb_tx_task.h"
+#include "../common/usb_tx_task.h"
 #include "../common/board.h"
 #include "../common/host_lines.h"
 

@@ -282,7 +282,9 @@ same files; COPY-TERM of LOAD-MODE:MODE; a missing file; escape during a running
 
 Control frames from a host program (HELLO, COMMAND, LOG_LEVEL, STAT_PUSH, PING; replies, LOG,
 EVENT and STAT back), the same way HDLCGW works, or a text console after three ESC presses. STAT
-frames use HDLCGW's field order; the TCP fields are always 0.
+frames use HDLCGW's field order; the TCP fields are always 0. As in HDLCGW, no EVENT frame is
+sent before the program on the port has sent HELLO, and text that is not the answer to a
+command is written only while a person has the text console open.
 
 **One command list for USB and telnet** (2026-11-12). The text console is the same console a
 telnet user gets, prompt `XMSG>`, with no login: whoever holds the USB cable is the

@@ -22,7 +22,7 @@
 
 #include <libxmsg/auth/auth_user.h>
 
-#include "console_out.h"
+#include "../common/console_out.h"
 #include "file_job.h"
 
 #include <libcosmos/fa/fa_client.h>

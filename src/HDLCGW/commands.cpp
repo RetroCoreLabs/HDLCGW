@@ -47,7 +47,7 @@
 #include <freertos/timers.h>
 
 #include "libhdlc/byte_frame.h"
-#include "console_out.h"
+#include "../common/console_out.h"
 #include "console_task.h"
 #include "libhdlc/hdlc.h"
 #include "libhdlc/esp32s2/spi_rx_task.h"

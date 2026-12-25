@@ -15,7 +15,7 @@
 
 #include <libcosmos/fa/fa_client.h>
 
-#include "console_out.h"
+#include "../common/console_out.h"
 #include "sintran_accounts.h"
 
 /** One job. The rings are written by the node task (the client callbacks) and read by the

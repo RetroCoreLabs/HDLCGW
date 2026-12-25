@@ -32,7 +32,7 @@
 #include "libhdlc/esp32s2/spi_tx_task.h"
 
 #include "commands.h"
-#include "console_out.h"
+#include "../common/console_out.h"
 #include "console_task.h"
 #include "names.h"
 #include "node_task.h"

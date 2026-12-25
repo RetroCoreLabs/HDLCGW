@@ -35,7 +35,7 @@ add_library(console_out_stub STATIC stubs/console_out_stub.cpp)
 add_library(fw_stubs STATIC stubs/fw_stubs.cpp)
 target_include_directories(fw_stubs PUBLIC ${FW} ${CMAKE_CURRENT_SOURCE_DIR}/../common stubs)
 target_link_libraries(fw_stubs PUBLIC chip_stubs console_out_stub cosmos::common)
-target_include_directories(console_out_stub PUBLIC ${FW} stubs)
+target_include_directories(console_out_stub PUBLIC ${FW} ${CMAKE_CURRENT_SOURCE_DIR}/../common stubs)
 target_link_libraries(console_out_stub PUBLIC chip_stubs)
 
 # libxmsg's own two-node test wire (in-memory byte queues between two real nodes). A test can
@@ -87,6 +87,12 @@ target_link_libraries(test_update PRIVATE board_idf_stubs)
 fw_test(usb ${CMAKE_CURRENT_SOURCE_DIR}/../common/usb_tx_task.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/usb_rx.cpp stubs/usb_stubs.cpp)
 target_link_libraries(test_usb PRIVATE board_idf_stubs)
 
+# common/console_out.cpp: where text and control frames for the host leave both firmwares. The
+# real USB send code runs under it; the test plays each firmware's two functions (text console
+# on or off, the STAT numbers).
+fw_test(console_out ${CMAKE_CURRENT_SOURCE_DIR}/../common/console_out.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/usb_tx_task.cpp stubs/usb_stubs.cpp)
+target_link_libraries(test_console_out PRIVATE board_idf_stubs)
+
 # common/host_lines.cpp: the key=value lines of STATE_REPLY that both firmwares send.
 fw_test(host_lines ${CMAKE_CURRENT_SOURCE_DIR}/../common/host_lines.cpp)
 target_link_libraries(test_host_lines PRIVATE board_idf_stubs)
@@ -99,7 +105,7 @@ target_compile_definitions(test_board_s3 PRIVATE CONFIG_IDF_TARGET_ESP32S3=1)
 # are not XMSGGW's, though the names are the same), so these tests get their own include order.
 set(HD ${CMAKE_CURRENT_SOURCE_DIR}/../HDLCGW)
 add_library(hd_console_out_stub STATIC stubs/console_out_stub.cpp)
-target_include_directories(hd_console_out_stub PUBLIC ${HD} stubs)
+target_include_directories(hd_console_out_stub PUBLIC ${HD} ${CMAKE_CURRENT_SOURCE_DIR}/../common stubs)
 target_link_libraries(hd_console_out_stub PUBLIC chip_stubs)
 function(hd_test name)
     add_executable(test_${name} test_${name}.cpp ${ARGN})

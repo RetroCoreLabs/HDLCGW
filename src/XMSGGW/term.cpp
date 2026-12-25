@@ -12,7 +12,7 @@
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 
-#include "console_out.h"
+#include "../common/console_out.h"
 #include "names.h"
 #include "settings.h"
 

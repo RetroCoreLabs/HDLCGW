@@ -16,7 +16,7 @@
 #include <libxmsg/xrout/xrout_name.h>
 #include <libxmsg/xrout/xrout_names_walk.h>
 
-#include "console_out.h"
+#include "../common/console_out.h"
 #include "gw_console.h"
 
 typedef struct

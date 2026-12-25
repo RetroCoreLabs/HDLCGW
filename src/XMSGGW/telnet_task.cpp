@@ -22,7 +22,7 @@
 
 #include <libxmsg/term/term_telnet.h>
 
-#include "console_out.h"
+#include "../common/console_out.h"
 #include "ftp_server.h"
 #include "settings.h"
 #include "../common/board.h"

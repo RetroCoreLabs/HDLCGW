@@ -26,6 +26,9 @@ BaseType_t xTaskCreatePinnedToCore(TaskFunction_t fn, const char *name, uint32_t
 void vTaskDelete(TaskHandle_t) {}
 UBaseType_t stub_stack_free = 5000;
 UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t) { return stub_stack_free; }
+static int s_main_task;
+TaskHandle_t stub_current_task = &s_main_task;
+TaskHandle_t xTaskGetCurrentTaskHandle(void) { return stub_current_task; }
 void vTaskDelay(TickType_t t) { stub_set_millis(millis() + t); }   /* time passes, the test sees it */
 
 /* ---- WiFi ---- */

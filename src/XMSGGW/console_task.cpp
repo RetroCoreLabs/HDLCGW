@@ -27,7 +27,7 @@
 #include "libhdlc/control_frame.h"
 
 #include "commands.h"
-#include "console_out.h"
+#include "../common/console_out.h"
 #include "../common/usb_rx.h"
 #include "../common/usb_tx_task.h"
 #include "settings.h"
@@ -48,6 +48,13 @@ static const board_ask_ops ASK_OPS = {
 };
 
 console_mode g_console_mode = CONSOLE_FORWARDING;
+
+/* For the shared text-output code (common/console_out.h): loose text, log
+ * lines and events are text only while a person has the text console. */
+bool console_task_text_console(void)
+{
+    return g_console_mode == CONSOLE_DEBUG;
+}
 
 bool console_task_wifi_setup(void)
 {
@@ -147,6 +154,9 @@ static void handle_control_hello(const control_frame *cf)
 
     /* A fresh host session starts quiet. */
     console_out_host_reset();
+    /* From now until it closes the port, this program gets EVENT frames (none before:
+     * the same rule as HDLCGW, Ronny 2026-12-25). */
+    console_out_host_hello();
 
     /* name, version, build, maxframe, caps, chip, board, then the hardware facts: built in
      * one place for both firmwares (board_hello_text). "state" in caps: this firmware

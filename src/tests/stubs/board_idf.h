@@ -50,6 +50,9 @@ typedef void (*TaskFunction_t)(void *);
 BaseType_t xTaskCreatePinnedToCore(TaskFunction_t fn, const char *name, uint32_t stack, void *arg,
                                    UBaseType_t prio, TaskHandle_t *out, BaseType_t core);
 void vTaskDelay(TickType_t t);
+/** The task that is running: stub_current_task, which a test sets to play another task. */
+extern TaskHandle_t stub_current_task;
+TaskHandle_t xTaskGetCurrentTaskHandle(void);
 /** Test control: the last task made. `fail` makes the next creations answer pdFAIL (no memory). */
 struct StubTask { TaskFunction_t fn; char name[32]; uint32_t stack; UBaseType_t prio; int core; int made; bool fail; };
 extern StubTask stub_last_task;

@@ -169,6 +169,12 @@ CRC register *not* inverted is for the firmware and never reaches the line. Type
 | 06 STATE | what are you doing now | 86 NAK | refused, with a reason |
 | | | 87 STATE_REPLY | key=value lines: WiFi, line rate, TCP link |
 
+EVENT frames go only to a program that has sent HELLO, until it closes the port: a program that
+never says HELLO (RetroCore, nd100x) gets line frames and nothing else. Text that is not the
+answer to a command is written to the port only while a person has the text console open; while
+the port carries frames it is thrown away. Both rules are the same in XMSGGW (one shared file,
+`common/console_out.cpp`).
+
 HELLO_REPLY keys (HDLCGW and XMSGGW send the same hardware keys; RC422Dev uses the same names
 for what a Pico can tell):
 

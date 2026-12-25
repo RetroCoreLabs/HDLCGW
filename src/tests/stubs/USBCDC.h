@@ -26,6 +26,7 @@ class USBCDC
 public:
     size_t write(const uint8_t *bytes, size_t n);
     size_t println(const char *text);
+    void flush(void);
     void _onLineCoding(uint32_t bit_rate, uint8_t stop_bits, uint8_t parity, uint8_t data_bits);
     void _onLineState(bool dtr, bool rts);
 };
@@ -42,6 +43,7 @@ struct UsbHost
     std::string got;                  /* every byte the host was given */
     std::string printed;              /* println() text */
     int writes = 0;                   /* write() calls */
+    int flushes = 0;                  /* flush() calls */
     std::vector<std::string> packets; /* packets waiting for tud_cdc_n_read(), in order */
     uint8_t line_state = 0;           /* bit 0 DTR, bit 1 RTS */
     cdc_line_coding_t coding = { 115200, 0, 0, 8 };

@@ -38,6 +38,8 @@ size_t USBCDC::println(const char *text)
     return strlen(text) + 2u;
 }
 
+void USBCDC::flush(void) { usb_host.flushes++; }
+
 void USBCDC::_onLineCoding(uint32_t bit_rate, uint8_t, uint8_t, uint8_t)
 {
     usb_host.coding_calls++;

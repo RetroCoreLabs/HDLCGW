@@ -34,7 +34,7 @@
 #include <lwip/priv/tcp_priv.h>
 
 #include "libhdlc/byte_frame.h"
-#include "console_out.h"
+#include "../common/console_out.h"
 #include "console_task.h"
 #include "libhdlc/control_frame.h"
 #include "libhdlc/ring_buffer.h"

@@ -19,7 +19,7 @@
 #include <libcosmos/fa/fa_client.h>
 #include <libcosmos/fa/fa_text.h>
 
-#include "console_out.h"
+#include "../common/console_out.h"
 #include "file_job.h"
 #include "sintran_accounts.h"
 

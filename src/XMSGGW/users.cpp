@@ -18,7 +18,7 @@
 
 #include <libxmsg/auth/auth_hash.h>
 
-#include "console_out.h"
+#include "../common/console_out.h"
 
 static const char *NAMESPACE = "xmsgusr";
 static const char *KEY = "users";

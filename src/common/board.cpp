@@ -1370,7 +1370,9 @@ typedef struct
     char uid[33];   /* OPTIONAL_UNIQUE_ID, 128 bits as 32 hex digits */
 } chip_ids;
 
-/* One eFuse field of up to 32 bits; 0 when it cannot be read. */
+#if CONFIG_IDF_TARGET_ESP32S2
+/* One eFuse field of up to 32 bits; 0 when it cannot be read. Only the S2's fields are
+ * read with it (read_chip_ids), so on another chip it would be an unused function. */
 static unsigned efuse_bits(const esp_efuse_desc_t *field[])
 {
     uint32_t v = 0;
@@ -1382,6 +1384,7 @@ static unsigned efuse_bits(const esp_efuse_desc_t *field[])
     }
     return (unsigned)v;
 }
+#endif
 
 static void read_chip_ids(chip_ids *ids)
 {

@@ -12,7 +12,11 @@
 ** text goes:                                                            **
 **                                                                       **
 **   SERIAL sink  - DEBUG mode, a person with a terminal: straight to    **
-**                  Serial, exactly as before.                           **
+**                  Serial, exactly as before. Outside the text console  **
+**                  loose text is thrown away: the port carries frames   **
+**                  then, and text between them would reach a program    **
+**                  (Ronny, 2026-12-25; HDLCGW wrote it in every mode    **
+**                  until then).                                         **
 **   FRAME sink   - between console_out_reply_begin() and _end(): text   **
 **                  is collected into chunks of CONSOLE_OUT_CHUNK bytes  **
 **                  and each chunk leaves as one REPLY frame; the last   **
@@ -28,11 +32,18 @@
 ** as line traffic. Nothing here blocks: a frame that does not fit in    **
 ** the USB ring is dropped and counted, like a data frame.               **
 **                                                                       **
+** One copy for HDLCGW and XMSGGW (2026-12-25; XMSGGW had its own, taken **
+** from HDLCGW's on 2026-11-10). What differs between the two comes in   **
+** from each firmware through two functions it provides, listed at the   **
+** end of this file: whether a person has the text console, and the      **
+** numbers of a STAT frame.                                              **
+**                                                                       **
 ** Ronny Hansen                                                          **
 ***************************************************************************/
 #ifndef CONSOLE_OUT_H
 #define CONSOLE_OUT_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -60,6 +71,31 @@ void console_out_init(void);
  * @param[in] s  NUL-terminated text.
  */
 void console_out_print(const char *s);
+
+/**
+ * @brief Bytes for the USB text console, as they are (the console core's
+ *        line for the USB place, gw_console.cpp). Dropped outside the text
+ *        console, like every loose text.
+ * @param[in] s  Bytes.
+ * @param[in] n  How many.
+ */
+void console_out_text(const char *s, int n);
+
+/**
+ * @brief From now on, text printed BY THE CALLING TASK goes into buf instead
+ *        of the port, until console_out_capture_end(). Text from other tasks
+ *        (log lines, events) is not caught. Used to run a USB console command
+ *        for a telnet user (console_task.h, the shared command list).
+ * @param[out] buf  Where the text goes; always zero-terminated.
+ * @param[in]  cap  Size of buf; text past it is dropped.
+ */
+void console_out_capture_begin(char *buf, size_t cap);
+
+/**
+ * @brief Stop catching text.
+ * @return Bytes caught (without the terminating zero).
+ */
+size_t console_out_capture_end(void);
 
 /**
  * @brief Print text followed by CR LF. With no argument prints a blank line.
@@ -110,7 +146,8 @@ void console_out_log(uint8_t level, const char *fmt, ...) __attribute__((format(
 
 /**
  * @brief One event: a text line in DEBUG mode, an EVENT frame otherwise.
- *        Events are sent even when logging is off.
+ *        Events are sent even when logging is off, but only to a program
+ *        that has sent HELLO (console_out_host_hello()).
  * @param[in] code  CONTROL_FRAME_EVENT_*.
  * @param[in] text  Short text, or NULL.
  */
@@ -118,8 +155,9 @@ void console_out_event(uint8_t code, const char *text);
 
 /**
  * @brief Send one STAT frame with every counter (see control_frame.h for
- *        the field order). Called by console_task when the period elapses;
- *        does nothing in DEBUG mode.
+ *        the field order; the numbers are the firmware's, stat_fields_fill()).
+ *        Called by console_task when the period elapses; does nothing in
+ *        DEBUG mode.
  */
 void console_out_stat_push(void);
 
@@ -143,8 +181,8 @@ bool console_out_send_frame(uint8_t type, uint8_t id, uint8_t flags, const uint8
 void console_out_flush(void);
 
 /**
- * @brief Forget host-specific state: logging off, stat push off. Called
- *        when the USB host goes away or sends HELLO.
+ * @brief Forget host-specific state: logging off, stat push off, no HELLO
+ *        seen. Called when the USB host goes away or sends HELLO.
  */
 void console_out_host_reset(void);
 
@@ -168,5 +206,27 @@ typedef struct
  * @param[out] out  Receives a copy.
  */
 void console_out_get_stats(console_out_stats *out);
+
+/* ---- What each firmware provides ---- */
+
+/** Number of u32 fields in a STAT frame. The order is part of the protocol
+ *  (control_frame.h); new fields go at the END only. */
+#define CONSOLE_OUT_STAT_FIELDS 50
+
+/**
+ * @brief Whether a person has the text console on the USB port right now
+ *        (CONSOLE_DEBUG). In each firmware's console_task.cpp.
+ * @return true in the text console, false while the port carries frames.
+ */
+bool console_task_text_console(void);
+
+/**
+ * @brief The numbers of one STAT frame, in protocol order. In each
+ *        firmware's stat_fields.cpp: HDLCGW counts the frames it forwards
+ *        and its TCP peer, XMSGGW the node's frames and has no TCP peer
+ *        (those fields are 0).
+ * @param[out] fields  CONSOLE_OUT_STAT_FIELDS numbers, all 0 on entry.
+ */
+void stat_fields_fill(uint32_t *fields);
 
 #endif /* CONSOLE_OUT_H */

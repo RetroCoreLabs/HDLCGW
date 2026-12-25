@@ -37,7 +37,7 @@ SET_LOOP_TASK_STACK_SIZE(3 * 1024);
 #include "libhdlc/esp32s2/spi_rx_task.h"
 #include "libhdlc/esp32s2/spi_tx_task.h"
 
-#include "console_out.h"
+#include "../common/console_out.h"
 #include "console_task.h"
 #include "node_task.h"
 #include "settings.h"

@@ -350,10 +350,10 @@ static void stat_raw(const CliCall *, const char *args)
                        (unsigned)rx.overflow, (unsigned)rx.pass_gap_max_us);
     console_out_printf("USB: in %u bytes, core dropped %u, host frames not control %u, "
                        "too long %u; out dropped %u\r\n",
-                       (unsigned)console_task_usb_rx_bytes(),
-                       (unsigned)console_task_usb_rx_dropped(),
-                       (unsigned)console_task_host_dropped(),
-                       (unsigned)console_task_host_overlong(), (unsigned)usb_tx_task_dropped());
+                       (unsigned)host_input_usb_rx_bytes(),
+                       (unsigned)host_input_usb_rx_dropped(),
+                       (unsigned)host_input_dropped(),
+                       (unsigned)host_input_overlong(), (unsigned)usb_tx_task_dropped());
     console_out_printf("Node task: least stack free %u bytes\r\n", (unsigned)st.stack_free);
     /* A login runs the password hash in the node task: while it runs the line is not served.
      * USERS_ITERATIONS rounds; the time of the last one is shown (0 = none yet). */
@@ -461,9 +461,9 @@ static void stat_usb(const CliCall *, const char *args)
     (void)args;
     cli_heading(&OUT_CALL, "USB");
     cli_field(&OUT_CALL, "Bytes from the PC", "%u (%u dropped by the core, queue full)",
-              (unsigned)console_task_usb_rx_bytes(), (unsigned)console_task_usb_rx_dropped());
-    cli_field(&OUT_CALL, "Frames that were no command", "%u", (unsigned)console_task_host_dropped());
-    cli_field(&OUT_CALL, "Too long, dropped", "%u", (unsigned)console_task_host_overlong());
+              (unsigned)host_input_usb_rx_bytes(), (unsigned)host_input_usb_rx_dropped());
+    cli_field(&OUT_CALL, "Frames that were no command", "%u", (unsigned)host_input_dropped());
+    cli_field(&OUT_CALL, "Too long, dropped", "%u", (unsigned)host_input_overlong());
     cli_field(&OUT_CALL, "Dropped on the way to the PC", "%u", (unsigned)usb_tx_task_dropped());
 }
 
@@ -1050,7 +1050,7 @@ static void wifi_scan(const CliCall *, const char *args)
 static void wifi_setup(const CliCall *, const char *args)
 {
     (void)args;
-    if (!console_task_wifi_setup())
+    if (!host_input_wifi_setup())
     {
         console_out_println("WIFI SETUP asks questions: open the USB text console "
                             "(ESC ESC ESC) and type it there.");

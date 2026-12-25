@@ -66,7 +66,7 @@ void stat_fields_fill(uint32_t *fields)
     /* 23..25: line TX data bytes, line TX idle bytes, USB RX bytes. */
     fields[i++] = spi_tx_task_data_bytes();
     fields[i++] = spi_tx_task_idle_bytes();
-    fields[i++] = console_task_usb_rx_bytes();
+    fields[i++] = host_input_usb_rx_bytes();
     /* 26..27: partial USB writes, output thrown away with no host. */
     fields[i++] = usb_tx_task_short_writes();
     fields[i++] = usb_tx_task_host_closed_flushes();
@@ -76,18 +76,18 @@ void stat_fields_fill(uint32_t *fields)
     fields[i++] = (uint32_t)ring_buffer_high_water(&g_usb_tx_buffer);
     fields[i++] = (uint32_t)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
     /* 32..33: overlong host frames, overlong TCP frames (none). */
-    fields[i++] = console_task_host_overlong();
+    fields[i++] = host_input_overlong();
     i++;
     /* 34..37: USB write us, USB bytes written, host input us, line drain us
      * (the node task drains the line, not the console: 0). */
     fields[i++] = usb_tx_task_write_us();
     fields[i++] = usb_tx_task_written_bytes();
-    fields[i++] = console_task_host_input_us();
+    fields[i++] = host_input_us();
     i++;
     /* 38..40: USB input dropped by the core, longest read gap, gaps > 10 ms. */
-    fields[i++] = console_task_usb_rx_dropped();
-    fields[i++] = console_task_read_gap_max_us();
-    fields[i++] = console_task_read_gaps_over_limit();
+    fields[i++] = host_input_usb_rx_dropped();
+    fields[i++] = host_input_read_gap_max_us();
+    fields[i++] = host_input_read_gaps_over_limit();
     /* 41..45: USB TX task timing. */
     fields[i++] = usb_tx_task_write_max_us();
     fields[i++] = usb_tx_task_writes_slow();

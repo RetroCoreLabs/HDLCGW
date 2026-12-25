@@ -175,6 +175,11 @@ answer to a command is written to the port only while a person has the text cons
 the port carries frames it is thrown away. Both rules are the same in XMSGGW (one shared file,
 `common/console_out.cpp`).
 
+The frames in the left column are read and answered by one file for both firmwares too
+(`common/host_input.cpp`), together with the ESC ESC ESC way into the text console; a firmware
+only says what it can do (the `caps` key below) and what a frame that is not for the firmware
+itself is for: HDLCGW puts it on the line, XMSGGW counts it and drops it.
+
 HELLO_REPLY keys (HDLCGW and XMSGGW send the same hardware keys; RC422Dev uses the same names
 for what a Pico can tell):
 

@@ -215,10 +215,11 @@ void console_out_get_stats(console_out_stats *out);
 
 /**
  * @brief Whether a person has the text console on the USB port right now
- *        (CONSOLE_DEBUG). In each firmware's console_task.cpp.
+ *        (CONSOLE_DEBUG). In common/host_input.cpp; declared here as well so this
+ *        file needs nothing else from it.
  * @return true in the text console, false while the port carries frames.
  */
-bool console_task_text_console(void);
+bool host_input_text_console(void);
 
 /**
  * @brief The numbers of one STAT frame, in protocol order. In each

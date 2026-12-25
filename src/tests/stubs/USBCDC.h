@@ -21,9 +21,26 @@ typedef struct
     uint8_t data_bits;
 } cdc_line_coding_t;
 
+/* The core's CDC events (USBCDC.h, core 3.3.12): only the two the firmware listens for. */
+typedef const char *esp_event_base_t;
+typedef void (*esp_event_handler_t)(void *arg, esp_event_base_t base, int32_t id, void *data);
+enum
+{
+    ARDUINO_USB_CDC_DISCONNECTED_EVENT = 2,
+    ARDUINO_USB_CDC_RX_OVERFLOW_EVENT = 7
+};
+typedef union
+{
+    struct
+    {
+        size_t dropped_bytes;
+    } rx_overflow;
+} arduino_usb_cdc_event_data_t;
+
 class USBCDC
 {
 public:
+    void onEvent(int event, esp_event_handler_t handler);
     size_t write(const uint8_t *bytes, size_t n);
     size_t println(const char *text);
     void flush(void);
@@ -51,6 +68,21 @@ struct UsbHost
     uint32_t coding_rate = 0;         /* the rate of the last one */
     int state_calls = 0;              /* Serial._onLineState() calls */
     bool dtr = false, rts = false;    /* what the last one said */
+    esp_event_handler_t on_disconnected = nullptr;   /* what Serial.onEvent() was given */
+    esp_event_handler_t on_rx_overflow = nullptr;
+    int event_hooks = 0;                             /* Serial.onEvent() calls */
+    /** Test control: the PC closed the port (DTR dropped) or the cable went. */
+    void fire_disconnected()
+    {
+        if (on_disconnected != nullptr) on_disconnected(nullptr, "cdc", ARDUINO_USB_CDC_DISCONNECTED_EVENT, nullptr);
+    }
+    /** Test control: the core threw away this many received bytes. */
+    void fire_rx_overflow(size_t dropped)
+    {
+        arduino_usb_cdc_event_data_t d;
+        d.rx_overflow.dropped_bytes = dropped;
+        if (on_rx_overflow != nullptr) on_rx_overflow(nullptr, "cdc", ARDUINO_USB_CDC_RX_OVERFLOW_EVENT, &d);
+    }
     void reset() { *this = UsbHost(); }
 };
 extern UsbHost usb_host;

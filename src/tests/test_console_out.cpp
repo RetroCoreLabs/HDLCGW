@@ -28,7 +28,7 @@ static bool s_text_console = false;
 static bool s_question_open = false;
 static uint32_t s_stat_first = 0;
 
-bool console_task_text_console(void) { return s_text_console; }
+bool host_input_text_console(void) { return s_text_console; }
 bool board_ask_active(void) { return s_question_open; }
 
 void stat_fields_fill(uint32_t *fields)

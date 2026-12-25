@@ -1172,7 +1172,7 @@ static void wifi_scan(const CliCall *, const char *args)
 static void wifi_setup(const CliCall *, const char *args)
 {
     (void)args;
-    if (!console_task_wifi_setup())
+    if (!host_input_wifi_setup())
     {
         console_out_println("WIFI SETUP asks questions: open the text console (ESC ESC ESC) "
                             "and type it there.");
@@ -1384,7 +1384,7 @@ static void stat_raw(const CliCall *, const char *args)
     console_out_printf("Line TX: %u data bytes, %u idle bytes\r\n",
                   (unsigned)spi_tx_task_data_bytes(), (unsigned)spi_tx_task_idle_bytes());
     console_out_printf("USB RX: %u bytes from the host, %u dropped by the core (queue full)\r\n",
-                  (unsigned)console_task_usb_rx_bytes(), (unsigned)console_task_usb_rx_dropped());
+                  (unsigned)host_input_usb_rx_bytes(), (unsigned)host_input_usb_rx_dropped());
     console_out_printf("USB TX: %u frames dropped (host slower than line), "
                   "%u short writes resumed, %u flushes with the port closed\r\n",
                   (unsigned)usb_tx_task_dropped(), (unsigned)usb_tx_task_short_writes(),
@@ -1416,19 +1416,19 @@ static void stat_raw(const CliCall *, const char *args)
                        (unsigned)wf.stalled_peers, (unsigned)wf.ring_high_water,
                        (unsigned)wf.ring_size);
     console_out_printf("Too long (over %d bytes), dropped: %u from USB, %u from TCP, %u from the line\r\n",
-                       GW_FRAME_MAX, (unsigned)console_task_host_overlong(),
+                       GW_FRAME_MAX, (unsigned)host_input_overlong(),
                        (unsigned)wf.overlong_from_peer, (unsigned)console_task_line_overlong());
     console_out_printf("No decoder buffer (out of memory at start-up), bytes dropped: "
                        "%u from USB, %u from TCP\r\n",
-                       (unsigned)console_task_host_no_buffer(), (unsigned)wf.no_buffer_from_peer);
+                       (unsigned)host_input_no_buffer(), (unsigned)wf.no_buffer_from_peer);
     console_out_printf("Time (us, wraps): USB write %u for %u bytes, host input %u, "
                        "line drain %u\r\n",
                        (unsigned)usb_tx_task_write_us(), (unsigned)usb_tx_task_written_bytes(),
-                       (unsigned)console_task_host_input_us(),
+                       (unsigned)host_input_us(),
                        (unsigned)console_task_line_drain_us());
     console_out_printf("Host read gap: longest %u us, %u over 10 ms (core drops after 10 ms)\r\n",
-                       (unsigned)console_task_read_gap_max_us(),
-                       (unsigned)console_task_read_gaps_over_limit());
+                       (unsigned)host_input_read_gap_max_us(),
+                       (unsigned)host_input_read_gaps_over_limit());
     console_out_printf("USB write: longest %u us, %u over 20 ms, sleeps %u after 0 taken, "
                        "%u ring empty\r\n",
                        (unsigned)usb_tx_task_write_max_us(),
@@ -1499,14 +1499,14 @@ static void stat_usb(const CliCall *, const char *args)
     console_out_get_stats(&co);
     cli_heading(&OUT_CALL, "USB");
     cli_field(&OUT_CALL, "Bytes from the PC", "%u (%u dropped by the core, queue full)",
-              (unsigned)console_task_usb_rx_bytes(), (unsigned)console_task_usb_rx_dropped());
+              (unsigned)host_input_usb_rx_bytes(), (unsigned)host_input_usb_rx_dropped());
     cli_field(&OUT_CALL, "Frames dropped to the PC", "%u (PC slower than the line)",
               (unsigned)usb_tx_task_dropped());
     cli_field(&OUT_CALL, "Short writes resumed", "%u", (unsigned)usb_tx_task_short_writes());
     cli_field(&OUT_CALL, "Flushes, port closed", "%u", (unsigned)usb_tx_task_host_closed_flushes());
-    cli_field(&OUT_CALL, "Too long, dropped", "%u (over %d bytes)", (unsigned)console_task_host_overlong(),
+    cli_field(&OUT_CALL, "Too long, dropped", "%u (over %d bytes)", (unsigned)host_input_overlong(),
               GW_FRAME_MAX);
-    cli_field(&OUT_CALL, "No buffer, bytes dropped", "%u", (unsigned)console_task_host_no_buffer());
+    cli_field(&OUT_CALL, "No buffer, bytes dropped", "%u", (unsigned)host_input_no_buffer());
     cli_field(&OUT_CALL, "Write time", "%u us for %u bytes (wraps)", (unsigned)usb_tx_task_write_us(),
               (unsigned)usb_tx_task_written_bytes());
     cli_field(&OUT_CALL, "Longest write", "%u us (%u over 20 ms)", (unsigned)usb_tx_task_write_max_us(),
@@ -1515,9 +1515,9 @@ static void stat_usb(const CliCall *, const char *args)
               (unsigned)usb_tx_task_slow_run_max_us());
     cli_field(&OUT_CALL, "Write sleeps", "%u after 0 taken, %u ring empty",
               (unsigned)usb_tx_task_zero_write_sleeps(), (unsigned)usb_tx_task_empty_sleeps());
-    cli_field(&OUT_CALL, "Input handling time", "%u us (wraps)", (unsigned)console_task_host_input_us());
+    cli_field(&OUT_CALL, "Input handling time", "%u us (wraps)", (unsigned)host_input_us());
     cli_field(&OUT_CALL, "Longest gap between reads", "%u us (%u over 10 ms)",
-              (unsigned)console_task_read_gap_max_us(), (unsigned)console_task_read_gaps_over_limit());
+              (unsigned)host_input_read_gap_max_us(), (unsigned)host_input_read_gaps_over_limit());
     cli_field(&OUT_CALL, "Control frames", "%u replies, %u logs, %u dropped", (unsigned)co.replies,
               (unsigned)co.logs, (unsigned)co.dropped);
     cli_field(&OUT_CALL, "Log level, stat push", "%u, every %u ms", (unsigned)g_console_out_log_level,

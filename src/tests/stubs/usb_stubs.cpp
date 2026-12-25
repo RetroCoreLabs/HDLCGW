@@ -31,6 +31,19 @@ size_t USBCDC::write(const uint8_t *bytes, size_t n)
     return take;
 }
 
+void USBCDC::onEvent(int event, esp_event_handler_t handler)
+{
+    usb_host.event_hooks++;
+    if (event == ARDUINO_USB_CDC_DISCONNECTED_EVENT)
+    {
+        usb_host.on_disconnected = handler;
+    }
+    else if (event == ARDUINO_USB_CDC_RX_OVERFLOW_EVENT)
+    {
+        usb_host.on_rx_overflow = handler;
+    }
+}
+
 size_t USBCDC::println(const char *text)
 {
     usb_host.printed += text;

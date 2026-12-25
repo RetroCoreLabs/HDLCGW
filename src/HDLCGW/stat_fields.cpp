@@ -59,7 +59,7 @@ void stat_fields_fill(uint32_t *fields)
      * bytes, line TX idle bytes, USB RX bytes. */
     fields[i++] = spi_tx_task_data_bytes();
     fields[i++] = spi_tx_task_idle_bytes();
-    fields[i++] = console_task_usb_rx_bytes();
+    fields[i++] = host_input_usb_rx_bytes();
     /* Appended 2026-11-09: field 27, USB writes the core took only in part
      * (usb_tx_task_short_writes). */
     fields[i++] = usb_tx_task_short_writes();
@@ -73,20 +73,20 @@ void stat_fields_fill(uint32_t *fields)
     fields[i++] = (uint32_t)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
     /* Fields 33..34 (2026-11-09): frames dropped for being longer than
      * BYTE_FRAME_MAX, from the host over USB and from the TCP peer. */
-    fields[i++] = console_task_host_overlong();
+    fields[i++] = host_input_overlong();
     fields[i++] = wf.overlong_from_peer;
     /* Fields 35..38 (2026-11-09): microseconds in USB write, bytes written
      * to USB, microseconds on host input, microseconds draining line RX. */
     fields[i++] = usb_tx_task_write_us();
     fields[i++] = usb_tx_task_written_bytes();
-    fields[i++] = console_task_host_input_us();
+    fields[i++] = host_input_us();
     fields[i++] = console_task_line_drain_us();
     /* Field 39 (2026-11-09): USB input bytes the core dropped, queue full. */
-    fields[i++] = console_task_usb_rx_dropped();
+    fields[i++] = host_input_usb_rx_dropped();
     /* Fields 40..41 (2026-11-09): longest gap between host reads (us), and
      * gaps over 10 ms, the core's USB receive wait before it drops. */
-    fields[i++] = console_task_read_gap_max_us();
-    fields[i++] = console_task_read_gaps_over_limit();
+    fields[i++] = host_input_read_gap_max_us();
+    fields[i++] = host_input_read_gaps_over_limit();
     /* Fields 42..43 (2026-11-09): longest single USB write (us), and writes
      * over 20 ms (BUGS.md B4). */
     fields[i++] = usb_tx_task_write_max_us();

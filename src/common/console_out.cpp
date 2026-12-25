@@ -217,7 +217,7 @@ static void console_out_write(const char *s, int n)
     {
         /* Outside a reply the port is the text console only in DEBUG mode;
          * in FORWARDING it carries frames and loose text would break them. */
-        if (console_task_text_console())
+        if (host_input_text_console())
         {
             console_out_serial(s, n);
         }
@@ -307,7 +307,7 @@ void console_out_log(uint8_t level, const char *fmt, ...)
     va_list ap;
     int n;
 
-    if (console_task_text_console())
+    if (host_input_text_console())
     {
         /* A person is watching: show up to DEBUG, and TRACE too if asked. */
         uint8_t limit = (g_console_out_log_level > CONTROL_FRAME_LOG_DEBUG)
@@ -371,11 +371,11 @@ void console_out_event(uint8_t code, const char *text)
     {
         text = "";
     }
-    if (console_task_text_console() && board_ask_active())
+    if (host_input_text_console() && board_ask_active())
     {
         return;   /* a question waits for its answer: no event lines in the middle (Ronny) */
     }
-    if (console_task_text_console())
+    if (host_input_text_console())
     {
         char line[220];
         int n = snprintf(line, sizeof line, "[event %u] %s\r\n", (unsigned)code, text);
@@ -424,7 +424,7 @@ void console_out_stat_push(void)
     uint32_t fields[CONSOLE_OUT_STAT_FIELDS];
     uint8_t payload[CONSOLE_OUT_STAT_FIELDS * 4];
 
-    if (console_task_text_console())
+    if (host_input_text_console())
     {
         return;
     }

@@ -22,6 +22,7 @@ Build and run, with w64devkit on the path (gcc, CMake, Ninja):
 | `update` | `common/update.cpp` on `common/board.cpp` | the other firmware from GitHub: reading the release's list, a whole fetch into the other slot, and each way it can fail (against a scripted web server and stand-ins for the chip's slot-write calls) |
 | `host_lines` | `common/host_lines.cpp` | the key=value lines of a STATE_REPLY both firmwares send, and the words of the WiFi state |
 | `console_out` | `common/console_out.cpp` (over the real `common/usb_tx_task.cpp`) | where text and control frames for the host leave both firmwares: a command's answer as numbered REPLY pieces with LAST and ERROR, loose text only for a person at the text console, log lines by level, no event before HELLO, the 50 STAT numbers, a full ring drops and counts, capture of one task's text, the flush before a restart |
+| `host_input` | `common/host_input.cpp` (over the real `common/console_out.cpp`, `common/usb_rx.cpp`, `common/usb_tx_task.cpp`) | what the PC sends on the USB port, for both firmwares, against a scripted PC: HELLO with the firmware's own abilities, COMMAND (run, refused, too long), STATE, LOG_LEVEL, STAT_PUSH and its timer, PING, an unknown type; a frame that is no control frame goes to the firmware or is counted; ESC ESC ESC opens the text console only between frames; the line editor (erase, too long, bytes that are not text, a password shown as stars); the board's questions take the lines before commands do; keys for a firmware's own console; the PC closing the port; the counters and the time between reads |
 | `wifi_station` | `common/wifi_station.cpp` | joining the WiFi network and staying joined, for both firmwares, against a scripted network: the on/off switch and its start value per firmware, the radio left alone when off, how the radio is set up, the 20 s between tries, the reason of the last disconnect, up and down told once to the host and the firmware, the clock and the network name started on up, new settings joined at once |
 | `usb` | `common/usb_tx_task.cpp`, `common/usb_rx.cpp` | the USB port of both firmwares against a scripted host: pieces of 64 bytes, a slow host loses nothing, no host throws the queue away, the timing numbers of `STAT`; every waiting packet is read; line changes reach the core once each |
 | `cores` | `common/cores.h` | which core each task gets for each setting |
@@ -29,7 +30,7 @@ Build and run, with w64devkit on the path (gcc, CMake, Ninja):
 
 Not covered, because the host PC cannot show it: timing on the board (the 6 s login block is
 B5 in `HDLCGW/BUGS.md`), anything with two cores, the line driver, WiFi radio behaviour.
-Not yet tested: the other HDLCGW files (`console_task.cpp`, `wifi_task.cpp`, `stat_fields.cpp`), `common/update_http.cpp` (the HTTPS connection, chip calls only) and the XMSGGW tasks (`node_task.cpp`, `telnet_task.cpp`, `ftp_server.cpp`,
+Not yet tested: the other HDLCGW files (`console_task.cpp`: the line side and the packet generator; `wifi_task.cpp`, `stat_fields.cpp`), XMSGGW's `console_task.cpp` (its hand-over to the shared console), `common/update_http.cpp` (the HTTPS connection, chip calls only) and the XMSGGW tasks (`node_task.cpp`, `telnet_task.cpp`, `ftp_server.cpp`,
 `file_job.cpp`).
 
 A test is only worth having if it can fail: each suite was checked by changing the firmware

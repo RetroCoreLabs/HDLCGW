@@ -19,15 +19,8 @@
 /** Firmware version, printed in the boot banner and sent in HELLO_REPLY. */
 #define HDLCGW_VERSION "0.4.0"
 
-/** @brief What the USB serial port is being used for. Same three modes as RC422Dev. */
-typedef enum
-{
-    CONSOLE_FORWARDING,   /**< default: frames flow host <-> line, no prompt */
-    CONSOLE_DEBUG,        /**< text console; frames are printed, not forwarded */
-    CONSOLE_PACKET_GEN    /**< every host keystroke becomes a byte-stuffed frame
-                               back to the host, to exercise a host receiver;
-                               ESC ESC ESC returns to CONSOLE_FORWARDING */
-} console_mode;
+/* The port's uses (console_mode, g_console_mode) are in the shared host input code. */
+#include "../common/host_input.h"
 
 /** @brief Frame counters shown by the STAT command. */
 typedef struct
@@ -38,7 +31,6 @@ typedef struct
     int bytes;          /**< bytes in the good frames, FCS included */
 } console_frame_stats;
 
-extern console_mode g_console_mode;             /**< current port use */
 extern console_frame_stats g_sent_stats;        /**< frames host -> line */
 extern console_frame_stats g_received_stats;    /**< frames line -> host */
 
@@ -71,14 +63,6 @@ void console_task_init(void);
  * front when either buffer holds data.
  */
 void console_task_show_prompt(void);
-
-/**
- * @brief WIFI SETUP: open the WiFi questions (../common/board.h board_ask_wifi)
- *        on the text console.
- * @return false when the text console is not open (the command came as a
- *         control frame): the questions need a keyboard.
- */
-bool console_task_wifi_setup(void);
 
 /**
  * @brief Bit-stuff a complete frame onto the line and count it as sent.
@@ -142,63 +126,15 @@ const uint8_t *console_task_last_bad_frame(int index, int *len);
 uint32_t console_task_short_frames(void);
 
 /**
- * @brief Bytes read from the USB serial port since boot, in every mode
- *        (frames, control frames and keystrokes alike).
- *
- * Compared with what the host wrote, it shows whether the host-to-board
- * USB path kept up.
- *
- * @return Count since boot; wraps at 2^32.
- */
-uint32_t console_task_usb_rx_bytes(void);
-
-/**
- * @brief Frames from the host over USB dropped for being longer than
- *        BYTE_FRAME_MAX (4112 bytes after un-stuffing, FCS included).
- * @return Count since boot.
- */
-uint32_t console_task_host_overlong(void);
-
-/**
  * @brief Line frames dropped for being longer than GW_FRAME_MAX (board.h).
  * @return Count since start.
  */
 uint32_t console_task_line_overlong(void);
 
 /**
- * @brief Host bytes dropped because the host decoder got no buffer at start-up.
- * @return Count since boot; 0 when the buffer was allocated.
- */
-uint32_t console_task_host_no_buffer(void);
-
-/**
- * @brief Microseconds the console loop spent on host input since boot.
- * @return The count; wraps after 71 minutes, read it as a delta.
- */
-uint32_t console_task_host_input_us(void);
-
-/**
  * @brief Microseconds the console loop spent draining the line RX ring.
  * @return The count; wraps after 71 minutes, read it as a delta.
  */
 uint32_t console_task_line_drain_us(void);
-
-/**
- * @brief Bytes the core dropped from USB input because its queue was full.
- * @return The count since boot.
- */
-uint32_t console_task_usb_rx_dropped(void);
-
-/**
- * @brief Longest gap between two host reads since boot.
- * @return Microseconds.
- */
-uint32_t console_task_read_gap_max_us(void);
-
-/**
- * @brief Host read gaps longer than 10 ms (the core's USB receive wait).
- * @return The count since boot.
- */
-uint32_t console_task_read_gaps_over_limit(void);
 
 #endif /* CONSOLE_TASK_H */

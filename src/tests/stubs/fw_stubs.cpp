@@ -57,11 +57,11 @@ void telnet_task_reconnect(void) { g_reconnect++; }
 /* The WiFi switch of the shared station (common/wifi_station.h): the telnet stats carry it. */
 void wifi_station_set_enabled(bool on) { g_tel.wifi_on = on; g_wifi_switch_sets++; }
 uint32_t usb_tx_task_dropped(void) { return 5; }
-uint32_t console_task_usb_rx_bytes(void) { return 11; }
-uint32_t console_task_usb_rx_dropped(void) { return 22; }
-uint32_t console_task_host_dropped(void) { return 33; }
-uint32_t console_task_host_overlong(void) { return 44; }
-bool console_task_wifi_setup(void) { return g_wifi_setup_ok; }
+uint32_t host_input_usb_rx_bytes(void) { return 11; }
+uint32_t host_input_usb_rx_dropped(void) { return 22; }
+uint32_t host_input_dropped(void) { return 33; }
+uint32_t host_input_overlong(void) { return 44; }
+bool host_input_wifi_setup(void) { return g_wifi_setup_ok; }
 
 int g_cores_stored = CORES_FLOAT;      /* what is stored */
 int g_cores_active = CORES_FLOAT;      /* what this run's tasks were made with */

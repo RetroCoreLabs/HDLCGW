@@ -93,6 +93,12 @@ target_link_libraries(test_usb PRIVATE board_idf_stubs)
 fw_test(console_out ${CMAKE_CURRENT_SOURCE_DIR}/../common/console_out.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/usb_tx_task.cpp stubs/usb_stubs.cpp)
 target_link_libraries(test_console_out PRIVATE board_idf_stubs)
 
+# common/host_input.cpp: what the PC sends on the USB port, for both firmwares: control frames,
+# the ESC ESC ESC hatch, the line editor, the lost host. The real USB and text-output code run
+# with it against the scripted host; the test plays a firmware's table and the board's questions.
+fw_test(host_input ${CMAKE_CURRENT_SOURCE_DIR}/../common/host_input.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/console_out.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/usb_tx_task.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/usb_rx.cpp stubs/usb_stubs.cpp)
+target_link_libraries(test_host_input PRIVATE board_idf_stubs)
+
 # common/wifi_station.cpp: joining the WiFi network and staying joined, for both firmwares,
 # against a scripted network (the WiFi stand-in in stubs/board_idf.h).
 fw_test(wifi_station ${CMAKE_CURRENT_SOURCE_DIR}/../common/wifi_station.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/host_lines.cpp)

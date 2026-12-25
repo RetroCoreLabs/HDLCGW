@@ -26,7 +26,7 @@ ring_buffer g_rx_buffer, g_tx_buffer, g_usb_tx_buffer;
 static uint8_t s_rx_store[256], s_tx_store[256], s_usb_store[256];
 
 uint32_t hd_u32[HD_U32_COUNT];                 /* the counters, set by a test */
-bool console_task_wifi_setup(void) { return hd_wifi_setup_ok; }
+bool host_input_wifi_setup(void) { return hd_wifi_setup_ok; }
 void console_task_send_line_frame(const uint8_t *frame, int len)
 {
     hd_sent_len = len;
@@ -46,15 +46,15 @@ const uint8_t *console_task_last_bad_frame(int index, int *len)
     return hd_bad[index];
 }
 uint32_t console_task_short_frames(void) { return hd_u32[HD_SHORT_FRAMES]; }
-uint32_t console_task_usb_rx_bytes(void) { return hd_u32[HD_USB_RX_BYTES]; }
-uint32_t console_task_host_overlong(void) { return hd_u32[HD_HOST_OVERLONG]; }
+uint32_t host_input_usb_rx_bytes(void) { return hd_u32[HD_USB_RX_BYTES]; }
+uint32_t host_input_overlong(void) { return hd_u32[HD_HOST_OVERLONG]; }
 uint32_t console_task_line_overlong(void) { return hd_u32[HD_LINE_OVERLONG]; }
-uint32_t console_task_host_no_buffer(void) { return hd_u32[HD_HOST_NO_BUFFER]; }
-uint32_t console_task_host_input_us(void) { return hd_u32[HD_HOST_INPUT_US]; }
+uint32_t host_input_no_buffer(void) { return hd_u32[HD_HOST_NO_BUFFER]; }
+uint32_t host_input_us(void) { return hd_u32[HD_HOST_INPUT_US]; }
 uint32_t console_task_line_drain_us(void) { return hd_u32[HD_LINE_DRAIN_US]; }
-uint32_t console_task_usb_rx_dropped(void) { return hd_u32[HD_USB_RX_DROPPED]; }
-uint32_t console_task_read_gap_max_us(void) { return hd_u32[HD_READ_GAP_MAX]; }
-uint32_t console_task_read_gaps_over_limit(void) { return hd_u32[HD_READ_GAPS_OVER]; }
+uint32_t host_input_usb_rx_dropped(void) { return hd_u32[HD_USB_RX_DROPPED]; }
+uint32_t host_input_read_gap_max_us(void) { return hd_u32[HD_READ_GAP_MAX]; }
+uint32_t host_input_read_gaps_over_limit(void) { return hd_u32[HD_READ_GAPS_OVER]; }
 bool hd_wifi_setup_ok = true;
 int hd_sent_len = 0, hd_sent_count = 0;
 uint8_t hd_sent[4200];

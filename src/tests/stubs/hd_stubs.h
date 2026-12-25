@@ -32,7 +32,6 @@ extern wifi_task_stats hd_wifi_stats;
 extern std::string hd_wifi_calls;
 extern int hd_wifi_rc;
 extern int hd_wifi_pass_rc;
-extern bool hd_wifi_scan_ok;
 extern wifi_task_summary hd_wifi_summary;
 extern int hd_wifi_summary_calls;
 extern bool hd_wifi_join_ok;

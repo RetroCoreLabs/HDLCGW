@@ -159,11 +159,6 @@ int wifi_task_set_pass(const char *pass);
 void wifi_task_set_enabled(bool enabled);
 
 /**
- * @brief Drop the current association and connect again now.
- */
-void wifi_task_connect_now(void);
-
-/**
  * @brief Choose the TCP side (stored in NVS).
  * @param[in] mode  OFF, SERVER or CLIENT.
  * @param[in] host  Client target host, ignored for the other modes; may be NULL.
@@ -189,17 +184,6 @@ void wifi_task_clear_settings(void);
  *        the PC side can parse them.
  */
 void wifi_task_print_status(void);
-
-/**
- * @brief Scan for networks and print them through console_out: SSID,
- *        channel, signal, open or secured. Blocks the caller about 3 s and
- *        interrupts a connection attempt in progress (the station retries).
- * @return true when the scan ran; false when it could not be done (the text says why).
- */
-bool wifi_task_scan(void);
-
-/** @brief WIFI SHOW: the stored network name and password (USB console only). */
-void wifi_task_show(void);
 
 /**
  * @brief TCP DEBUG: print the peer socket's state as lwIP and this task see

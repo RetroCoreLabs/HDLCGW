@@ -70,13 +70,13 @@ static void baud(void)
     CHECK(has(run("BAUD 9600"), "Baud rate set to 9600"));
     CHECK(has(run("BAUD 983000"), "Baud rate set to 983000"));
     int calls = hd_set_rate_calls;
-    CHECK(has(run("BAUD 9599"), "Invalid baud rate selection!"));
-    CHECK(has(run("BAUD 983001"), "Invalid baud rate selection!"));
-    CHECK(has(run("BAUD 0"), "Invalid baud rate selection!"));
-    CHECK(has(run("BAUD 12x"), "Invalid baud rate selection!"));
-    CHECK(has(run("BAUD -5"), "Invalid baud rate selection!"));
-    CHECK(has(run("BAUD 4294967296"), "Invalid"));                /* 2^32 must not wrap into range */
-    CHECK(has(run("BAUD 4294976496"), "Invalid"));                /* 2^32 + 9200 would wrap to 9200 */
+    CHECK(has(run("BAUD 9599"), "Bit rate must be 9600..983000."));
+    CHECK(has(run("BAUD 983001"), "Bit rate must be 9600..983000."));
+    CHECK(has(run("BAUD 0"), "Bit rate must be"));
+    CHECK(has(run("BAUD 12x"), "Not a number, MAX, DEFAULT or HELP."));
+    CHECK(has(run("BAUD -5"), "Bit rate must be"));
+    CHECK(has(run("BAUD 4294967296"), "Bit rate"));                /* 2^32 must not wrap into range */
+    CHECK(has(run("BAUD 4294976496"), "Bit rate"));                /* 2^32 + 9200 would wrap to 9200 */
     CHECK_EQ(hd_set_rate_calls, calls);
     CHECK_EQ(hd_rate, 983000u);
     CHECK(has(run("BAUD MAX"), "Baud rate set to MAX (983000)"));
@@ -95,6 +95,11 @@ static void tz_and_cores(void)
     CHECK(has(run("TZ default"), "Time zone: CET-1CEST"));
     CHECK(has(run(("TZ " + std::string(80, 'Z')).c_str()), "could not be stored (at most 63 characters)"));
     CHECK(has(run("CORES"), "Core setting FLOAT"));
+    /* The words that differ between the firmwares (shared_commands.h): HDLCGW's own. */
+    CHECK(has(run("CORES"), "LINE1: line on core 1, the rest and WiFi on core 0."));
+    CHECK(has(run("CORES"), "LINE0: line on core 0, the rest on core 1."));
+    CHECK(has(run("ADVANCED ON"), "View: full. HELP lists every command; STATUS, STAT and INFO show more."));
+    CHECK(has(run("ADVANCED OFF"), "View: short."));
     CHECK(has(run("CORES LINE1"), "Core setting LINE1"));
     CHECK_EQ(board_cores(), CORES_LINE1);
     CHECK(has(run("CORES line0"), "Core setting LINE0"));
@@ -113,7 +118,7 @@ static void switches(void)
     CHECK(has(run("LOOPBACK OFF"), "disabled"));
     CHECK(has(run("LOOPBACK MAYBE"), "Invalid parameter. Use ON or OFF."));
     CHECK(!g_loopback_enabled);
-    CHECK(has(run("CLOCK MAYBE"), "Invalid parameter. Use ON or OFF."));
+    CHECK(has(run("CLOCK MAYBE"), "Usage: CLOCK ON|OFF"));
     CHECK(hd_clock_on);
     CHECK(has(run("DEBUG"), "HDLC decoding OFF, ECHO OFF"));
     CHECK(has(run("DEBUG HDLC ON"), "HDLC decoding ON."));
@@ -153,21 +158,33 @@ static void wifi_and_tcp(void)
     fresh();
     CHECK(has(run("WIFI"), "wifi-status"));
     CHECK(has(run("WIFI STATUS"), "wifi-status"));
-    CHECK(has(run("WIFI SSID  HackerCorp"), "SSID stored."));
-    CHECK(has(hd_wifi_calls, "ssid=HackerCorp;"));
-    CHECK(has(run("WIFI PASS secret"), "Passphrase stored."));
-    hd_wifi_rc = -1;
-    CHECK(has(run("WIFI SSID x"), "SSID must be 1..32 characters."));
-    CHECK(has(run("WIFI PASS x"), "Passphrase is at most 64 characters."));
-    hd_wifi_rc = 0;
+    /* The name and the password are stored for both firmwares (the real common/board.cpp
+     * runs here) and the station joins with the new value at once. */
+    char ssid[BOARD_SSID_SIZE], pass[BOARD_PASS_SIZE];
+    CHECK(has(run("WIFI SSID  HackerCorp "), "Network name stored; joining with it now."));
+    CHECK(has(hd_wifi_calls, "connect;"));
+    CHECK(has(run("WIFI PASS secret"), "Password stored (not shown); joining with it now."));
+    CHECK(!has(stub_console_text(), "secret"));
+    CHECK_EQ(board_wifi(ssid, pass), 0);
+    CHECK_EQ(strcmp(ssid, "HackerCorp"), 0);            /* spaces at the ends are typing slips */
+    CHECK_EQ(strcmp(pass, "secret"), 0);
+    hd_wifi_calls.clear();
+    CHECK(has(run("WIFI SSID ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFG"), "Not stored: the name must be 1 to 32 characters."));
+    CHECK(has(run((std::string("WIFI PASS ") + std::string(65, 'p')).c_str()), "Not stored: the password is at most 64 characters."));
+    CHECK(hd_wifi_calls.empty());                       /* refused: nothing joins */
+    CHECK_EQ(board_wifi(ssid, pass), 0);
+    CHECK_EQ(strcmp(ssid, "HackerCorp"), 0);
     hd_wifi_calls.clear();
     CHECK(has(run("WIFI ON"), "WiFi ON"));
     CHECK(has(run("WIFI OFF"), "WiFi OFF"));
-    CHECK(has(run("WIFI CONNECT"), "Reconnecting."));
+    CHECK(has(run("WIFI CONNECT"), "Joining the network again"));
     CHECK(has(run("WIFI CLEAR"), "All WiFi and TCP settings erased"));
-    CHECK(has(run("WIFI SCAN"), ""));
-    CHECK(has(run("WIFI SHOW"), ""));
-    CHECK(hd_wifi_calls == "enable;disable;connect;clear;scan;show;");
+    CHECK(hd_wifi_calls == "enable;disable;connect;clear;");
+    /* SCAN and SHOW are the shared board code's (tested in test_board): here only that they
+     * are reached. SHOW prints the stored name. */
+    CHECK(has(run("WIFI SSID ShowMe"), "stored"));
+    CHECK(has(run("WIFI SCAN"), "Looking for networks"));
+    CHECK(has(run("WIFI SHOW"), "ShowMe"));
     CHECK(has(run("WIFI BOGUS"), "WIFI has no 'BOGUS'. It takes: JOIN, SETUP, SCAN"));
     CHECK(has(run("WIFI SETUP"), ""));                           /* the console task takes it */
     hd_wifi_setup_ok = false;
@@ -316,24 +333,31 @@ static void join_remote_setup(void)
     hd_wifi_summary.wifi_on = true;
     snprintf(hd_wifi_summary.ip, sizeof hd_wifi_summary.ip, "10.0.0.9");
     std::string r = run("WIFI JOIN Home secret pass");
-    CHECK(has(hd_wifi_calls, "ssid=Home;pass;enable;connect;"));
+    CHECK(has(hd_wifi_calls, "enable;connect;"));
+    {
+        char ssid[BOARD_SSID_SIZE], pass[BOARD_PASS_SIZE];
+        CHECK_EQ(board_wifi(ssid, pass), 0);
+        CHECK_EQ(strcmp(ssid, "Home"), 0);
+        CHECK_EQ(strcmp(pass, "secret pass"), 0);       /* everything after the name, spaces too */
+    }
     CHECK(has(r, "Joined. IP 10.0.0.9"));
     /* Never joins: says so after the wait and names the likely causes. */
     fresh();
     r = run("WIFI JOIN Home pw");
     CHECK(has(r, "Not joined after 15 s"));
     CHECK(has(r, "2.4 GHz"));
-    /* A rejected name does not turn anything on. */
+    /* A name that cannot be stored does not turn anything on. */
     fresh();
-    hd_wifi_rc = -1;
+    stub_nvs_refuse_writes = true;
     r = run("WIFI JOIN Home pw");
-    CHECK(has(r, "The name must be"));
+    stub_nvs_refuse_writes = false;
+    CHECK(has(r, "Not stored"));
     CHECK(!has(hd_wifi_calls, "enable"));
 
     /* A name longer than a name may be is refused whole: its tail must not become the password. */
     fresh();
     r = run("WIFI JOIN ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGH pw");
-    CHECK(has(r, "The name must be 1..32 characters."));
+    CHECK(has(r, "Not stored: the name must be 1 to 32 characters."));
     CHECK(hd_wifi_calls.empty());
 
     /* REMOTE: plain words for the TCP modes. */
@@ -370,7 +394,7 @@ static void help_and_short_forms(void)
     /* HELP <command>, <command> ? and ? <command> give the same text. */
     std::string w = run("HELP WIFI");
     CHECK(has(w, "WIFI\r\n  The WiFi network"));
-    CHECK(has(w, "  WIFI JOIN <name> <password>  Store both, turn WiFi on, connect"));
+    CHECK(has(w, "  WIFI JOIN <name> <password>  Store both, turn WiFi on, join"));
     CHECK(has(w, "  WIFI CLEAR "));
     CHECK(has(w, "Example: WIFI JOIN HomeNet my-password"));
     CHECK(run("WIFI ?") == w);
@@ -404,7 +428,7 @@ static void help_and_short_forms(void)
     CHECK(hd_wifi_calls.empty());
 
     /* A password may be a question mark; a host may be called "of". */
-    CHECK(has(run("WIFI PASS ?"), "Passphrase stored."));
+    CHECK(has(run("WIFI PASS ?"), "Password stored"));
     run("REMOTE of 1362");
     CHECK(has(hd_wifi_calls, "tcp=2,of,1362;"));
 }
@@ -733,16 +757,18 @@ static void outcome_of_every_command(void)
         switch (CASES[i].with)
         {
         case SCAN_FAILS:
-            hd_wifi_scan_ok = false;
+            WiFi.scan_dies = true;   /* the real scan code runs (common/board.cpp): the radio stops it */
             break;
         case NO_STORE:
             stub_nvs_refuse_writes = true;
             break;
         case STORE_REFUSED:
-            hd_wifi_rc = -1;
-            break;
         case PASS_REFUSED:
-            hd_wifi_pass_rc = -1;
+            /* The name and the password go to the real store (common/board.cpp) since the
+             * WiFi commands are the shared ones: the flash refuses. The TCP settings are
+             * still wifi_task's (hd_wifi_rc). */
+            stub_nvs_refuse_writes = true;
+            hd_wifi_rc = -1;
             break;
         case PUSH_REFUSED:
             hd_push_rc = -1;

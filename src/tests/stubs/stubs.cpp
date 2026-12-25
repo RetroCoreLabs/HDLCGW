@@ -303,7 +303,10 @@ bool stub_heap_guards_ok(void)
 /* ---- ESP object and the task list (TASK command) ---- */
 EspClass ESP;
 
-extern "C" UBaseType_t uxTaskGetNumberOfTasks(void) { return 2; }
+/* Test control: how many tasks the chip says it has. A number no memory can hold makes the
+ * list of them impossible to get (TASK: "Out of memory"). */
+UBaseType_t stub_task_count = 2;
+extern "C" UBaseType_t uxTaskGetNumberOfTasks(void) { return stub_task_count; }
 extern "C" UBaseType_t uxTaskGetSystemState(TaskStatus_t *out, UBaseType_t cap,
                                             configRUN_TIME_COUNTER_TYPE *total)
 {

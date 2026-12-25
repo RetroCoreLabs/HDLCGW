@@ -30,6 +30,9 @@ typedef struct
 extern "C" {
 #endif
 UBaseType_t uxTaskGetNumberOfTasks(void);
+#ifdef __cplusplus
+extern UBaseType_t stub_task_count;   /* test control: what uxTaskGetNumberOfTasks() answers */
+#endif
 UBaseType_t uxTaskGetSystemState(TaskStatus_t *out, UBaseType_t cap, configRUN_TIME_COUNTER_TYPE *total);
 #ifdef __cplusplus
 }

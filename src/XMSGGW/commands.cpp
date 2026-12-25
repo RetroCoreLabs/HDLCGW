@@ -47,6 +47,7 @@
 #include "../common/board.h"
 #include "libxmsg/cli/cli.h"
 #include "../common/cli_view.h"
+#include "../common/shared_commands.h"
 #include "../common/update.h"
 #include "../common/host_lines.h"
 #include "libhdlc/control_frame.h"
@@ -76,214 +77,6 @@ static const CliCall OUT_CALL = { NULL, NULL, out_print, 0, &g_line_failed };
 /** @brief Whether the line being run was typed in the full view (commands_run sets it): the
  *         view belongs to the user who typed the line, and each telnet user has their own. */
 static bool g_run_full = false;
-
-/* Same limits as HDLCGW: 983000 is the most the SPI clock divider gives
- * cleanly; the design rate is 307200. */
-#define MIN_BIT_RATE     BOARD_RATE_MIN
-#define MAX_BIT_RATE     BOARD_RATE_MAX
-#define DEFAULT_BIT_RATE BOARD_RATE_DEFAULT
-
-/**
- * @brief Set and store the transmit bit rate.
- * @param[in] rate  Bits per second.
- * @return true when in range and set.
- */
-static bool set_bit_rate(uint32_t rate)
-{
-    if (rate < MIN_BIT_RATE || rate > MAX_BIT_RATE)
-    {
-        console_out_printf("Bit rate must be %u..%u.\r\n", (unsigned)MIN_BIT_RATE,
-                           (unsigned)MAX_BIT_RATE);
-        return false;
-    }
-    spi_tx_task_set_bit_rate(rate);
-    if (board_set_rate(rate) != 0)
-    {
-        /* The clock runs at the new rate, but the next start will not have it: the command
-         * was only half carried out, and a program must know. */
-        console_out_println("Rate set, but could not be stored.");
-        cli_fail(&OUT_CALL);
-    }
-    return true;
-}
-
-/**
- * @brief TZ command: show, set or reset the time zone both firmwares use for the date and
- *        time. A POSIX TZ string, for example CET-1CEST,M3.5.0,M10.5.0/3 (the default) or
- *        GMT0BST,M3.5.0/1,M10.5.0. Stored, so it survives RESET and is the same in HDLCGW.
- * @param[in] args  The zone, DEFAULT, or NULL / empty to show.
- */
-static void handle_tz(const CliCall *, const char *args)
-{
-    char tz[BOARD_TZ_SIZE];
-
-    if (args != NULL && *args != '\0')
-    {
-        const char *use = (strcasecmp(args, "DEFAULT") == 0) ? "" : args;
-        if (board_set_timezone(use) != 0)
-        {
-            console_out_printf("The zone could not be stored (at most %u characters).\r\n",
-                               (unsigned)(BOARD_TZ_SIZE - 1u));
-            cli_fail(&OUT_CALL);
-            return;
-        }
-    }
-    board_timezone(tz, sizeof tz);
-    console_out_printf("Time zone: %s\r\n", tz);
-}
-
-/** @brief The BAUD options, in words: what each form does and the limits. */
-static void baud_help(const CliCall *call)
-{
-    /* Written through the call, not console_out: the telnet console asks for this text in its
-     * own task (BAUD ?), and the answer must go to the user who asked. */
-    cli_printf(call, "BAUD sets the clock this board SENDS on the line. The receive side follows\r\n"
-                     "whatever clock the far end sends, so it needs no setting.\r\n"
-                     "  BAUD            show the rate now\r\n");
-    cli_printf(call, "  BAUD <bit/s>    any whole number from %u to %u, for example BAUD 307200\r\n",
-               (unsigned)MIN_BIT_RATE, (unsigned)MAX_BIT_RATE);
-    cli_printf(call, "  BAUD MAX        %u, the most the chip's clock divider gives\r\n",
-               (unsigned)MAX_BIT_RATE);
-    cli_printf(call, "  BAUD DEFAULT    %u\r\n", (unsigned)DEFAULT_BIT_RATE);
-    cli_printf(call, "The design rate is 307200. The rate is stored and used by HDLCGW and XMSGGW alike.\r\n");
-}
-
-/**
- * @brief BAUD command. Sets the TRANSMIT clock only; the receiver follows
- *        whatever clock the far end sends. Stored, so it survives RESET.
- * @param[in] args  Rate, MAX, DEFAULT, HELP, or NULL to show.
- */
-static void handle_baud(const CliCall *, const char *args)
-{
-    uint32_t rate;
-
-    if (args == NULL || *args == '\0')
-    {
-        console_out_printf("Current baud rate: %u\r\n", (unsigned)spi_tx_task_bit_rate());
-        console_out_println("BAUD HELP lists the options.");
-        return;
-    }
-    if (strcasecmp(args, "MAX") == 0)
-    {
-        rate = MAX_BIT_RATE;
-    }
-    else if (strcasecmp(args, "DEFAULT") == 0)
-    {
-        rate = DEFAULT_BIT_RATE;
-    }
-    else
-    {
-        char *end = NULL;
-        unsigned long value = strtoul(args, &end, 10);
-        if (end == args || *end != '\0')
-        {
-            console_out_println("Not a number, MAX, DEFAULT or HELP.");
-            baud_help(&OUT_CALL);
-            cli_fail(&OUT_CALL);
-            return;
-        }
-        rate = (uint32_t)value;
-    }
-    if (set_bit_rate(rate))
-    {
-        console_out_printf("Baud rate set to %u\r\n", (unsigned)spi_tx_task_bit_rate());
-    }
-    else
-    {
-        cli_fail(&OUT_CALL);   /* set_bit_rate said why */
-    }
-}
-
-/**
- * @brief CLOCK command: run or stop the transmit clock.
- * @param[in] args  ON, OFF, or NULL to show.
- */
-static void handle_clock(const CliCall *, const char *args)
-{
-    if (args == NULL || *args == '\0')
-    {
-        console_out_printf("Transmit clock is %s\r\n", spi_tx_task_clock_enabled() ? "ON" : "OFF");
-    }
-    else if (strcasecmp(args, "ON") == 0)
-    {
-        spi_tx_task_set_clock_enabled(true);
-        console_out_println("Transmit clock ON.");
-    }
-    else if (strcasecmp(args, "OFF") == 0)
-    {
-        spi_tx_task_set_clock_enabled(false);
-        console_out_println("Transmit clock OFF: line quiet, frames wait until CLOCK ON.");
-    }
-    else
-    {
-        console_out_println("Usage: CLOCK ON|OFF");
-        cli_fail(&OUT_CALL);
-    }
-}
-
-/**
- * @brief CORES command: show or store where the tasks are made on a chip with two cores
- *        (cores.h says what each setting does). A task's core is chosen when it is made, so a
- *        new setting is used after RESET.
- * @param[in] args  FLOAT, LINE1, LINE0, DEFAULT, or NULL to show.
- */
-static void handle_cores(const CliCall *, const char *args)
-{
-    if (args != NULL && *args != '\0')
-    {
-        int mode = (strcasecmp(args, "DEFAULT") == 0) ? -1 : cores_parse(args);
-        if (mode == -1 && strcasecmp(args, "DEFAULT") != 0)
-        {
-            console_out_println("Usage: CORES [FLOAT|LINE1|LINE0|DEFAULT]");
-            cli_fail(&OUT_CALL);
-            return;
-        }
-        if (board_set_cores(mode) != 0)
-        {
-            console_out_println("Could not store the core setting.");
-            cli_fail(&OUT_CALL);
-            return;
-        }
-    }
-    console_out_printf("Core setting %s, tasks of this run made with %s; this chip has %d core(s)%s.\r\n",
-                       cores_name(board_cores()), cores_name(board_cores_active()),
-                       (int)SOC_CPU_CORES_NUM,
-                       (board_cores() != board_cores_active()) ? "; RESET to use the new setting" : "");
-    console_out_println("FLOAT: FreeRTOS chooses. LINE1: line and node on core 1, the rest and WiFi on core 0.");
-    console_out_println("LINE0: line and node on core 0, the rest on core 1. One-core chips ignore it.");
-}
-
-/**
- * @brief TASK command: every FreeRTOS task with its least free stack.
- * @param[in] args  Unused.
- */
-static void handle_task(const CliCall *, const char *args)
-{
-    UBaseType_t count = uxTaskGetNumberOfTasks();
-    TaskStatus_t *status = (TaskStatus_t *)malloc(count * sizeof(TaskStatus_t));
-
-    (void)args;
-    if (status == NULL)
-    {
-        console_out_println("Out of memory");
-        cli_fail(&OUT_CALL);
-        return;
-    }
-    configRUN_TIME_COUNTER_TYPE total = 0;
-    count = uxTaskGetSystemState(status, count, &total);
-
-    console_out_println("Task Name    State    Priority   Stack    Task ID  Run us");
-    console_out_println("------------------------------------------------------------");
-    for (UBaseType_t i = 0; i < count; i++)
-    {
-        console_out_printf("%-12s %-8d %-10u %-8u %-8u %u\r\n", status[i].pcTaskName,
-                           (int)status[i].eCurrentState, (unsigned)status[i].uxCurrentPriority,
-                           (unsigned)status[i].usStackHighWaterMark,
-                           (unsigned)status[i].xTaskNumber, (unsigned)status[i].ulRunTimeCounter);
-    }
-    console_out_printf("Total run us %u\r\n", (unsigned)total);
-    free(status);
-}
 
 /**
  * @brief INFO command: build, chip, memory, and what the node takes.
@@ -560,89 +353,6 @@ static void handle_stat(const CliCall *, const char *args)
 }
 
 /**
- * @brief LOG command: show or set the log level (the same level the
- *        LOG_LEVEL control frame sets).
- * @param[in] args  0..5, or NULL to show.
- */
-static void handle_log(const CliCall *, const char *args)
-{
-    static const char *const NAMES[] = { "OFF", "ERROR", "WARN", "INFO", "DEBUG", "TRACE" };
-
-    if (args != NULL && *args != '\0')
-    {
-        char *end = NULL;
-        unsigned long value = strtoul(args, &end, 10);
-        if (end == args || *end != '\0' || value > CONTROL_FRAME_LOG_TRACE)
-        {
-            console_out_println("Usage: LOG [0..5]");
-            cli_fail(&OUT_CALL);
-            return;
-        }
-        g_console_out_log_level = (uint8_t)value;
-    }
-    console_out_printf("Log level %u (%s)\r\n", (unsigned)g_console_out_log_level,
-                       NAMES[g_console_out_log_level]);
-}
-
-/**
- * @brief RESET command: flush the reply so the host sees it, then restart.
- * @param[in] args  Unused.
- */
-/**
- * @brief FIRMWARE command: show what both slots hold, or (SWITCH) restart
- *        into the other one (../common/board.h).
- * @param[in] args  NULL / empty, or SWITCH.
- */
-static void handle_firmware(const CliCall *, const char *args)
-{
-    char text[512];
-
-    if (args == NULL || *args == '\0')
-    {
-        board_firmware_report(text, sizeof text);
-        console_out_printf("%s", text);
-        return;
-    }
-    if (strcasecmp(args, "SWITCH") != 0)
-    {
-        console_out_println("Usage: FIRMWARE [SWITCH]");
-        cli_fail(&OUT_CALL);
-        return;
-    }
-    if (board_firmware_switch(text, sizeof text) != 0)
-    {
-        console_out_printf("%s", text);
-        cli_fail(&OUT_CALL);   /* board_firmware_switch said why */
-        return;
-    }
-    console_out_printf("%s", text);
-    console_out_flush();
-    gw_console_restart();   /* telnet users are told and closed first, then the board restarts */
-}
-
-/**
- * @brief DOWNLOAD command (admin on telnet): restart into the ROM download mode, so a new
- *        firmware can be written over USB without holding 0 and pressing RST. Telnet users are
- *        told and closed first (gw_console_restart_download).
- * @param[in] args  Unused.
- */
-static void handle_download(const CliCall *, const char *args)
-{
-    (void)args;
-    console_out_println("Restarting into the download mode; the board then shows as USB 303A:0002.");
-    console_out_flush();
-    gw_console_restart_download();
-}
-
-static void handle_reset(const CliCall *, const char *args)
-{
-    (void)args;
-    console_out_println("Resetting...");
-    console_out_flush();
-    gw_console_restart();   /* telnet users are told and closed first, then the board restarts */
-}
-
-/**
  * @brief Print a frame: control field, length, FCS verdict, bytes eight per
  *        line. The same layout as HDLCGW INSPECT.
  * @param[in] frame     Frame bytes, FCS included.
@@ -741,17 +451,6 @@ static void handle_inspect(const CliCall *, const char *args)
         return;
     }
     print_frame(frame, len, crc_good);
-}
-
-/**
- * @brief EXIT command: back to control frames.
- * @param[in] args  Unused.
- */
-static void handle_exit(const CliCall *, const char *args)
-{
-    (void)args;
-    console_out_println("Leaving the text console...");
-    g_console_mode = CONSOLE_FORWARDING;
 }
 
 /**
@@ -1002,150 +701,6 @@ static void handle_wifi(const CliCall *, const char *args)
                        (unsigned)TELNET_TASK_USERS,
                        (unsigned)ts.users, (unsigned)ts.refused, (unsigned)ts.wifi_connects,
                        (unsigned)ts.bytes_from_user, (unsigned)ts.bytes_to_user);
-}
-
-/** @brief WIFI SSID <name>: store the network name. @param[in] args  The name, or NULL. */
-static void wifi_ssid(const CliCall *, const char *args)
-{
-    if (board_set_wifi_ssid((args != NULL) ? args : "") != 0)
-    {
-        console_out_println("Not stored: 1 to 32 characters.");
-        cli_fail(&OUT_CALL);
-        return;
-    }
-    console_out_println("Network name stored; WIFI CONNECT to use it.");
-}
-
-/**
- * @brief WIFI PASS <password>: store the password; none given stores an empty one (an
- *        open network).
- * @param[in] args  The password as typed, or NULL.
- */
-static void wifi_pass(const CliCall *, const char *args)
-{
-    if (board_set_wifi_pass((args != NULL) ? args : "") != 0)
-    {
-        console_out_println("Not stored: at most 64 characters.");
-        cli_fail(&OUT_CALL);
-        return;
-    }
-    console_out_println("Password stored (not shown); WIFI CONNECT to use it.");
-}
-
-/** @brief WIFI SCAN: list the networks the board can see. @param[in] args  Unused. */
-static void wifi_scan(const CliCall *, const char *args)
-{
-    (void)args;
-    if (!board_wifi_scan(console_out_print))
-    {
-        cli_fail(&OUT_CALL);   /* the scan said why it could not be done */
-    }
-}
-
-/**
- * @brief WIFI SETUP and SETUP: the guided setup. It asks questions, so it runs on the USB
- *        text console only.
- * @param[in] args  Unused.
- */
-static void wifi_setup(const CliCall *, const char *args)
-{
-    (void)args;
-    if (!host_input_wifi_setup())
-    {
-        console_out_println("WIFI SETUP asks questions: open the USB text console "
-                            "(ESC ESC ESC) and type it there.");
-        cli_fail(&OUT_CALL);
-    }
-}
-
-/**
- * @brief WIFI SHOW: the stored name and password. Ronny, 2026-11-12: the password may be
- *        shown on the USB console; the row's CLI_LOCAL mark refuses it everywhere else.
- * @param[in] args  Unused.
- */
-static void wifi_show(const CliCall *, const char *args)
-{
-    (void)args;
-    board_wifi_show(console_out_print);
-}
-
-/** @brief WIFI ON: use WiFi, now and after every restart (the same words as HDLCGW).
- *  @param[in] args  Unused. */
-static void wifi_on(const CliCall *, const char *args)
-{
-    (void)args;
-    wifi_station_set_enabled(true);
-    console_out_println("WiFi ON: joining, and again after every reset.");
-}
-
-/** @brief WIFI OFF: radio down; telnet, FTP and the network clock go with it.
- *  @param[in] args  Unused. */
-static void wifi_off(const CliCall *, const char *args)
-{
-    (void)args;
-    wifi_station_set_enabled(false);
-    console_out_println("WiFi OFF: radio down. Telnet and FTP are gone until WIFI ON; "
-                        "the USB console stays.");
-}
-
-/** @brief WIFI CONNECT: read the settings again and join. @param[in] args  Unused. */
-static void wifi_connect(const CliCall *, const char *args)
-{
-    (void)args;
-    telnet_task_reconnect();
-    console_out_println("Joining the network again; WIFI STATUS shows when it is up.");
-}
-
-/**
- * @brief WIFI JOIN <name> <password>: store both and join, in one line (the same words as
- *        HDLCGW). It does not wait for the result: a command may run in the task that
- *        serves the line, which must not stand still. STATUS shows when the network is up.
- * @param[in] args  "<name> <password>"; the password may be left out for an open network.
- */
-static void wifi_join(const CliCall *, const char *args)
-{
-    char name[BOARD_SSID_SIZE];
-    size_t n = 0;
-
-    if (args == NULL || *args == '\0')
-    {
-        console_out_println("WIFI JOIN <name> <password> (a name with spaces: use SETUP)");
-        cli_fail(&OUT_CALL);
-        return;
-    }
-    while (args[n] != '\0' && args[n] != ' ' && n + 1u < sizeof name)
-    {
-        name[n] = args[n];
-        n++;
-    }
-    name[n] = '\0';
-    if (args[n] != '\0' && args[n] != ' ')
-    {
-        /* Longer than a name may be: refused here, or its tail would become the password. */
-        console_out_println("Not stored: the name must be 1 to 32 characters.");
-        cli_fail(&OUT_CALL);
-        return;
-    }
-    args += n;
-    while (*args == ' ')
-    {
-        args++;
-    }
-    if (board_set_wifi_ssid(name) != 0)
-    {
-        console_out_println("Not stored: the name must be 1 to 32 characters.");
-        cli_fail(&OUT_CALL);
-        return;
-    }
-    if (board_set_wifi_pass(args) != 0)
-    {
-        console_out_println("Not stored: the password is at most 64 characters.");
-        cli_fail(&OUT_CALL);
-        return;
-    }
-    telnet_task_reconnect();
-    console_out_printf("Joining \"%s\" ... STATUS shows when it is up (a few seconds). "
-                       "The radio is 2.4 GHz only.\r\n", name);
 }
 
 /** @brief ALIAS READ: read the host's name table again. @param[in] args  Unused. */
@@ -1451,33 +1006,7 @@ static void handle_status(const CliCall *, const char *args)
     cli_status_end(console_out_print);
 }
 
-/**
- * @brief ADVANCED command: the full view or the short one. Not stored; the board starts
- *        in the short view.
- * @param[in] args  ON, OFF, or empty to show the state.
- */
-static void handle_advanced(const CliCall *, const char *args)
-{
-    int on = cli_on_off(args);
-
-    if (on == -2)
-    {
-        console_out_println("ADVANCED ON or ADVANCED OFF");
-        cli_fail(&OUT_CALL);
-        return;
-    }
-    if (on >= 0)
-    {
-        cli_set_advanced(on == 1);
-    }
-    console_out_printf("View: %s. %s\r\n", cli_advanced() ? "full" : "short",
-                       cli_advanced() ? "HELP lists every command; STATUS and STAT show more. ADVANCED OFF goes back."
-                                      : "Every command works; HELP ALL lists them, ADVANCED ON shows them by default.");
-}
-
 /* ------------------------------------------------------------ the table */
-
-static void handle_help(const CliCall *, const char *args);
 
 /** @brief The group headings of HELP ALL, in the order they are printed. */
 enum
@@ -1522,20 +1051,10 @@ static const CliCommand LINK_SUBS[] =
  * questions that are answered there). SHOW and SETUP must also be typed in full. */
 static const CliCommand WIFI_SUBS[] =
 {
-    { "JOIN",    0, CLI_ADMIN,           "<name> <password>", "Store both and join; STATUS shows when it is up",
-      "A name with spaces cannot be typed here: use SETUP.\nLeave the password out for an open network.",
-      wifi_join, NULL, NULL },
-    { "SETUP",   0, CLI_EXACT | CLI_ADMIN | CLI_LOCAL,   "",           "Scan, pick a network by number, type its password", NULL, wifi_setup, NULL, NULL },
-    { "SCAN",    0, 0,           "",           "List the networks the board can see (a few seconds)", NULL, wifi_scan, NULL, NULL },
+    SHARED_COMMANDS_WIFI_ROWS_FIRST,
     { "STATUS",  0, 0,           "",           "The network, the IP address and the telnet users", NULL, handle_wifi, NULL, NULL },
-    { "ON",      0, CLI_ADMIN,           "",           "Turn WiFi on: join now and after every reset", NULL, wifi_on, NULL, NULL },
-    { "OFF",     0, CLI_ADMIN,           "",           "Turn WiFi off: radio down, no telnet, no FTP",
-      "Typed by a telnet user this cuts that user off too; WIFI ON then needs the USB console.",
-      wifi_off, NULL, NULL },
-    { "CONNECT", 0, CLI_ADMIN,           "",           "Read the settings again and join now", NULL, wifi_connect, NULL, NULL },
-    { "SHOW",    0, CLI_EXACT | CLI_ADMIN | CLI_LOCAL,   "",           "Show the stored name and password (USB console only)", NULL, wifi_show, NULL, NULL },
-    { "SSID",    0, CLI_ADMIN,           "<name>",     "Store the network name only (1 to 32 characters)", NULL, wifi_ssid, NULL, NULL },
-    { "PASS",    0, CLI_LITERAL | CLI_ADMIN, "<password>", "Store the password only (up to 64; none: open network)", NULL, wifi_pass, NULL, NULL },
+    SHARED_COMMANDS_WIFI_ROWS_REST("Turn WiFi off: radio down, no telnet, no FTP",
+                                   "Typed by a telnet user this cuts that user off too; WIFI ON then needs the USB console."),
     CLI_END
 };
 
@@ -1556,14 +1075,20 @@ static const CliCommand ALIAS_SUBS[] =
     CLI_END
 };
 
+/* What differs in the commands HDLCGW and XMSGGW share (../common/shared_commands.h): a
+ * restart tells the telnet users and closes them first (gw_console.cpp). */
+const shared_commands_config SHARED_COMMANDS_CONFIG = {
+    gw_console_restart,
+    gw_console_restart_download,
+    "line and node",
+    "STATUS and STAT",
+    "WiFi OFF: radio down. Telnet and FTP are gone until WIFI ON; the USB console stays.",
+};
+
 static const CliCommand COMMANDS[] =
 {
     /* Start here */
-    { "SETUP",    G_START, CLI_SHORT | CLI_ADMIN | CLI_LOCAL, "", "Join a WiFi network step by step (pick it, type its password)",
-      "Scans, lists the networks with numbers, asks which one and for its password, then joins.\n"
-      "It asks questions, so it needs the USB text console.\n"
-      "In one line instead: WIFI JOIN <name> <password>",
-      wifi_setup, NULL, NULL },
+    SHARED_COMMANDS_ROW_SETUP(G_START),
     { "STATUS",   G_START, CLI_SHORT, "", "Health on one screen: line, link, WiFi, board",
       "Each row ends in OK, WAIT, PROBLEM or off (off: switched off by you, not a fault).\n"
       "The last line says Healthy, or names the first problem.\n"
@@ -1575,12 +1100,9 @@ static const CliCommand COMMANDS[] =
       "HELP WIFI JOIN (or WIFI JOIN ?) explains a sub-command.\n"
       "A command can be shortened to a start that fits only one: STATU, ADV.\n"
       "RESET and DOWNLOAD must be typed in full.",
-      handle_help, NULL, NULL },
-    { "ADVANCED", G_START, CLI_SHORT | CLI_ADMIN, "[ON|OFF]", "Full view: HELP lists all, STATUS shows more",
-      "Every command works in both views; the view only changes what is shown.\n"
-      "Not stored: after a restart the board is in the short view again.",
-      handle_advanced, NULL, NULL },
-    { "EXIT",     G_START, CLI_SHORT, "", "Leave the text console, back to control frames", NULL, handle_exit, NULL, NULL },
+      shared_commands_help, NULL, NULL },
+    SHARED_COMMANDS_ROW_ADVANCED(G_START, "Full view: HELP lists all, STATUS shows more"),
+    SHARED_COMMANDS_ROW_EXIT(G_START, "Leave the text console, back to control frames"),
 
     /* Node and link */
     { "NODE",     G_NODE, CLI_SHORT | CLI_ADMIN, "[n]", "Show or store our node number (used after RESET)",
@@ -1611,28 +1133,20 @@ static const CliCommand COMMANDS[] =
     { "PARITY",   G_NET, CLI_ADMIN, "[ON|OFF]", "Even parity on typed keys for new sessions (ON default)", NULL, handle_parity, NULL, NULL },
 
     /* Line */
-    { "BAUD",     G_LINE, CLI_SHORT | CLI_ADMIN, "[<bit/s>|MAX|DEFAULT]", "Line speed (stored, shared with HDLCGW)", NULL,
-      handle_baud, NULL, baud_help },
-    { "CLOCK",    G_LINE, CLI_ADMIN, "[ON|OFF]", "Run or stop the line clock", NULL, handle_clock, NULL, NULL },
+    SHARED_COMMANDS_ROW_BAUD(G_LINE),
+    SHARED_COMMANDS_ROW_CLOCK(G_LINE),
     { "INSPECT",  G_LINE, 0, "[BAD [0..3]]", "The last frame, or one of the 4 newest bad frames, in hex", NULL, handle_inspect, NULL, NULL },
-    { "LOG",      G_LINE, CLI_ADMIN, "[0..5]", "How much the gateway logs: 0 off, 1 errors ... 5 everything", NULL, handle_log, NULL, NULL },
+    SHARED_COMMANDS_ROW_LOG(G_LINE),
 
     /* Board */
     { "INFO",     G_BOARD, CLI_SHORT, "", "Build, restart reason, clock, chip and memory", NULL, handle_info, NULL, NULL },
-    { "TZ",       G_BOARD, CLI_SHORT | CLI_ADMIN, "[<posix zone>|DEFAULT]", "Time zone for the date and time (stored; default CET)",
-      "A POSIX zone text. Example: TZ CET-1CEST,M3.5.0,M10.5.0/3\n"
-      "The time itself comes from the network (NTP) once WiFi is up. Shared with HDLCGW.",
-      handle_tz, NULL, NULL },
-    { "RESET",    G_BOARD, CLI_SHORT | CLI_EXACT | CLI_ADMIN, "", "Restart the gateway; every session ends", NULL, handle_reset, NULL, NULL },
-    { "DOWNLOAD", G_BOARD, CLI_SHORT | CLI_EXACT | CLI_ADMIN, "", "Restart ready for new firmware over USB, no button needed",
-      "The board then shows as USB 303A:0002 until new firmware is written and it is reset.",
-      handle_download, NULL, NULL },
-    { "FIRMWARE", G_BOARD, 0, "[SWITCH]", "Show both firmware slots, or restart into HDLCGW", NULL, handle_firmware, NULL, NULL },
+    SHARED_COMMANDS_ROW_TZ(G_BOARD),
+    SHARED_COMMANDS_ROW_RESET(G_BOARD, "Every telnet session ends."),
+    SHARED_COMMANDS_ROW_DOWNLOAD(G_BOARD),
+    SHARED_COMMANDS_ROW_FIRMWARE(G_BOARD, "Show both firmware slots, or restart into HDLCGW"),
     { "UPDATE",   G_BOARD, 0, "", UPDATE_SUMMARY, UPDATE_DETAIL, update_show, UPDATE_SUBS, NULL },
-    { "CORES",    G_BOARD, CLI_ADMIN, "[FLOAT|LINE1|LINE0|DEFAULT]", "Which CPU core the tasks run on (two-core chips)",
-      "A new setting is used after RESET.",
-      handle_cores, NULL, NULL },
-    { "TASK",     G_BOARD, 0, "", "The running tasks and their free stack", NULL, handle_task, NULL, NULL },
+    SHARED_COMMANDS_ROW_CORES(G_BOARD),
+    SHARED_COMMANDS_ROW_TASK(G_BOARD),
     CLI_END
 };
 // clang-format on
@@ -1658,17 +1172,6 @@ static const CliSet OWN_SET = {
     "the USB console",
     &g_own_node,
 };
-
-/**
- * @brief HELP command of this file's own list (a COMMAND control frame). On the telnet and
- *        USB text console the console core's HELP answers instead, from the whole list.
- * @param[in] call  Who asks.
- * @param[in] args  Nothing, ALL, or a command and its sub-command.
- */
-static void handle_help(const CliCall *call, const char *args)
-{
-    cli_help(call, args);
-}
 
 bool commands_has(const char *line, uint8_t rights)
 {

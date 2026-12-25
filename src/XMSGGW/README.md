@@ -334,7 +334,11 @@ whole list the same way for every console place:
   (`LINK RESTART`: "Did you mean LINK START?");
 - `STATUS`: one screen with the line, the link, WiFi and the board, each `OK`, `WAIT`, `PROBLEM`
   or `off`, and a last line `Healthy.` or `Look at: <first problem>`. Every user may run it;
-- `SETUP` (USB console only) and `WIFI JOIN <name> <password>`: the same words as on HDLCGW.
+- `SETUP` (USB console only) and `WIFI JOIN <name> <password>`: the same words as on HDLCGW, and
+  the same code (`common/shared_commands.cpp`): `WIFI JOIN` waits up to 15 s and says whether it
+  joined; `WIFI SSID` and `WIFI PASS` join with the new value at once. `BAUD`, `CLOCK`, `LOG`,
+  `TZ`, `CORES`, `TASK`, `RESET`, `DOWNLOAD`, `FIRMWARE`, `ADVANCED` and `EXIT` are that one
+  copy too, so they answer with the same words in both firmwares.
 
 `HELP`, `INFO` and `EXIT` are the shared console's own. COMMAND control frames from a host
 program still run the table below directly, `INFO` included.

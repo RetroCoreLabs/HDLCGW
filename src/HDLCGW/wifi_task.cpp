@@ -329,11 +329,6 @@ void wifi_task_set_enabled(bool enabled)
     wifi_station_set_enabled(enabled);
 }
 
-void wifi_task_connect_now(void)
-{
-    wifi_station_reconnect();
-}
-
 int wifi_task_set_tcp(wifi_task_tcp_mode mode, const char *host, uint16_t port)
 {
     if (port == 0 || (host != NULL && strlen(host) > WIFI_TASK_HOST_MAX))
@@ -1065,22 +1060,6 @@ void wifi_task_peer_debug(void)
                            (unsigned)c->snd_buf, c->unacked, c->unsent, c->nrtx, c->persist,
                            (unsigned)c->flags);
     }
-}
-
-/** @brief Prints scan text on the console (board_wifi_scan's print hook). */
-static void scan_print(const char *text)
-{
-    console_out_printf("%s", text);
-}
-
-bool wifi_task_scan(void)
-{
-    return board_wifi_scan(scan_print);   /* shared with XMSGGW's WIFI SCAN */
-}
-
-void wifi_task_show(void)
-{
-    board_wifi_show(scan_print);   /* USB console only: commands never run from TCP */
 }
 
 void wifi_task_run(void *params)

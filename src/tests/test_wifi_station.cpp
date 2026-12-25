@@ -204,6 +204,13 @@ static void joining_and_trying_again(void)
     CHECK_EQ(Network.hooks, 1);                     /* hooked once */
     CHECK(s_calls.empty());
     CHECK(!wifi_station_up());
+    {
+        char ip[20] = "?";
+        int rssi = 1;
+        wifi_station_address(ip, sizeof ip, &rssi);   /* not joined: no address, no signal */
+        CHECK_EQ(strlen(ip), 0u);
+        CHECK_EQ(rssi, 0);
+    }
     CHECK_EQ((int)wifi_station_connects(), 0);
 
     /* An open network: no password is given to the radio (an empty one is refused). */
@@ -226,6 +233,14 @@ static void up_and_down_are_told_once(void)
     wifi_station_run(200);
     wifi_station_run(300);
     CHECK(wifi_station_up());
+    {
+        /* The address and the signal for a line of text (WIFI JOIN's "Joined. IP ..."). */
+        char ip[20] = "?";
+        int rssi = 1;
+        wifi_station_address(ip, sizeof ip, &rssi);
+        CHECK(strlen(ip) >= 7u && strchr(ip, '.') != NULL);
+        CHECK_EQ(rssi, -58);
+    }
     CHECK_EQ((int)wifi_station_connects(), 1);
     CHECK(s_events.size() == 2u
           && s_events[1] == ev(CONTROL_FRAME_EVENT_WIFI_UP, "ip=192.168.1.40 rssi=-58"));

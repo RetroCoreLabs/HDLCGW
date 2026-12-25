@@ -56,6 +56,29 @@ void telnet_task_get_stats(telnet_task_stats *o) { *o = g_tel; }
 void telnet_task_reconnect(void) { g_reconnect++; }
 /* The WiFi switch of the shared station (common/wifi_station.h): the telnet stats carry it. */
 void wifi_station_set_enabled(bool on) { g_tel.wifi_on = on; g_wifi_switch_sets++; }
+void wifi_station_reconnect(void) { g_reconnect++; }
+/* Joined on the third look after a reconnect when the test says the network takes it
+ * (g_wifi_join_ok), as a real join takes a moment. */
+bool g_wifi_join_ok = false;
+int g_wifi_up_looks = 0;
+bool wifi_station_up(void)
+{
+    g_wifi_up_looks++;
+    return g_wifi_join_ok && g_tel.wifi_on && g_wifi_up_looks > 2;
+}
+void wifi_station_address(char *ip, size_t cap, int *rssi) { snprintf(ip, cap, "10.1.2.3"); *rssi = -61; }
+/* As the real one (common/board.cpp, tested in test_board): spaces at the ends dropped. */
+int board_trim_ssid(const char *in, char *out, size_t cap)
+{
+    size_t n;
+    while (*in == ' ') in++;
+    n = strlen(in);
+    while (n > 0 && in[n - 1] == ' ') n--;
+    if (n == 0 || n >= cap) return -1;
+    memcpy(out, in, n);
+    out[n] = '\0';
+    return (int)n;
+}
 uint32_t usb_tx_task_dropped(void) { return 5; }
 uint32_t host_input_usb_rx_bytes(void) { return 11; }
 uint32_t host_input_usb_rx_dropped(void) { return 22; }

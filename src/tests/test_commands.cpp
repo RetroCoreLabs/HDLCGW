@@ -80,13 +80,13 @@ static void unknown_and_empty(void)
     CHECK(has(say("baud"), "Current baud rate"));   /* case ignored */
     cli_set_advanced(false);
     CHECK(has(say("Help"), "XMSGGW - the commands you need"));
-    CHECK(has(say("HELP"), "  BAUD      Line speed"));
+    CHECK(has(say("HELP"), "  BAUD      Show or set the speed"));
     CHECK(has(say("HELP"), "DOWNLOAD"));
     CHECK(!has(say("HELP"), "PARITY"));                 /* not on the short list */
     CHECK(has(say("HELP ALL"), "PARITY"));
     CHECK(has(say("HELP ALL"), "\r\nNode and link\r\n"));
-    CHECK(has(say("HELP BAUD"), "BAUD [<bit/s>|MAX|DEFAULT]\r\n  Line speed"));
-    CHECK(has(say("WIFI ?"), "  WIFI JOIN <name> <password>  Store both and join"));
+    CHECK(has(say("HELP BAUD"), "BAUD [<bit/s>|MAX|DEFAULT]\r\n  Show or set the speed"));
+    CHECK(has(say("WIFI ?"), "  WIFI JOIN <name> <password>  Store both, turn WiFi on, join"));
     CHECK(has(say("TERM ?"), "  TERM CONNECT <system>  Open a session"));
     CHECK(has(say("?"), "First time: SETUP, NODE <n>, RESET, then STATUS."));
     CHECK(has(say("STATSU"), "Did you mean STATUS?"));
@@ -110,8 +110,8 @@ static void baud(void)
 
     CHECK(has(say("BAUD 9600"), "Baud rate set to 9600"));        /* lowest */
     CHECK(has(say("BAUD 983000"), "Baud rate set to 983000"));    /* highest */
-    CHECK(has(say("BAUD max"), "Baud rate set to 983000"));
-    CHECK(has(say("BAUD DEFAULT"), "Baud rate set to 38400"));
+    CHECK(has(say("BAUD max"), "Baud rate set to MAX (983000)"));
+    CHECK(has(say("BAUD DEFAULT"), "Baud rate set to DEFAULT (38400)"));
     CHECK_EQ(g_line_rate, 38400u);
 
     /* Refused values change nothing on the line and nothing in storage. */
@@ -181,7 +181,7 @@ static void clock_cmd(void)
     CHECK(has(say("CLOCK OFF"), "Transmit clock OFF"));
     CHECK(!g_clock_on);
     CHECK(has(say("CLOCK"), "Transmit clock is OFF"));
-    CHECK(has(say("CLOCK on"), "Transmit clock ON."));
+    CHECK(has(say("CLOCK on"), "Transmit clock ON: idle ones are clocked out between frames."));
     CHECK(g_clock_on);
     CHECK(has(say("CLOCK MAYBE"), "Usage: CLOCK ON|OFF"));
     CHECK(g_clock_on);
@@ -361,21 +361,30 @@ static void wifi_cmd(void)
     CHECK(g_tel.wifi_on);
     CHECK(has(say("WIFI ?"), "ON "));
     g_tel.wifi_up = true;
-    CHECK(has(say("WIFI SSID "), "Not stored: 1 to 32 characters."));
-    CHECK(has(say("WIFI SSID"), "Not stored: 1 to 32 characters."));
+    CHECK(has(say("WIFI SSID "), "Not stored: the name must be 1 to 32 characters."));
+    CHECK(has(say("WIFI SSID"), "Not stored: the name must be 1 to 32 characters."));
     char longn[64];
     memset(longn, 'N', 33);
     longn[33] = '\0';
     char line[100];
     snprintf(line, sizeof line, "WIFI SSID %s", longn);
-    CHECK(has(say(line), "Not stored: 1 to 32 characters."));
+    CHECK(has(say(line), "Not stored: the name must be 1 to 32 characters."));
     CHECK(has(say("WIFI PASS"), "Password stored"));                 /* open network: empty */
     CHECK_EQ(strlen(g_pass), 0u);
     CHECK(has(say("WIFI PASSWORD x"), "WIFI has no 'PASSWORD'"));    /* not PASS + space */
     CHECK(has(say("WIFI SCAN"), "SCAN-LIST"));
     CHECK(has(say("WIFI SHOW"), "SHOW-WIFI"));
-    CHECK(has(say("WIFI CONNECT"), "Joining the network again"));
+    /* A new name or password is used at once, as in HDLCGW: the station joins again. */
+    g_reconnect = 0;
+    CHECK(has(say("WIFI SSID Other_Net"), "Network name stored; joining with it now."));
     CHECK_EQ(g_reconnect, 1);
+    CHECK(has(say("WIFI PASS other-pw"), "Password stored (not shown); joining with it now."));
+    CHECK_EQ(g_reconnect, 2);
+    CHECK(!has(stub_console_text(), "other-pw"));
+    CHECK(has(say("WIFI SSID"), "Not stored"));                      /* refused: nothing joins */
+    CHECK_EQ(g_reconnect, 2);
+    CHECK(has(say("WIFI CONNECT"), "Joining the network again"));
+    CHECK_EQ(g_reconnect, 3);
     g_wifi_setup_ok = false;
     CHECK(has(say("WIFI SETUP"), "WIFI SETUP asks questions"));
     g_wifi_setup_ok = true;
@@ -531,6 +540,17 @@ static void info_stat_task(void)
     CHECK(has(t, "hardware-info"));
     CHECK(has(t, "XMSG node: 4321 bytes of static RAM"));
 
+    /* No memory for the list of tasks: said, and not carried out. */
+    stub_task_count = 0xFFFFFFFFu;
+    CHECK(!carried_out("TASK"));
+    CHECK(has(stub_console_text(), "Out of memory"));
+    stub_task_count = 2;
+    /* The words that differ between the firmwares (shared_commands.h): XMSGGW's own. */
+    CHECK(has(say("CORES"), "LINE1: line and node on core 1, the rest and WiFi on core 0."));
+    CHECK(has(say("CORES"), "LINE0: line and node on core 0, the rest on core 1."));
+    CHECK(has(say("ADVANCED ON"), "View: full. HELP lists every command; STATUS and STAT show more."));
+    CHECK(has(say("ADVANCED OFF"), "View: short."));
+
     t = say("TASK");
     CHECK(has(t, "Task Name"));
     CHECK(has(t, "Node"));
@@ -669,7 +689,7 @@ static void shared_table(void)
             saw_baud = true;
             CHECK((c->flags & CLI_ADMIN) != 0u);
             CHECK(c->explain != NULL);                 /* the limits of this chip */
-            CHECK(has(c->summary, "Line speed"));
+            CHECK(has(c->summary, "Show or set the speed"));
         }
         if (strcmp(c->name, "STAT") == 0)
         {
@@ -696,10 +716,11 @@ static void extra_spaces(void)
     CHECK(has(say("TZ  UTC0"), "Time zone: UTC0"));
     CHECK(has(say("  BAUD 9600"), "Baud rate set to 9600"));          /* leading spaces */
     CHECK(has(say("BAUD   "), "Current baud rate"));                  /* only spaces = no argument */
-    /* One space separates the name; everything after it is the name, spaces too (a WiFi name or
-     * password may end in a space). */
+    /* One space separates the name; everything after it is the name, spaces inside it too.
+     * Spaces at its ends are typing slips and are dropped, as in HDLCGW and in the setup
+     * questions (board_trim_ssid). */
     CHECK(has(say("WIFI SSID two  spaces "), "Network name stored"));
-    CHECK_EQ(strcmp(g_ssid, "two  spaces "), 0);
+    CHECK_EQ(strcmp(g_ssid, "two  spaces"), 0);
 }
 
 /* STATUS, ADVANCED and WIFI JOIN: the same words and the same shape as HDLCGW (2026-12-22). */
@@ -1010,6 +1031,8 @@ static void outcome_of_every_command(void)
         g_wifi_ssid_rc = 0;
         g_firmware_switch_rc = 0;
         g_wifi_scan_ok = true;
+        g_wifi_join_ok = true;   /* the network takes the name: WIFI JOIN gets an address */
+        g_wifi_up_looks = 0;
         g_board_rate_rc = 0;
         stub_nvs_refuse_writes = false;
         switch (CASES[i].with)

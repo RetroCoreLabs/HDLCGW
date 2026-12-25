@@ -26,7 +26,7 @@ Build and run, with w64devkit on the path (gcc, CMake, Ninja):
 | `wifi_station` | `common/wifi_station.cpp` | joining the WiFi network and staying joined, for both firmwares, against a scripted network: the on/off switch and its start value per firmware, the radio left alone when off, how the radio is set up, the 20 s between tries, the reason of the last disconnect, up and down told once to the host and the firmware, the clock and the network name started on up, new settings joined at once |
 | `usb` | `common/usb_tx_task.cpp`, `common/usb_rx.cpp` | the USB port of both firmwares against a scripted host: pieces of 64 bytes, a slow host loses nothing, no host throws the queue away, the timing numbers of `STAT`; every waiting packet is read; line changes reach the core once each |
 | `cores` | `common/cores.h` | which core each task gets for each setting |
-| `hd_commands` | `HDLCGW/commands.cpp` + `common/board.cpp` | HDLCGW's text commands |
+| `hd_commands` | `HDLCGW/commands.cpp` + `common/shared_commands.cpp` + `common/board.cpp` | HDLCGW's text commands, the ones it shares with XMSGGW included (`commands` runs the same shared file with XMSGGW's table) |
 
 Not covered, because the host PC cannot show it: timing on the board (the 6 s login block is
 B5 in `HDLCGW/BUGS.md`), anything with two cores, the line driver, WiFi radio behaviour.

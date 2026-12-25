@@ -126,6 +126,14 @@ bool wifi_station_up(void)
     return g_up;
 }
 
+void wifi_station_address(char *ip, size_t cap, int *rssi)
+{
+    bool joined = (WiFi.status() == WL_CONNECTED);
+
+    snprintf(ip, cap, "%s", joined ? WiFi.localIP().toString().c_str() : "");
+    *rssi = joined ? (int)WiFi.RSSI() : 0;
+}
+
 const char *wifi_station_state(void)
 {
     return host_wifi_state(g_enabled, g_begun, (int)WiFi.status());

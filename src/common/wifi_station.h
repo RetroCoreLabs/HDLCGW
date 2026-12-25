@@ -29,6 +29,7 @@
 #define WIFI_STATION_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* Between join attempts while the network is away. Long on purpose: a WPA2
@@ -90,6 +91,14 @@ bool wifi_station_stored(void);
 /** @brief Whether the network is joined with an address, as the last pass saw
  *         it. @return true when up. */
 bool wifi_station_up(void);
+
+/**
+ * @brief The address and the signal now, for a line of text ("Joined. IP ..., signal ...").
+ * @param[out] ip    The IP address as text; "" when not joined.
+ * @param[in]  cap   Size of ip; 16 is enough.
+ * @param[out] rssi  Signal in dBm; 0 when not joined.
+ */
+void wifi_station_address(char *ip, size_t cap, int *rssi);
 
 /** @brief The state as a HOST_WIFI_* word (host_lines.h), for STATE_REPLY.
  *  @return Static text. */

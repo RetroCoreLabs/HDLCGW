@@ -290,7 +290,7 @@ static void one_list_of_commands_from_four_tables(void)
     r = say(0, "BAUD ?\r", 100);
     /* (The test line is a 7-bit one, so [ | ] come out as < ! >: the console's rule for
      * Norwegian TDV terminals holds for the engine's text too.) */
-    CHECK(has(r, "BAUD <<bit/s>!MAX!DEFAULT>") && has(r, "Line speed") && has(r, "BAUD MAX"));
+    CHECK(has(r, "BAUD <<bit/s>!MAX!DEFAULT>") && has(r, "Show or set the speed") && has(r, "BAUD MAX"));
     CHECK_EQ(g_job_runs, runs + 2);
     r = say(1, "wifi ?\r", 100);
     CHECK(has(r, "WIFI SCAN") && !has(r, "WIFI JOIN <name>"));

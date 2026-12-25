@@ -33,6 +33,8 @@ void vTaskDelay(TickType_t t) { stub_set_millis(millis() + t); }   /* time passe
 
 /* ---- WiFi ---- */
 StubWifi WiFi;
+StubMdns MDNS;
+StubNetworkEvents Network;
 int StubWifi::scanNetworks(bool, bool)
 {
     starts++;

@@ -42,7 +42,7 @@
 /** @brief What both firmwares can say about themselves right now. */
 typedef struct
 {
-    bool wifi_on;           /**< the firmware uses WiFi (HDLCGW: WIFI ON; XMSGGW: a network is stored) */
+    bool wifi_on;           /**< the WiFi switch (WIFI ON / WIFI OFF), the same in both firmwares */
     const char *ssid;       /**< the network it joins; "" or NULL when none is set */
     const char *wifi_state; /**< a HOST_WIFI_* word (host_wifi_state()) */
     const char *ip;         /**< its address; "" or NULL when not joined */
@@ -50,6 +50,9 @@ typedef struct
     const char *hostname;   /**< the name it answers to on the network */
     uint32_t baud;          /**< the line's bit rate now */
     uint8_t log_level;      /**< the log level the host set, 0 to 5 */
+    unsigned wifi_reason;   /**< why the network was last lost or refused: a wifi_err_reason_t
+                                 number (8 the board left by itself, 15 4-way handshake
+                                 timeout, 201 network not found), 0 for never */
 } host_state;
 
 /**

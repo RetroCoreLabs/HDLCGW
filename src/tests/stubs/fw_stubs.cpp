@@ -31,6 +31,7 @@ char g_pass[BOARD_PASS_SIZE] = "";
 int g_restarts = 0, g_restarts_download = 0;
 int g_start = 0, g_stop = 0, g_reach = 0, g_reconnect = 0;
 int g_node_store_rc = 0;
+int g_wifi_switch_sets = 0;   /* wifi_station_set_enabled() calls */
 bool g_wifi_setup_ok = true;
 
 uint8_t g_console_out_log_level = 3;
@@ -53,6 +54,8 @@ const uint8_t *node_task_last_bad_frame(int, int *len) { *len = 0; return NULL; 
 
 void telnet_task_get_stats(telnet_task_stats *o) { *o = g_tel; }
 void telnet_task_reconnect(void) { g_reconnect++; }
+/* The WiFi switch of the shared station (common/wifi_station.h): the telnet stats carry it. */
+void wifi_station_set_enabled(bool on) { g_tel.wifi_on = on; g_wifi_switch_sets++; }
 uint32_t usb_tx_task_dropped(void) { return 5; }
 uint32_t console_task_usb_rx_bytes(void) { return 11; }
 uint32_t console_task_usb_rx_dropped(void) { return 22; }

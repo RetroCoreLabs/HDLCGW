@@ -82,7 +82,7 @@ static void the_wifi_state_words(void)
 static void the_state_lines(void)
 {
     char text[256];
-    host_state s = { true, "Home net=5G", HOST_WIFI_CONNECTED, "192.168.1.40", -61, "hdlcgw", 307200u, 3 };
+    host_state s = { true, "Home net=5G", HOST_WIFI_CONNECTED, "192.168.1.40", -61, "hdlcgw", 307200u, 3, 201u };
     std::string t;
     size_t n;
 
@@ -90,17 +90,17 @@ static void the_state_lines(void)
     t = text_of(text, n);
     /* Every key, in the order of the protocol page, each on a line of its own. */
     CHECK_STR(t.c_str(), "wifi=on\nssid=Home net=5G\nwifi_state=connected\nip=192.168.1.40\n"
-                         "rssi=-61\nhostname=hdlcgw\nbaud=307200\nlog=3\n");
+                         "rssi=-61\nhostname=hdlcgw\nbaud=307200\nlog=3\nwifi_reason=201\n");
     CHECK_STR(value(t, "ssid").c_str(), "Home net=5G");   /* a space and '=' are the value's */
 
     /* Nothing joined, nothing set: empty values, not words like "none". */
-    host_state off = { false, NULL, HOST_WIFI_OFF, "", 0, "xmsggw", 9600u, 0 };
+    host_state off = { false, NULL, HOST_WIFI_OFF, "", 0, "xmsggw", 9600u, 0, 0u };
     n = host_state_text(&off, text, sizeof text);
     t = text_of(text, n);
-    CHECK_STR(t.c_str(), "wifi=off\nssid=\nwifi_state=off\nip=\nrssi=0\nhostname=xmsggw\nbaud=9600\nlog=0\n");
+    CHECK_STR(t.c_str(), "wifi=off\nssid=\nwifi_state=off\nip=\nrssi=0\nhostname=xmsggw\nbaud=9600\nlog=0\nwifi_reason=0\n");
 
     /* A network name with a line end in it cannot make a line of its own. */
-    host_state bad = { true, "x\nwifi=off", HOST_WIFI_IDLE, "", 0, "hdlcgw", 983000u, 5 };
+    host_state bad = { true, "x\nwifi=off", HOST_WIFI_IDLE, "", 0, "hdlcgw", 983000u, 5, 0u };
     n = host_state_text(&bad, text, sizeof text);
     t = text_of(text, n);
     CHECK_STR(value(t, "ssid").c_str(), "x?wifi=off");

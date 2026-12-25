@@ -48,5 +48,6 @@ size_t host_state_text(const host_state *s, char *text, size_t cap)
     n = control_frame_line(text, cap, n, "hostname", s->hostname);
     n = control_frame_line_int(text, cap, n, "baud", (long)s->baud);
     n = control_frame_line_int(text, cap, n, "log", (long)s->log_level);
+    n = control_frame_line_int(text, cap, n, "wifi_reason", (long)s->wifi_reason);
     return n;
 }

@@ -35,6 +35,7 @@
 #include "libhdlc/esp32s2/spi_tx_task.h"
 
 #include "../common/console_out.h"
+#include "../common/wifi_station.h"
 #include "console_task.h"
 #include "gw_console.h"
 #include "node_task.h"
@@ -482,7 +483,8 @@ static void stat_wifi(const CliCall *, const char *args)
     }
     else
     {
-        cli_field(&OUT_CALL, "Network", "%s", (ts.settings_source < 0) ? "none stored" : "not joined");
+        cli_field(&OUT_CALL, "Network", "%s", !ts.wifi_on ? "switched off (WIFI ON)"
+                                              : (ts.settings_source < 0) ? "none stored" : "not joined");
     }
     cli_field(&OUT_CALL, "Joined", "%u %s", (unsigned)ts.wifi_connects, cli_times((unsigned)ts.wifi_connects));
     cli_field(&OUT_CALL, "Telnet users", "%u on now, %u so far, %u turned away", (unsigned)ts.users_on,
@@ -971,7 +973,12 @@ static void handle_wifi(const CliCall *, const char *args)
     (void)args;
     telnet_task_get_stats(&ts);
     memset(pass, 0, sizeof pass);
-    if (src < 0)
+    if (!ts.wifi_on)
+    {
+        console_out_println("WiFi is OFF (WIFI ON turns it on): no telnet, no FTP, no clock "
+                            "from the network");
+    }
+    else if (src < 0)
     {
         console_out_println("WiFi: no network stored (WIFI SSID <name>, WIFI PASS <p>, "
                             "WIFI CONNECT)");
@@ -1060,6 +1067,25 @@ static void wifi_show(const CliCall *, const char *args)
 {
     (void)args;
     board_wifi_show(console_out_print);
+}
+
+/** @brief WIFI ON: use WiFi, now and after every restart (the same words as HDLCGW).
+ *  @param[in] args  Unused. */
+static void wifi_on(const CliCall *, const char *args)
+{
+    (void)args;
+    wifi_station_set_enabled(true);
+    console_out_println("WiFi ON: joining, and again after every reset.");
+}
+
+/** @brief WIFI OFF: radio down; telnet, FTP and the network clock go with it.
+ *  @param[in] args  Unused. */
+static void wifi_off(const CliCall *, const char *args)
+{
+    (void)args;
+    wifi_station_set_enabled(false);
+    console_out_println("WiFi OFF: radio down. Telnet and FTP are gone until WIFI ON; "
+                        "the USB console stays.");
 }
 
 /** @brief WIFI CONNECT: read the settings again and join. @param[in] args  Unused. */
@@ -1367,6 +1393,11 @@ static void status_wifi_row(void)
 
     memset(pass, 0, sizeof pass);
     telnet_task_get_stats(&ts);
+    if (!ts.wifi_on)
+    {
+        cli_status_line(console_out_print, "WiFi", CLI_STATE_OFF, "switched off (WIFI ON turns it on)");
+        return;
+    }
     if (src < 0)
     {
         cli_status_line(console_out_print, "WiFi", CLI_STATE_OFF, "no network stored (WIFI JOIN <name> <password> or SETUP)");
@@ -1497,6 +1528,10 @@ static const CliCommand WIFI_SUBS[] =
     { "SETUP",   0, CLI_EXACT | CLI_ADMIN | CLI_LOCAL,   "",           "Scan, pick a network by number, type its password", NULL, wifi_setup, NULL, NULL },
     { "SCAN",    0, 0,           "",           "List the networks the board can see (a few seconds)", NULL, wifi_scan, NULL, NULL },
     { "STATUS",  0, 0,           "",           "The network, the IP address and the telnet users", NULL, handle_wifi, NULL, NULL },
+    { "ON",      0, CLI_ADMIN,           "",           "Turn WiFi on: join now and after every reset", NULL, wifi_on, NULL, NULL },
+    { "OFF",     0, CLI_ADMIN,           "",           "Turn WiFi off: radio down, no telnet, no FTP",
+      "Typed by a telnet user this cuts that user off too; WIFI ON then needs the USB console.",
+      wifi_off, NULL, NULL },
     { "CONNECT", 0, CLI_ADMIN,           "",           "Read the settings again and join now", NULL, wifi_connect, NULL, NULL },
     { "SHOW",    0, CLI_EXACT | CLI_ADMIN | CLI_LOCAL,   "",           "Show the stored name and password (USB console only)", NULL, wifi_show, NULL, NULL },
     { "SSID",    0, CLI_ADMIN,           "<name>",     "Store the network name only (1 to 32 characters)", NULL, wifi_ssid, NULL, NULL },
@@ -1689,8 +1724,7 @@ size_t commands_state_text(char *text, size_t cap)
                        (unsigned)((ts.ip >> 8u) & 0xFFu), (unsigned)((ts.ip >> 16u) & 0xFFu),
                        (unsigned)(ts.ip >> 24u));
     }
-    /* XMSGGW has no WIFI ON/OFF: it uses WiFi when a network is stored. */
-    s.wifi_on = (stored == 0);
+    s.wifi_on = ts.wifi_on;
     s.ssid = (stored == 0) ? ssid : "";
     s.wifi_state = ts.wifi_state;
     s.ip = ip;
@@ -1698,6 +1732,7 @@ size_t commands_state_text(char *text, size_t cap)
     s.hostname = ts.hostname;
     s.baud = spi_tx_task_bit_rate();
     s.log_level = g_console_out_log_level;
+    s.wifi_reason = ts.wifi_reason;
     n = host_state_text(&s, text, cap);
 
     /* XMSGGW's own: the XMSG node on the line and the people on telnet. */

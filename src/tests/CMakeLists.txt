@@ -93,6 +93,11 @@ target_link_libraries(test_usb PRIVATE board_idf_stubs)
 fw_test(console_out ${CMAKE_CURRENT_SOURCE_DIR}/../common/console_out.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/usb_tx_task.cpp stubs/usb_stubs.cpp)
 target_link_libraries(test_console_out PRIVATE board_idf_stubs)
 
+# common/wifi_station.cpp: joining the WiFi network and staying joined, for both firmwares,
+# against a scripted network (the WiFi stand-in in stubs/board_idf.h).
+fw_test(wifi_station ${CMAKE_CURRENT_SOURCE_DIR}/../common/wifi_station.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../common/host_lines.cpp)
+target_link_libraries(test_wifi_station PRIVATE board_idf_stubs)
+
 # common/host_lines.cpp: the key=value lines of STATE_REPLY that both firmwares send.
 fw_test(host_lines ${CMAKE_CURRENT_SOURCE_DIR}/../common/host_lines.cpp)
 target_link_libraries(test_host_lines PRIVATE board_idf_stubs)

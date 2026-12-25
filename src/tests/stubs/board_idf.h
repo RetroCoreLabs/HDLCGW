@@ -74,6 +74,7 @@ BaseType_t xTimerChangePeriod(TimerHandle_t t, TickType_t period, TickType_t wai
 /* ---- WiFi ---- */
 #define WIFI_OFF 0
 #define WIFI_MODE_STA 1
+#define WIFI_STA 1
 /* wl_status_t, WiFiType.h in core 3.3.12 */
 #define WL_IDLE_STATUS 0
 #define WL_NO_SSID_AVAIL 1
@@ -81,6 +82,7 @@ BaseType_t xTimerChangePeriod(TimerHandle_t t, TickType_t period, TickType_t wai
 #define WL_CONNECT_FAILED 4
 #define WL_CONNECTION_LOST 5
 #define WL_DISCONNECTED 6
+#define WL_STOPPED 254   /* the station was never started, or was stopped (STA.cpp, core 3.3.12) */
 #define WIFI_SCAN_FAILED (-2)
 #define WIFI_SCAN_RUNNING (-1)
 #define WIFI_AUTH_OPEN 0
@@ -91,11 +93,25 @@ typedef struct { struct { uint8_t ssid[33]; uint8_t password[65]; } sta; } wifi_
 esp_err_t esp_wifi_get_config(int ifx, wifi_config_t *cfg);
 esp_err_t esp_wifi_set_protocol(int ifx, uint8_t proto);
 
+/** An IPv4 address the way IPAddress gives it: a number (first part in the low byte) and text. */
+struct StubIp
+{
+    uint32_t v = 0;
+    operator uint32_t() const { return v; }
+    String toString() const
+    {
+        char t[20];
+        snprintf(t, sizeof t, "%u.%u.%u.%u", (unsigned)(v & 0xFFu), (unsigned)((v >> 8) & 0xFFu),
+                 (unsigned)((v >> 16) & 0xFFu), (unsigned)(v >> 24));
+        return String(t);
+    }
+};
+
 /** What a test sets for a scan. */
 struct StubNetwork { const char *ssid; int rssi; int channel; int auth; };
 struct StubWifi
 {
-    int mode = 1;                 /* WIFI_MODE_STA */
+    int mode_value = 1;           /* WIFI_MODE_STA */
     int status_value = WL_DISCONNECTED;
     int enable_sta_ok = 1;
     int scan_start_fail_first = 0;/* this many starts answer WIFI_SCAN_FAILED first (radio busy) */
@@ -105,13 +121,36 @@ struct StubWifi
     const StubNetwork *nets = nullptr;
     int net_count = 0;
 
-    int getMode() { return mode; }
+    int getMode() { return mode_value; }
+    bool mode(int m) { mode_value = m; mode_sets++; return true; }
     int status() { return status_value; }
-    bool enableSTA(bool) { if (enable_sta_ok) mode |= 1; return enable_sta_ok != 0; }
+    bool enableSTA(bool) { if (enable_sta_ok) mode_value |= 1; return enable_sta_ok != 0; }
     void scanDelete() { deletes++; }
     int scanNetworks(bool async, bool show_hidden);
     int scanComplete();
-    bool disconnect(bool, bool) { disconnects++; return true; }
+    bool disconnect(bool radio_off, bool) { disconnects++; if (radio_off) radio_offs++; return true; }
+
+    /* The station (common/wifi_station.cpp). A test sets status_value to play the network;
+     * begin() does not change it, as on the chip, where the answer comes later. */
+    int begins = 0, mode_sets = 0, radio_offs = 0;
+    char begin_ssid[33] = "", begin_pass[65] = "", hostname[33] = "";
+    bool begin_open = false;      /* the last begin() gave no password (an open network) */
+    bool sleep_on = true, persistent_on = true;
+    uint32_t ip = 0x2801A8C0u;    /* 192.168.1.40, first number in the low byte */
+    int rssi_value = -60;
+    void persistent(bool p) { persistent_on = p; }
+    void setSleep(bool s) { sleep_on = s; }
+    void setHostname(const char *h) { snprintf(hostname, sizeof hostname, "%s", h); }
+    int begin(const char *ssid, const char *pass)
+    {
+        begins++;
+        snprintf(begin_ssid, sizeof begin_ssid, "%s", ssid);
+        begin_open = (pass == NULL);
+        snprintf(begin_pass, sizeof begin_pass, "%s", (pass != NULL) ? pass : "");
+        return status_value;
+    }
+    StubIp localIP() { StubIp a; a.v = ip; return a; }
+    int RSSI() { return rssi_value; }
     String SSID(uint8_t i) { return String(nets[i].ssid); }
     int RSSI(uint8_t i) { return nets[i].rssi; }
     int channel(uint8_t i) { return nets[i].channel; }
@@ -122,6 +161,38 @@ struct StubWifi
     void reset() { *this = StubWifi(); }
 };
 extern StubWifi WiFi;
+
+/* ---- the name on the network (ESPmDNS.h) and the driver's events (Network.h) ---- */
+struct StubMdns
+{
+    int begins = 0;
+    bool begin_ok = true;
+    char name[33] = "";
+    bool begin(const char *n) { begins++; snprintf(name, sizeof name, "%s", n); return begin_ok; }
+    void reset() { *this = StubMdns(); }
+};
+extern StubMdns MDNS;
+
+typedef int arduino_event_id_t;
+#define ARDUINO_EVENT_WIFI_STA_DISCONNECTED 5
+typedef struct { struct { uint8_t reason; } wifi_sta_disconnected; } arduino_event_info_t;
+typedef void (*StubEventCb)(arduino_event_id_t, arduino_event_info_t);
+struct StubNetworkEvents
+{
+    StubEventCb cb = nullptr;
+    int hooks = 0;                /* onEvent() calls */
+    int hooked_event = 0;
+    void onEvent(StubEventCb c, arduino_event_id_t e) { cb = c; hooked_event = e; hooks++; }
+    /** Test control: the driver says the station was disconnected, with a reason. */
+    void disconnected(uint8_t reason)
+    {
+        arduino_event_info_t i;
+        i.wifi_sta_disconnected.reason = reason;
+        if (cb != nullptr) cb(ARDUINO_EVENT_WIFI_STA_DISCONNECTED, i);
+    }
+    void reset() { *this = StubNetworkEvents(); }
+};
+extern StubNetworkEvents Network;
 
 /* ---- partitions and updates ---- */
 typedef enum { ESP_PARTITION_TYPE_APP = 0 } esp_partition_type_t;

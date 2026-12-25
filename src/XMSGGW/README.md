@@ -63,7 +63,14 @@ Not yet:
 Join the WiFi network first: the USB text console asks for it when none is stored (it lists the
 networks it can see), `WIFI SETUP` asks the same at any time, or `WIFI SSID`, `WIFI PASS`,
 `WIFI CONNECT` by hand. The network is shared with
-HDLCGW, so one set in either firmware is used by both. Then `telnet <board ip>`.
+HDLCGW, so one set in either firmware is used by both. Then `telnet <board ip>`, or
+`telnet xmsggw.local`: the board answers to that name on the local network and lists its
+telnet and FTP servers there, so a network browser finds them.
+
+`WIFI OFF` takes the radio down (no telnet, no FTP, no clock from the network) and `WIFI ON`
+brings it back; the setting is stored. On a board where it was never set, WiFi is on. The code
+that joins the network and keeps it joined is the same file HDLCGW uses
+(`common/wifi_station.cpp`).
 
 A new board has one user: **`admin`, password `admin`**. The first login must set a new password.
 Passwords are kept as PBKDF2-SHA256 hashes (2,000 rounds, about 0.5 s per check on this chip; the
@@ -332,8 +339,8 @@ whole list the same way for every console place:
 `HELP`, `INFO` and `EXIT` are the shared console's own. COMMAND control frames from a host
 program still run the table below directly, `INFO` included.
 A STATE frame is answered with one STATE_REPLY, lines `key=value`: `wifi`, `ssid`, `wifi_state`,
-`ip`, `rssi`, `hostname` (`xmsggw`), `baud` and `log` as in HDLCGW (its README, "State"; `wifi`
-is `on` when a network is stored), then XMSGGW's own: `node` (this board's node number, 0 when
+`ip`, `rssi`, `hostname` (`xmsggw`), `baud`, `log` and `wifi_reason` as in HDLCGW (its README,
+"State"; `wifi` is the WIFI ON / WIFI OFF switch), then XMSGGW's own: `node` (this board's node number, 0 when
 not set), `link` (`up` or `down`), `peer` (the node at the far end, empty until it is known) and
 `users` (people on telnet now).
 
@@ -353,6 +360,7 @@ program reads the flag, not the words.
 | `REACH` | ask the peer "are you there?"; `STAT` shows asked / answered |
 | `TERM CONNECT <system>\|TYPE <text>\|SHOW\|STATUS\|HANGUP` | a terminal session from the console |
 | `WIFI [STATUS]\|SSID <name>\|PASS <password>\|CONNECT` | the network for telnet |
+| `WIFI ON\|OFF` | use WiFi or not (stored; on unless turned off). OFF typed by a telnet user cuts that user off too |
 | `WIFI SCAN` | list the networks the board can see (a few seconds, 2.4 GHz only); a join attempt in progress is stopped so the scan can run |
 | `WIFI SETUP` | scan, pick a network by its number, type its password; USB console only |
 | `WIFI SHOW` | show the stored network name and password; USB console only |

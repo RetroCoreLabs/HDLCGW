@@ -17,6 +17,7 @@
 #include <new>
 
 #include <Arduino.h>
+#include <ESPmDNS.h>
 #include <WiFi.h>
 #include <esp_heap_caps.h>
 
@@ -27,8 +28,8 @@
 #include "settings.h"
 #include "../common/board.h"
 #include "../common/host_lines.h"
+#include "../common/wifi_station.h"
 
-#define WIFI_RETRY_MS 20000u
 #define HOSTNAME "xmsggw"
 
 /** Typed bytes waiting for the console. */
@@ -53,22 +54,27 @@ typedef struct
 
 static conn *s_conn = NULL;            /* TELNET_TASK_USERS of them, in PSRAM */
 
-static char s_ssid[BOARD_SSID_SIZE];
-static char s_pass[BOARD_PASS_SIZE];
-static volatile bool s_reconnect = false;
-static bool s_wifi_begun = false;
-static bool s_wifi_was_up = false;
-static uint32_t s_next_try = 0;
-
 static WiFiServer s_server(TELNET_TASK_PORT, TELNET_TASK_USERS);
 static bool s_server_running = false;
 
 static telnet_task_stats s_stats;
 
+static void station_up(void);
+static void station_down(void);
+
+/* What XMSGGW tells the shared station. Its users come in over WiFi, so the
+ * switch counts as on where it was never set (boards from before WIFI ON/OFF
+ * existed here joined whenever a network was stored; Ronny, 2026-12-25). The
+ * switch is key "won" in XMSGGW's own settings. */
+static const wifi_station_config STATION =
+{
+    HOSTNAME, "xmsggw" /* settings.cpp's store */, true, station_up, station_down,
+};
+
 void telnet_task_init(void)
 {
     memset(&s_stats, 0, sizeof s_stats);
-    s_stats.settings_source = board_wifi(s_ssid, s_pass);
+    wifi_station_init(&STATION);
     /* PSRAM: internal RAM is full once WiFi is linked in. calloc gives
      * zeroed memory, so every state starts FREE; the C++ members are made
      * in place below. */
@@ -87,14 +93,21 @@ void telnet_task_init(void)
 
 void telnet_task_reconnect(void)
 {
-    s_reconnect = true;
+    wifi_station_reconnect();
 }
 
 void telnet_task_get_stats(telnet_task_stats *out)
 {
     *out = s_stats;
-    /* Read at the moment of asking: WiFi is used when a network is stored. */
-    out->wifi_state = host_wifi_state(s_ssid[0] != '\0', s_wifi_begun, (int)WiFi.status());
+    /* The network's part comes from the shared station, read at the moment of asking. */
+    out->wifi_on = wifi_station_enabled();
+    out->wifi_up = wifi_station_up();
+    out->ip = out->wifi_up ? (uint32_t)WiFi.localIP() : 0u;
+    out->rssi = out->wifi_up ? (int)WiFi.RSSI() : 0;
+    out->settings_source = wifi_station_stored() ? 0 : -1;
+    out->wifi_connects = wifi_station_connects();
+    out->wifi_state = wifi_station_state();
+    out->wifi_reason = wifi_station_reason();
     out->hostname = HOSTNAME;
 }
 
@@ -347,76 +360,41 @@ static void conn_pass(conn *c)
     }
 }
 
-/** @brief Keep the station joined, and the server running while it is. */
-static void run_wifi(uint32_t now)
+/**
+ * @brief The network is up and xmsggw.local answers (the shared station calls
+ *        this in the telnet task): start the telnet and FTP servers and list
+ *        them under the name, so a network browser finds them.
+ */
+static void station_up(void)
 {
-    bool up = (WiFi.status() == WL_CONNECTED);
+    s_server.begin();
+    s_server.setNoDelay(true);
+    s_server_running = true;
+    ftp_server_start();
+    MDNS.addService("telnet", "tcp", TELNET_TASK_PORT);
+    MDNS.addService("ftp", "tcp", FTP_SERVER_PORT);
+}
 
-    if (s_reconnect)
+/**
+ * @brief The network is gone or was switched off (called in the telnet task):
+ *        the users on it are gone too, and the servers stop.
+ */
+static void station_down(void)
+{
+    for (int i = 0; i < TELNET_TASK_USERS; i++)
     {
-        s_reconnect = false;
-        s_stats.settings_source = board_wifi(s_ssid, s_pass);
-        WiFi.disconnect(false, false);
-        s_wifi_begun = false;
-        up = false;
-    }
-    if (s_ssid[0] == '\0')
-    {
-        return;
-    }
-    if (!up && (!s_wifi_begun || (int32_t)(now - s_next_try) >= 0))
-    {
-        WiFi.persistent(false);
-        WiFi.mode(WIFI_STA);
-        WiFi.setSleep(false);
-        board_wifi_protocol();   /* 802.11b only, BUGS.md B1 */
-        WiFi.setHostname(HOSTNAME);
-        WiFi.begin(s_ssid, (s_pass[0] != '\0') ? s_pass : NULL);
-        s_wifi_begun = true;
-        s_next_try = now + WIFI_RETRY_MS;
-        console_out_log(CONTROL_FRAME_LOG_INFO, "WiFi: joining %s", s_ssid);
-        return;
-    }
-    if (up && !s_wifi_was_up)
-    {
-        char text[80];
-        s_wifi_was_up = true;
-        s_stats.wifi_connects++;
-        s_stats.wifi_up = true;
-        s_stats.ip = (uint32_t)WiFi.localIP();
-        s_stats.rssi = (int)WiFi.RSSI();
-        (void)snprintf(text, sizeof text, "ip=%s rssi=%d", WiFi.localIP().toString().c_str(),
-                       s_stats.rssi);
-        console_out_event(CONTROL_FRAME_EVENT_WIFI_UP, text);
-        /* The board has no clock of its own: ask an NTP server once WiFi is up
-         * (Ronny, 2026-12-17). The time zone is the stored one, shared with
-         * HDLCGW, CET unless changed with TZ (board_time_start, common/board.cpp). */
-        board_time_start();
-        s_server.begin();
-        s_server.setNoDelay(true);
-        s_server_running = true;
-        ftp_server_start();
-    }
-    else if (!up && s_wifi_was_up)
-    {
-        s_wifi_was_up = false;
-        s_stats.wifi_up = false;
-        s_stats.rssi = 0;
-        console_out_event(CONTROL_FRAME_EVENT_WIFI_DOWN, "wifi lost");
-        for (int i = 0; i < TELNET_TASK_USERS; i++)
+        if (s_conn != NULL
+            && (s_conn[i].state == TELNET_CONN_NEW || s_conn[i].state == TELNET_CONN_OPEN))
         {
-            if (s_conn[i].state == TELNET_CONN_NEW || s_conn[i].state == TELNET_CONN_OPEN)
-            {
-                conn_drop(&s_conn[i], "wifi lost");
-            }
+            conn_drop(&s_conn[i], "wifi lost");
         }
-        if (s_server_running)
-        {
-            s_server.end();
-            s_server_running = false;
-        }
-        ftp_server_stop();
     }
+    if (s_server_running)
+    {
+        s_server.end();
+        s_server_running = false;
+    }
+    ftp_server_stop();
 }
 
 void telnet_task_run(void *params)
@@ -425,7 +403,7 @@ void telnet_task_run(void *params)
     while (true)
     {
         uint32_t now = millis();
-        run_wifi(now);
+        wifi_station_run(now);
         if (s_conn != NULL)
         {
             if (s_server_running)

@@ -333,6 +333,7 @@ static void wifi_cmd(void)
     g_ssid[0] = '\0';
     g_pass[0] = '\0';
     memset(&g_tel, 0, sizeof g_tel);
+    g_tel.wifi_on = true;                    /* the switch: on where it was never set */
     CHECK(has(say("WIFI"), "WiFi: no network stored"));
     CHECK(has(say("WIFI SSID HackerCorp_2G"), "Network name stored"));
     CHECK(has(say("WIFI PASS secret123"), "Password stored (not shown)"));
@@ -343,6 +344,23 @@ static void wifi_cmd(void)
     g_tel.ip = (172u << 24) | (1u << 16) | (168u << 8) | 192u;   /* 192.168.1.172, low byte first */
     g_tel.rssi = -63;
     CHECK(has(say("WIFI"), "joined, ip 192.168.1.172, rssi -63 dBm"));
+
+    /* The switch, the same two words as HDLCGW: OFF is stored through the shared station
+     * and every display says so instead of "not joined"; ON brings it back. */
+    g_wifi_switch_sets = 0;
+    CHECK(has(say("WIFI OFF"), "WiFi OFF: radio down. Telnet and FTP are gone until WIFI ON"));
+    CHECK_EQ(g_wifi_switch_sets, 1);
+    CHECK(!g_tel.wifi_on);
+    g_tel.wifi_up = false;
+    CHECK(has(say("WIFI"), "WiFi is OFF (WIFI ON turns it on)"));
+    CHECK(!has(stub_console_text(), "not joined"));
+    CHECK(has(say("STATUS"), "WiFi     off      switched off (WIFI ON turns it on)"));
+    CHECK(has(say("STAT WIFI"), "  Network                      switched off (WIFI ON)\r\n"));
+    CHECK(has(say("WIFI ON"), "WiFi ON: joining, and again after every reset."));
+    CHECK_EQ(g_wifi_switch_sets, 2);
+    CHECK(g_tel.wifi_on);
+    CHECK(has(say("WIFI ?"), "ON "));
+    g_tel.wifi_up = true;
     CHECK(has(say("WIFI SSID "), "Not stored: 1 to 32 characters."));
     CHECK(has(say("WIFI SSID"), "Not stored: 1 to 32 characters."));
     char longn[64];
@@ -456,6 +474,7 @@ static void info_stat_task(void)
     CHECK(has(t, "USB\r\n  Bytes from the PC            11 (22 dropped by the core, queue full)\r\n"));
     CHECK(has(t, "  Dropped on the way to the PC 5\r\n"));
     memset(&g_tel, 0, sizeof g_tel);
+    g_tel.wifi_on = true;
     g_tel.settings_source = -1;
     CHECK(has(say("STAT WIFI"), "  Network                      none stored\r\n"));
     g_tel.settings_source = 0;
@@ -731,6 +750,7 @@ static void status_and_views(void)
     g_clock_on = true;
 
     /* WiFi: a stored network that is not up yet waits; joined is OK with the address. */
+    g_tel.wifi_on = true;
     snprintf(g_ssid, sizeof g_ssid, "Net");
     CHECK(has(say("STATUS"), "WiFi     WAIT     joining Net ..."));
     g_tel.wifi_up = true;
@@ -802,11 +822,12 @@ static void the_state_text(void)
     n = commands_state_text(text, sizeof text);
     CHECK(std::string(text, n) ==
           "wifi=off\nssid=\nwifi_state=off\nip=\nrssi=0\nhostname=xmsggw\nbaud=38400\nlog=0\n"
-          "node=0\nlink=down\npeer=\nusers=0\n");
+          "wifi_reason=0\nnode=0\nlink=down\npeer=\nusers=0\n");
 
     /* A network stored and joined, the link up with node 100, two people on telnet. */
     (void)say("WIFI SSID Home net=5G");
     (void)say("WIFI PASS secretpw");
+    g_tel.wifi_on = true;                   /* the switch, not "a network is stored" */
     g_tel.wifi_up = true;
     g_tel.wifi_state = HOST_WIFI_CONNECTED;
     g_tel.ip = 0x2801A8C0u;                 /* 192.168.1.40, first number in the low byte */
@@ -820,21 +841,31 @@ static void the_state_text(void)
     n = commands_state_text(text, sizeof text);
     std::string t(text, n);
     if (t != "wifi=on\nssid=Home net=5G\nwifi_state=connected\nip=192.168.1.40\nrssi=-58\n"
-             "hostname=xmsggw\nbaud=307200\nlog=5\nnode=210\nlink=up\npeer=100\nusers=2\n")
+             "hostname=xmsggw\nbaud=307200\nlog=5\nwifi_reason=0\nnode=210\nlink=up\npeer=100\nusers=2\n")
     {
         printf("  state text: [%s]\n", t.c_str());
     }
     CHECK(t == "wifi=on\nssid=Home net=5G\nwifi_state=connected\nip=192.168.1.40\nrssi=-58\n"
-               "hostname=xmsggw\nbaud=307200\nlog=5\nnode=210\nlink=up\npeer=100\nusers=2\n");
+               "hostname=xmsggw\nbaud=307200\nlog=5\nwifi_reason=0\nnode=210\nlink=up\npeer=100\nusers=2\n");
     CHECK(!has(t.c_str(), "secretpw"));      /* the password is never part of it */
 
     /* Stored but not joined: no address and no signal, also when old ones are in the counters. */
     g_tel.wifi_up = false;
     g_tel.wifi_state = HOST_WIFI_NO_SSID;
+    g_tel.wifi_reason = 201;                 /* the network was not found */
     n = commands_state_text(text, sizeof text);
     t = std::string(text, n);
     CHECK(has(t.c_str(), "wifi=on\n"));
     CHECK(has(t.c_str(), "\nwifi_state=no_ssid\nip=\nrssi=0\n"));
+    CHECK(has(t.c_str(), "\nwifi_reason=201\n"));
+
+    /* A network stored but the switch off: wifi=off, and the name is still told. */
+    g_tel.wifi_on = false;
+    g_tel.wifi_state = HOST_WIFI_OFF;
+    n = commands_state_text(text, sizeof text);
+    t = std::string(text, n);
+    CHECK(has(t.c_str(), "wifi=off\nssid=Home net=5G\nwifi_state=off\n"));
+    g_tel.wifi_on = true;
 
     /* Little room: whole lines only. */
     memset(text, '#', sizeof text);

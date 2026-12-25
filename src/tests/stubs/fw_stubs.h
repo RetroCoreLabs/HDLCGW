@@ -23,6 +23,7 @@ extern uint32_t g_board_rate;
 extern char g_tz[BOARD_TZ_SIZE];
 extern node_status g_node;
 extern telnet_task_stats g_tel;
+extern int g_wifi_switch_sets;
 extern char g_ssid[BOARD_SSID_SIZE];
 extern char g_pass[BOARD_PASS_SIZE];
 extern int g_restarts, g_restarts_download;

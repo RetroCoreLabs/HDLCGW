@@ -192,9 +192,9 @@ for what a Pico can tell):
 
 **State.** STATE is answered with one STATE_REPLY: lines `key=value`, an empty value for
 "none", words in lower case. A program asks whenever it wants a fresh picture and does not have
-to read the text of `WIFI STATUS`. The first eight keys mean the same in XMSGGW (they are
-described in libhdlc, `extras/docs/libhdlc/control-frames.md`, section "State"); the rest are
-HDLCGW's own.
+to read the text of `WIFI STATUS`. The first nine keys (through `wifi_reason`) mean the same in
+XMSGGW (the first eight are described in libhdlc, `extras/docs/libhdlc/control-frames.md`,
+section "State"); the rest are HDLCGW's own.
 
 | Key | Value |
 |---|---|
@@ -206,7 +206,7 @@ HDLCGW's own.
 | `hostname` | `hdlcgw` |
 | `baud` | the transmit clock now |
 | `log` | the log level the program set, 0 to 5 |
-| `wifi_reason` | the chip's reason number for the last WiFi disconnect, 0 when none |
+| `wifi_reason` | the chip's reason number for the last WiFi disconnect, 0 when none (the names are in the ESP-IDF header `esp_wifi_types_generic.h`; 8: the board left the network itself, 15: 4-way handshake timeout, 201: network not found) |
 | `tcp` | `off`, `server` or `client` |
 | `tcp_port` | the port listened on or dialled; 0 when `tcp=off` |
 | `tcp_host` | client mode: the host dialled; else empty |

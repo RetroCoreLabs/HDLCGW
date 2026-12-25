@@ -10,6 +10,7 @@
 ** Ronny Hansen                                                          **
 ***************************************************************************/
 #include "wifi_task.h"
+#include "../common/wifi_station.h"
 #include "../common/usb_tx_task.h"
 #include "../common/board.h"
 #include "../common/host_lines.h"
@@ -70,11 +71,6 @@
 /* 1: copy every received WiFi frame out of the driver's buffer before lwIP
  * sees it (wifi_rx_copy, BUGS.md T2). 0: ESP-IDF's own zero-copy receive. */
 #define WIFI_RX_COPY       1
-/* Between connect attempts while the AP is away. Long on purpose: a WPA2
- * association can take 5..8 s, and calling WiFi.begin() again in the middle
- * of one tears it down (the driver then reports reason 36, STA_LEAVING, and
- * hides the real reason). Seen on the bench 2026-11-08 with 10 s. */
-#define WIFI_RETRY_MS      20000
 #define TCP_RETRY_MS       5000     /* between dial attempts in client mode */
 #define TCP_CONNECT_MS     3000     /* dial timeout */
 #define TCP_WRITE_CHUNK    1460     /* one TCP segment per write */
@@ -83,22 +79,20 @@
 #define HOSTNAME "hdlcgw"
 #define NVS_NAMESPACE "hdlcgw"
 
-/** @brief Settings, as stored in NVS and as the console changes them. */
+/** @brief Settings, as stored in NVS and as the console changes them. The network
+ *         name, its password and the WiFi on/off switch are not here: the shared
+ *         station keeps them (../common/wifi_station.h). */
 typedef struct
 {
-    char ssid[WIFI_TASK_SSID_MAX + 1];
-    char pass[WIFI_TASK_PASS_MAX + 1];
     char host[WIFI_TASK_HOST_MAX + 1];
     uint16_t port;
     uint8_t tcp_mode;           /* wifi_task_tcp_mode */
-    bool wifi_on;
     bool mirror;
     bool wireless;              /* the peer stands in for the cable (wifi_task_wireless) */
 } wifi_settings;
 
 static wifi_settings g_cfg;                     /* written by the console under g_cfg_mutex */
 static volatile bool g_cfg_dirty = false;        /* console changed g_cfg */
-static volatile bool g_reconnect = false;        /* WIFI CONNECT asked */
 static SemaphoreHandle_t g_cfg_mutex = NULL;
 
 static ring_buffer g_tcp_tx_buffer;              /* storage from the heap, see init */
@@ -135,29 +129,7 @@ static uint32_t g_drop_after_ms = 0;            /* how long that peer had been c
 /* Task-local view of the settings and the radio. */
 static wifi_settings g_live;
 static bool g_server_running = false;
-static bool g_wifi_was_up = false;
-static bool g_mdns_started = false;
-static uint32_t g_next_wifi_try = 0;
 static uint32_t g_next_tcp_try = 0;
-static bool g_wifi_begun = false;
-static volatile uint8_t g_last_reason = 0;       /* wifi_err_reason_t of the last disconnect */
-
-/**
- * @brief WiFi driver event, runs on the system event task: only records the
- *        disconnect reason; the WiFi task reports it. Reason codes are
- *        wifi_err_reason_t (esp_wifi_types.h): 2 AUTH_EXPIRE, 15 4WAY_HANDSHAKE
- *        TIMEOUT (wrong passphrase), 201 NO_AP_FOUND, 202 AUTH_FAIL, 205
- *        CONNECTION_FAIL.
- * @param[in] event  Which event.
- * @param[in] info   Its details.
- */
-static void on_wifi_event(arduino_event_id_t event, arduino_event_info_t info)
-{
-    if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
-    {
-        g_last_reason = info.wifi_sta_disconnected.reason;
-    }
-}
 
 /**
  * @brief Read every setting from NVS into g_cfg; defaults when absent.
@@ -174,13 +146,10 @@ static void load_settings(void)
         prefs.getString("thost", g_cfg.host, sizeof(g_cfg.host));
         g_cfg.port = prefs.getUShort("tport", WIFI_TASK_DEFAULT_PORT);
         g_cfg.tcp_mode = prefs.getUChar("tmode", WIFI_TASK_TCP_SERVER);
-        g_cfg.wifi_on = prefs.getUChar("won", 0) != 0;
         g_cfg.mirror = prefs.getUChar("mirror", 0) != 0;
         g_cfg.wireless = prefs.getUChar("wless", 0) != 0;
         prefs.end();
     }
-    /* The network is shared with XMSGGW (../common/board.h). */
-    (void)board_wifi(g_cfg.ssid, g_cfg.pass);
     if (g_cfg.port == 0)
     {
         g_cfg.port = WIFI_TASK_DEFAULT_PORT;
@@ -250,10 +219,21 @@ static void cfg_unlock(void)
     }
 }
 
+static void station_up(void);
+static void station_down(void);
+
+/* What HDLCGW tells the shared station. WiFi is an extra here: off until
+ * WIFI ON (key "won" in the hdlcgw settings, as before the station was shared). */
+static const wifi_station_config STATION =
+{
+    HOSTNAME, NVS_NAMESPACE, false, station_up, station_down,
+};
+
 void wifi_task_init(void)
 {
     g_cfg_mutex = xSemaphoreCreateMutex();
     load_settings();
+    wifi_station_init(&STATION);
     memset(&g_stats, 0, sizeof(g_stats));
     g_peer_decoder_buf = (uint8_t *)heap_caps_malloc(BYTE_FRAME_MAX, MALLOC_CAP_SPIRAM);
     if (g_peer_decoder_buf == NULL)
@@ -327,12 +307,10 @@ int wifi_task_set_ssid(const char *typed)
     {
         return -1;
     }
-    cfg_lock();
-    strncpy(g_cfg.ssid, ssid, sizeof(g_cfg.ssid) - 1);
-    g_cfg.ssid[sizeof(g_cfg.ssid) - 1] = '\0';
-    g_cfg_dirty = true;
-    cfg_unlock();
-    return board_set_wifi_ssid(ssid);
+    /* Stored for both firmwares (board.h); the station joins with it at once. */
+    int rc = board_set_wifi_ssid(ssid);
+    wifi_station_reconnect();
+    return rc;
 }
 
 int wifi_task_set_pass(const char *pass)
@@ -341,26 +319,19 @@ int wifi_task_set_pass(const char *pass)
     {
         return -1;
     }
-    cfg_lock();
-    strncpy(g_cfg.pass, pass, sizeof(g_cfg.pass) - 1);
-    g_cfg.pass[sizeof(g_cfg.pass) - 1] = '\0';
-    g_cfg_dirty = true;
-    cfg_unlock();
-    return board_set_wifi_pass(pass);
+    int rc = board_set_wifi_pass(pass);
+    wifi_station_reconnect();
+    return rc;
 }
 
 void wifi_task_set_enabled(bool enabled)
 {
-    cfg_lock();
-    g_cfg.wifi_on = enabled;
-    g_cfg_dirty = true;
-    cfg_unlock();
-    store_number("won", enabled ? 1u : 0u);
+    wifi_station_set_enabled(enabled);
 }
 
 void wifi_task_connect_now(void)
 {
-    g_reconnect = true;
+    wifi_station_reconnect();
 }
 
 int wifi_task_set_tcp(wifi_task_tcp_mode mode, const char *host, uint16_t port)
@@ -416,6 +387,8 @@ void wifi_task_clear_settings(void)
     /* WIFI CLEAR forgets the network too, and that one is shared: XMSGGW
      * loses it as well. The line rate stays. */
     (void)board_clear_wifi();
+    wifi_station_set_enabled(false);   /* as on a board where WiFi was never set up */
+    wifi_station_reconnect();          /* read the (now empty) network again */
     cfg_lock();
     load_settings();
     g_cfg.tcp_mode = WIFI_TASK_TCP_OFF;
@@ -426,39 +399,11 @@ void wifi_task_clear_settings(void)
 void wifi_task_get_stats(wifi_task_stats *out)
 {
     *out = g_stats;
+    out->wifi_connects = wifi_station_connects();
     out->overlong_from_peer = g_peer_decoder.overlong;
     out->no_buffer_from_peer = g_peer_decoder.no_buffer;
     out->ring_high_water = g_ring_ok ? (uint32_t)ring_buffer_high_water(&g_tcp_tx_buffer) : 0u;
     out->ring_size = g_ring_ok ? (uint32_t)ring_buffer_size(&g_tcp_tx_buffer) : 0u;
-}
-
-/**
- * @brief The station's state as one word for WIFI STATUS and events.
- * @return Static string.
- */
-static const char *wifi_state_name(void)
-{
-    if (!g_live.wifi_on)
-    {
-        return "OFF";
-    }
-    switch (WiFi.status())
-    {
-    case WL_CONNECTED:
-        return "CONNECTED";
-    case WL_NO_SSID_AVAIL:
-        return "NO_SSID";
-    case WL_CONNECT_FAILED:
-        return "FAILED";
-    case WL_CONNECTION_LOST:
-        return "LOST";
-    case WL_DISCONNECTED:
-        return "DISCONNECTED";
-    case WL_IDLE_STATUS:
-        /* fall through */
-    default:
-        return g_wifi_begun ? "CONNECTING" : "IDLE";
-    }
 }
 
 void wifi_task_get_summary(wifi_task_summary *out)
@@ -469,10 +414,14 @@ void wifi_task_get_summary(wifi_task_summary *out)
     c = g_cfg;
     cfg_unlock();
 
+    char ssid[BOARD_SSID_SIZE];
+    char pass[BOARD_PASS_SIZE];
+
     memset(out, 0, sizeof *out);
-    out->wifi_on = c.wifi_on;
+    (void)board_wifi(ssid, pass);   /* the stored network, shared with XMSGGW */
+    out->wifi_on = wifi_station_enabled();
     out->wifi_connected = (WiFi.status() == WL_CONNECTED);
-    snprintf(out->ssid, sizeof out->ssid, "%s", c.ssid);
+    snprintf(out->ssid, sizeof out->ssid, "%s", ssid);
     if (out->wifi_connected)
     {
         snprintf(out->ip, sizeof out->ip, "%s", WiFi.localIP().toString().c_str());
@@ -486,9 +435,9 @@ void wifi_task_get_summary(wifi_task_summary *out)
     snprintf(out->host, sizeof out->host, "%s", c.host);
     out->port = c.port;
     out->peer_connected = g_peer_connected;
-    out->wifi_state = host_wifi_state(g_live.wifi_on, g_wifi_begun, (int)WiFi.status());
+    out->wifi_state = wifi_station_state();
     out->hostname = HOSTNAME;
-    out->reason = (unsigned)g_last_reason;
+    out->reason = wifi_station_reason();
     out->listening = g_server_running;
     if (out->peer_connected)
     {
@@ -501,11 +450,14 @@ void wifi_task_get_summary(wifi_task_summary *out)
 void wifi_task_print_status(void)
 {
     char ip[20];
+    char ssid[BOARD_SSID_SIZE];
+    char pass[BOARD_PASS_SIZE];
     wifi_settings c;
 
     cfg_lock();
     c = g_cfg;
     cfg_unlock();
+    (void)board_wifi(ssid, pass);   /* the stored network, shared with XMSGGW */
 
     if (WiFi.status() == WL_CONNECTED)
     {
@@ -517,8 +469,8 @@ void wifi_task_print_status(void)
     }
     int rssi = (WiFi.status() == WL_CONNECTED) ? (int)WiFi.RSSI() : 0;
     console_out_printf("WiFi: %s ssid=\"%s\" state=%s ip=%s rssi=%d hostname=%s reason=%u\r\n",
-                       c.wifi_on ? "ON" : "OFF", c.ssid[0] != '\0' ? c.ssid : "(none)",
-                       wifi_state_name(), ip, rssi, HOSTNAME, (unsigned)g_last_reason);
+                       wifi_station_enabled() ? "ON" : "OFF", ssid[0] != '\0' ? ssid : "(none)",
+                       wifi_station_state_name(), ip, rssi, HOSTNAME, wifi_station_reason());
     switch (c.tcp_mode)
     {
     case WIFI_TASK_TCP_SERVER:
@@ -693,90 +645,32 @@ static void wifi_rx_copy_install(void)
 #endif /* WIFI_RX_COPY */
 
 /**
- * @brief Keep the station in the state the settings ask for.
- * @param[in] now  millis().
+ * @brief The network is up and hdlcgw.local answers (the shared station calls
+ *        this in the WiFi task): take the driver's receive buffers back at once
+ *        and list the TCP port under the name.
  */
-static void run_station(uint32_t now)
+static void station_up(void)
 {
-    bool up = WiFi.status() == WL_CONNECTED;
-
-    if (!g_live.wifi_on || g_live.ssid[0] == '\0')
-    {
-        if (g_wifi_begun)
-        {
-            WiFi.disconnect(true, false);
-            WiFi.mode(WIFI_OFF);
-            g_wifi_begun = false;
-            g_mdns_started = false;
-            if (g_wifi_was_up)
-            {
-                g_wifi_was_up = false;
-                console_out_event(CONTROL_FRAME_EVENT_WIFI_DOWN, "wifi off");
-            }
-        }
-        return;
-    }
-
-    if (g_reconnect)
-    {
-        g_reconnect = false;
-        WiFi.disconnect(false, false);
-        g_wifi_begun = false;
-        g_next_wifi_try = now;
-    }
-
-    if (!up && (!g_wifi_begun || (int32_t)(now - g_next_wifi_try) >= 0))
-    {
-        char text[80];
-
-        WiFi.persistent(false);
-        WiFi.mode(WIFI_STA);
-        WiFi.setSleep(false);
-        board_wifi_protocol();   /* 802.11b only, BUGS.md B1 */
-        WiFi.setHostname(HOSTNAME);
-        WiFi.begin(g_live.ssid, g_live.pass[0] != '\0' ? g_live.pass : NULL);
-        g_wifi_begun = true;
-        g_next_wifi_try = now + WIFI_RETRY_MS;
-        snprintf(text, sizeof(text), "ssid=\"%s\" reason=%u", g_live.ssid,
-                 (unsigned)g_last_reason);
-        console_out_event(CONTROL_FRAME_EVENT_WIFI_CONNECTING, text);
-        return;
-    }
-
-    if (up && !g_wifi_was_up)
-    {
-        char text[80];
-
-        g_wifi_was_up = true;
-        g_stats.wifi_connects++;
 #if WIFI_RX_COPY
-        wifi_rx_copy_install();
+    wifi_rx_copy_install();
 #endif
-        snprintf(text, sizeof(text), "ip=%s rssi=%d", WiFi.localIP().toString().c_str(),
-                 (int)WiFi.RSSI());
-        console_out_event(CONTROL_FRAME_EVENT_WIFI_UP, text);
-        /* The clock from NTP, in the time zone shared with XMSGGW (TZ command;
-         * CET unless changed). Made once (board_time_start). Ronny, 2026-12-17. */
-        board_time_start();
-        if (!g_mdns_started && MDNS.begin(HOSTNAME))
-        {
-            MDNS.addService("hdlc", "tcp", g_live.port);
-            g_mdns_started = true;
-        }
-    }
-    else if (!up && g_wifi_was_up)
+    MDNS.addService("hdlc", "tcp", g_live.port);
+}
+
+/**
+ * @brief The network is gone or was switched off (called in the WiFi task):
+ *        the TCP side goes with it.
+ */
+static void station_down(void)
+{
+    drop_peer("wifi down", 0);
+    if (g_server_running)
     {
-        g_wifi_was_up = false;
-        g_mdns_started = false;
-        console_out_event(CONTROL_FRAME_EVENT_WIFI_DOWN, wifi_state_name());
-        drop_peer("wifi down", 0);
-        if (g_server_running)
-        {
-            g_server.end();
-            g_server_running = false;
-        }
+        g_server.end();
+        g_server_running = false;
     }
 }
+
 
 /**
  * @brief Run the TCP side for the current mode.
@@ -1197,8 +1091,6 @@ void wifi_task_run(void *params)
     g_live = g_cfg;
     cfg_unlock();
 
-    Network.onEvent(on_wifi_event, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
-
     while (true)
     {
         uint32_t now = millis();
@@ -1212,8 +1104,8 @@ void wifi_task_run(void *params)
             g_cfg_dirty = false;
             cfg_unlock();
 
-            /* A changed TCP mode or port restarts the TCP side; a changed
-             * network restarts the station. */
+            /* A changed TCP mode or port restarts the TCP side. (A changed
+             * network restarts the station: wifi_task_set_ssid/_pass ask it.) */
             if (before.tcp_mode != g_live.tcp_mode || before.port != g_live.port
                 || strcmp(before.host, g_live.host) != 0)
             {
@@ -1225,13 +1117,9 @@ void wifi_task_run(void *params)
                 }
                 g_next_tcp_try = now;
             }
-            if (strcmp(before.ssid, g_live.ssid) != 0 || strcmp(before.pass, g_live.pass) != 0)
-            {
-                g_reconnect = true;
-            }
         }
 
-        run_station(now);
+        wifi_station_run(now);
         run_tcp(now);
         bool busy = run_peer_io(now);
 

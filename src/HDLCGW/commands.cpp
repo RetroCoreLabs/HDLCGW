@@ -2053,10 +2053,10 @@ size_t commands_state_text(char *text, size_t cap)
     s.hostname = w.hostname;
     s.baud = spi_tx_task_bit_rate();
     s.log_level = g_console_out_log_level;
+    s.wifi_reason = w.reason;
     n = host_state_text(&s, text, cap);
 
     /* HDLCGW's own: the TCP link that carries line frames to another program or gateway. */
-    n = control_frame_line_int(text, cap, n, "wifi_reason", (long)w.reason);
     n = control_frame_line(text, cap, n, "tcp",
                            (w.tcp_mode == WIFI_TASK_TCP_SERVER)   ? "server"
                            : (w.tcp_mode == WIFI_TASK_TCP_CLIENT) ? "client"

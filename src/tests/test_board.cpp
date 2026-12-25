@@ -632,7 +632,7 @@ static void the_scan_copes_with_a_busy_or_dead_radio(void)
     CHECK(millis() - t0 >= 15000 && millis() - t0 < 16000);
     /* The radio cannot be switched on. */
     ask_reset();
-    WiFi.mode = WIFI_OFF;
+    WiFi.mode_value = WIFI_OFF;
     WiFi.enable_sta_ok = 0;
     board_ask_start(&g_ops);
     CHECK(has(g_said, "The WiFi radio could not be switched on, so nothing was scanned."));
@@ -686,7 +686,7 @@ static void wifi_scan_and_show_commands(void)
     CHECK(has(g_said, "The scan stopped before it finished. Try again."));
     ask_reset();
     g_said.clear();
-    WiFi.mode = WIFI_OFF;
+    WiFi.mode_value = WIFI_OFF;
     WiFi.enable_sta_ok = 0;
     CHECK(!board_wifi_scan(say_text));
     CHECK(has(g_said, "The WiFi radio could not be switched on, so nothing was scanned."));

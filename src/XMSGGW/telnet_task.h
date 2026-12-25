@@ -37,6 +37,7 @@
 /** @brief Counters and state for STAT / WIFI STATUS. */
 typedef struct
 {
+    bool wifi_on;              /**< the WiFi switch (WIFI ON / WIFI OFF); on where never set */
     bool wifi_up;              /**< joined, with an IP address */
     uint32_t ip;               /**< IPv4, first octet in the low byte (as IPAddress) */
     int rssi;                  /**< signal, dBm; 0 when not joined */
@@ -47,6 +48,7 @@ typedef struct
     uint32_t users_on;         /**< connections open now */
     uint32_t bytes_from_user;  /**< bytes typed (telnet commands not counted) */
     uint32_t bytes_to_user;    /**< bytes written to the user */
+    unsigned wifi_reason;      /**< why the network was last lost or refused (wifi_err_reason_t), 0 never */
     const char *wifi_state;    /**< the station's state, a HOST_WIFI_* word (common/host_lines.h) */
     const char *hostname;      /**< the name the board answers to on the network */
 } telnet_task_stats;

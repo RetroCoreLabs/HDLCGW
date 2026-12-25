@@ -501,30 +501,6 @@ static void restart_goodbye(void)
     }
 }
 
-/**
- * @brief Whether the command word of a line is `word` (case ignored).
- * @param[out] args  Set to the text after the word, spaces skipped.
- */
-static bool word_is(const char *text, const char *word, const char **args)
-{
-    size_t n = strlen(word);
-    while (*text == ' ')
-    {
-        text++;
-    }
-    if (strncasecmp(text, word, n) != 0 || (text[n] != '\0' && text[n] != ' '))
-    {
-        return false;
-    }
-    text += n;
-    while (*text == ' ')
-    {
-        text++;
-    }
-    *args = text;
-    return true;
-}
-
 /** @brief NODE [n] (admin): show or store our node number, used after RESTART. */
 static void cmd_node(const char *args, char *out, size_t cap)
 {

@@ -57,16 +57,25 @@ void telnet_task_reconnect(void) { g_reconnect++; }
 /* The WiFi switch of the shared station (common/wifi_station.h): the telnet stats carry it. */
 void wifi_station_set_enabled(bool on) { g_tel.wifi_on = on; g_wifi_switch_sets++; }
 void wifi_station_reconnect(void) { g_reconnect++; }
-/* Joined on the third look after a reconnect when the test says the network takes it
- * (g_wifi_join_ok), as a real join takes a moment. */
-bool g_wifi_join_ok = false;
-int g_wifi_up_looks = 0;
-bool wifi_station_up(void)
+/* WIFI JOIN's trial (wifi_station_try): the test reads what was asked for, and may make the
+ * station answer "one is already running" (g_wifi_try_rc = -2). */
+int g_wifi_try_rc = 0, g_wifi_tries = 0;
+char g_wifi_try_ssid[BOARD_SSID_SIZE] = "", g_wifi_try_pass[BOARD_PASS_SIZE + 8] = "";
+int wifi_station_try(const char *ssid, const char *pass)
 {
-    g_wifi_up_looks++;
-    return g_wifi_join_ok && g_tel.wifi_on && g_wifi_up_looks > 2;
+    if (strlen(pass) >= BOARD_PASS_SIZE)
+    {
+        return -1;   /* as the real one */
+    }
+    if (g_wifi_try_rc != 0)
+    {
+        return g_wifi_try_rc;
+    }
+    g_wifi_tries++;
+    snprintf(g_wifi_try_ssid, sizeof g_wifi_try_ssid, "%s", ssid);
+    snprintf(g_wifi_try_pass, sizeof g_wifi_try_pass, "%s", pass);
+    return 0;
 }
-void wifi_station_address(char *ip, size_t cap, int *rssi) { snprintf(ip, cap, "10.1.2.3"); *rssi = -61; }
 /* As the real one (common/board.cpp, tested in test_board): spaces at the ends dropped. */
 int board_trim_ssid(const char *in, char *out, size_t cap)
 {

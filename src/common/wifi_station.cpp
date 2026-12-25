@@ -40,6 +40,18 @@ static bool g_name_answers = false;         /* mDNS started for this join */
 static bool g_radio_on = false;             /* the radio was started and not switched off since */
 static uint32_t g_next_try = 0;
 
+/* WIFI JOIN's trial (wifi_station_try): another network is tried while the stored one is
+ * kept, and stored only once it has joined. The asking task writes the name and password
+ * and then sets TRY_ASKED; from there on they are the owning task's. */
+#define TRY_NONE    0u   /* no trial */
+#define TRY_ASKED   1u   /* asked for, not looked at yet */
+#define TRY_LEAVING 2u   /* waiting for the radio to have left the network it was on */
+#define TRY_JOINING 3u   /* the join with the new name is running */
+static volatile uint8_t g_try = TRY_NONE;
+static char g_try_ssid[BOARD_SSID_SIZE];
+static char g_try_pass[BOARD_PASS_SIZE];
+static uint32_t g_try_until = 0;
+
 /**
  * @brief WiFi driver event, runs on the system event task: only records the
  *        disconnect reason; the owning task reports it.
@@ -92,6 +104,132 @@ void wifi_station_init(const wifi_station_config *config)
     g_name_answers = false;
     g_radio_on = false;
     g_next_try = 0;
+    g_try = TRY_NONE;
+}
+
+int wifi_station_try(const char *ssid, const char *pass)
+{
+    if (ssid == NULL || pass == NULL || ssid[0] == '\0' || strlen(ssid) >= sizeof g_try_ssid
+        || strlen(pass) >= sizeof g_try_pass)
+    {
+        return -1;
+    }
+    if (g_try != TRY_NONE)
+    {
+        return -2;
+    }
+    snprintf(g_try_ssid, sizeof g_try_ssid, "%s", ssid);
+    snprintf(g_try_pass, sizeof g_try_pass, "%s", pass);
+    g_try = TRY_ASKED;   /* last: the owning task reads the two texts only after this */
+    return 0;
+}
+
+bool wifi_station_trying(void)
+{
+    return g_try != TRY_NONE;
+}
+
+/**
+ * @brief Turn the radio on as a station and start joining a network. The answer comes
+ *        later, in WiFi.status().
+ * @param[in] ssid  Network name.
+ * @param[in] pass  Password; "" for an open network.
+ */
+static void wifi_station_begin(const char *ssid, const char *pass)
+{
+    char text[80];
+
+    WiFi.persistent(false);   /* the driver itself never writes flash */
+    WiFi.mode(WIFI_STA);
+    g_radio_on = true;
+    WiFi.setSleep(false);
+    board_wifi_protocol();   /* 802.11b only, BUGS.md B1 */
+    WiFi.setHostname(g_config->hostname);
+    WiFi.begin(ssid, (pass[0] != '\0') ? pass : NULL);
+    g_begun = true;
+    snprintf(text, sizeof(text), "ssid=\"%s\" reason=%u", ssid, (unsigned)g_reason);
+    console_out_event(CONTROL_FRAME_EVENT_WIFI_CONNECTING, text);
+    console_out_log(CONTROL_FRAME_LOG_INFO, "WiFi: joining %s", ssid);
+}
+
+/**
+ * @brief One step of WIFI JOIN's trial. Leaves g_try at TRY_NONE when the trial is over:
+ *        joined (the new name and password are then the stored ones and the caller goes on
+ *        to report the network as up) or not joined in time (the stored network is joined
+ *        again by the caller's ordinary retry).
+ * @param[in] now  millis().
+ */
+static void wifi_station_try_step(uint32_t now)
+{
+    if (g_try == TRY_ASKED)
+    {
+        if (g_begun)
+        {
+            WiFi.disconnect(false, false);
+        }
+        if (g_up)
+        {
+            wifi_station_went_down("joining another network");
+        }
+        g_begun = false;
+        g_try_until = now + WIFI_STATION_TRY_MS;
+        g_try = TRY_LEAVING;
+        return;
+    }
+    if (g_try == TRY_LEAVING)
+    {
+        /* "Joined" must mean the NEW network: wait until the radio says it has left the
+         * old one (or the time is up, then the join below fails by itself). */
+        if (WiFi.status() == WL_CONNECTED && (int32_t)(now - g_try_until) < 0)
+        {
+            return;
+        }
+        wifi_station_begin(g_try_ssid, g_try_pass);
+        g_try = TRY_JOINING;
+        return;
+    }
+    if (WiFi.status() == WL_CONNECTED)
+    {
+        bool kept = (board_set_wifi_ssid(g_try_ssid) == 0) && (board_set_wifi_pass(g_try_pass) == 0);
+
+        snprintf(g_ssid, sizeof g_ssid, "%s", g_try_ssid);
+        snprintf(g_pass, sizeof g_pass, "%s", g_try_pass);
+        g_stored = true;
+        wifi_station_set_enabled(true);
+        g_next_try = now + WIFI_STATION_RETRY_MS;
+        g_try = TRY_NONE;
+        console_out_log(CONTROL_FRAME_LOG_INFO, "WiFi: joined %s%s", g_ssid,
+                        kept ? ", stored" : ", but it could not be stored");
+        console_out_printf("WIFI JOIN: joined \"%s\", IP %s, signal %d dBm. %s\r\n", g_ssid,
+                           WiFi.localIP().toString().c_str(), (int)WiFi.RSSI(),
+                           kept ? "Stored: it joins again after every reset."
+                                : "It could NOT be stored: after a reset the old network is used.");
+        return;
+    }
+    if ((int32_t)(now - g_try_until) >= 0)
+    {
+        char text[80];
+
+        WiFi.disconnect(false, false);
+        g_begun = false;   /* so the stored network, if any, is joined again in this pass */
+        g_try = TRY_NONE;
+        snprintf(text, sizeof(text), "join failed ssid=\"%s\" reason=%u", g_try_ssid, (unsigned)g_reason);
+        console_out_event(CONTROL_FRAME_EVENT_WIFI_DOWN, text);
+        console_out_log(CONTROL_FRAME_LOG_INFO, "WiFi: %s not joined, reason %u", g_try_ssid,
+                        (unsigned)g_reason);
+        console_out_printf("WIFI JOIN: \"%s\" not joined after %u s (reason %u). Wrong name or "
+                           "password, or the network is 5 GHz only (the board needs 2.4 GHz).\r\n",
+                           g_try_ssid, (unsigned)(WIFI_STATION_TRY_MS / 1000u), (unsigned)g_reason);
+        if (g_ssid[0] != '\0')
+        {
+            console_out_printf("The stored network \"%s\" is kept%s.\r\n", g_ssid,
+                               g_enabled ? " and joined again" : " (WiFi is off)");
+        }
+        else
+        {
+            console_out_println("Nothing was stored. WIFI SCAN lists what the board can see.");
+        }
+    }
 }
 
 void wifi_station_reconnect(void)
@@ -124,14 +262,6 @@ bool wifi_station_stored(void)
 bool wifi_station_up(void)
 {
     return g_up;
-}
-
-void wifi_station_address(char *ip, size_t cap, int *rssi)
-{
-    bool joined = (WiFi.status() == WL_CONNECTED);
-
-    snprintf(ip, cap, "%s", joined ? WiFi.localIP().toString().c_str() : "");
-    *rssi = joined ? (int)WiFi.RSSI() : 0;
 }
 
 const char *wifi_station_state(void)
@@ -193,6 +323,15 @@ void wifi_station_run(uint32_t now)
         g_event_hooked = true;
     }
 
+    if (g_try != TRY_NONE)
+    {
+        wifi_station_try_step(now);
+        if (g_try != TRY_NONE)
+        {
+            return;
+        }
+    }
+
     if (g_reconnect)
     {
         /* New settings: leave the network joined now (saying so), and join with
@@ -233,25 +372,13 @@ void wifi_station_run(uint32_t now)
 
     if (!joined && (!g_begun || (int32_t)(now - g_next_try) >= 0))
     {
-        char text[80];
-
         if (g_up)
         {
             /* It dropped and the retry time has come in the same pass. */
             wifi_station_went_down(wifi_station_state_name());
         }
-        WiFi.persistent(false);   /* the driver itself never writes flash */
-        WiFi.mode(WIFI_STA);
-        g_radio_on = true;
-        WiFi.setSleep(false);
-        board_wifi_protocol();   /* 802.11b only, BUGS.md B1 */
-        WiFi.setHostname(g_config->hostname);
-        WiFi.begin(g_ssid, (g_pass[0] != '\0') ? g_pass : NULL);
-        g_begun = true;
+        wifi_station_begin(g_ssid, g_pass);
         g_next_try = now + WIFI_STATION_RETRY_MS;
-        snprintf(text, sizeof(text), "ssid=\"%s\" reason=%u", g_ssid, (unsigned)g_reason);
-        console_out_event(CONTROL_FRAME_EVENT_WIFI_CONNECTING, text);
-        console_out_log(CONTROL_FRAME_LOG_INFO, "WiFi: joining %s", g_ssid);
         return;
     }
 

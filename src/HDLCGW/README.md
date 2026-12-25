@@ -269,7 +269,13 @@ not stored on purpose). Every command works in both views; the view only changes
 **The commands to start with**
 
 - `SETUP`: guided WiFi setup (scan, pick a network, type the password).
-- `WIFI JOIN <name> <password>`: store, turn WiFi on, connect, and say if it worked, in one step.
+- `WIFI JOIN <name> <password>`: try a network. The answer comes at once; the board then leaves
+  the network it is on and joins the new one. Joined within 15 s: the name and password are
+  stored and WiFi is turned on. Not joined: nothing is stored and the network that was stored
+  is joined again, so a mistyped password never replaces one that works. The result is a line
+  in the text console (`WIFI JOIN: joined ...` or `WIFI JOIN: ... not joined after 15 s`); a
+  program gets it as the WiFi-up notice or a WiFi-down notice whose text starts `join failed`,
+  and `WIFI STATUS` shows it.
   A network name with spaces needs `SETUP`.
 - `REMOTE <host> <port>`, `REMOTE SERVER [port]`, `REMOTE OFF`: carry the HDLC frames over TCP
   (the same as `TCP CLIENT`, `TCP SERVER`, `TCP OFF`).

@@ -84,7 +84,8 @@ void shared_commands_reset(const CliCall *call, const char *args);
 void shared_commands_download(const CliCall *call, const char *args);
 /** @brief FIRMWARE [SWITCH]: show both firmware slots, or restart into the other one. */
 void shared_commands_firmware(const CliCall *call, const char *args);
-/** @brief WIFI JOIN <name> <password>: store both, turn WiFi on, join, say if it worked. */
+/** @brief WIFI JOIN <name> <password>: try the network; the station stores both and turns
+ *         WiFi on once it has joined, and says the result when it is known (wifi_station_try). */
 void shared_commands_wifi_join(const CliCall *call, const char *args);
 /** @brief SETUP / WIFI SETUP: the questions on the USB text console. */
 void shared_commands_wifi_setup(const CliCall *call, const char *args);
@@ -102,9 +103,6 @@ void shared_commands_wifi_show(const CliCall *call, const char *args);
 void shared_commands_wifi_ssid(const CliCall *call, const char *args);
 /** @brief WIFI PASS <password>: store the password and join with it. */
 void shared_commands_wifi_pass(const CliCall *call, const char *args);
-
-/** How long WIFI JOIN waits for the network before it says "not joined", ms. */
-#define SHARED_COMMANDS_JOIN_WAIT_MS 15000u
 
 /* ---- the rows: one line of a firmware's command table each (cli.h CliCommand) ----
  * `g` is the firmware's own group number for the row. The marks: CLI_SHORT = in the short
@@ -167,7 +165,10 @@ void shared_commands_wifi_pass(const CliCall *call, const char *args);
 /* The WiFi sub-commands, in two parts so a firmware can put its own STATUS row between them
  * (and more rows after). The texts of OFF say what is gone with the radio in that firmware. */
 #define SHARED_COMMANDS_WIFI_ROWS_FIRST \
-    { "JOIN", 0, CLI_ADMIN, "<name> <password>", "Store both, turn WiFi on, join, say if it worked", \
+    { "JOIN", 0, CLI_ADMIN, "<name> <password>", "Try a network; stored and switched on once it has joined", \
+      "The answer comes at once; the result (joined or not) follows within 15 s, and WIFI STATUS\n" \
+      "shows it. What was stored is kept until the new network has joined, so a mistyped\n" \
+      "password never replaces one that works.\n" \
       "A name with spaces cannot be typed here: use SETUP.\nLeave the password out for an open network.", \
       shared_commands_wifi_join, NULL, NULL }, \
     { "SETUP", 0, CLI_EXACT | CLI_ADMIN | CLI_LOCAL, "", "Scan, pick a network by number, type its password", \

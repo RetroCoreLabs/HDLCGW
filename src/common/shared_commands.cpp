@@ -444,6 +444,7 @@ void shared_commands_wifi_join(const CliCall *call, const char *args)
 {
     char name[BOARD_SSID_SIZE];
     size_t n = 0;
+    int rc;
 
     if (args == NULL || *args == '\0')
     {
@@ -451,6 +452,7 @@ void shared_commands_wifi_join(const CliCall *call, const char *args)
         cli_fail(call);
         return;
     }
+    /* The name is the first word (the command line comes without spaces in front). */
     while (args[n] != '\0' && args[n] != ' ' && n + 1u < sizeof name)
     {
         name[n] = args[n];
@@ -458,9 +460,9 @@ void shared_commands_wifi_join(const CliCall *call, const char *args)
     }
     name[n] = '\0';
     /* Longer than a name may be: refused here, or its tail would become the password. */
-    if ((args[n] != '\0' && args[n] != ' ') || shared_commands_store_ssid(name) != 0)
+    if (n == 0 || (args[n] != '\0' && args[n] != ' '))
     {
-        console_out_println("Not stored: the name must be 1 to 32 characters.");
+        console_out_println("Not joined: the name must be 1 to 32 characters.");
         cli_fail(call);
         return;
     }
@@ -469,30 +471,24 @@ void shared_commands_wifi_join(const CliCall *call, const char *args)
     {
         args++;
     }
-    if (board_set_wifi_pass(args) != 0)
+    /* Nothing is stored here: the station tries the network first and stores the name and
+     * password only when it has joined (wifi_station_try), so a mistyped password never
+     * replaces one that works. And nothing waits here: this task has the USB port (and in
+     * HDLCGW the frames) to serve; the result comes from the station when it is known. */
+    rc = wifi_station_try(name, args);
+    if (rc == -2)
     {
-        console_out_println("Not stored: the password is at most 64 characters.");
+        console_out_println("Not started: an earlier WIFI JOIN is still trying.");
         cli_fail(call);
         return;
     }
-    wifi_station_set_enabled(true);
-    wifi_station_reconnect();
-    console_out_printf("Joining \"%s\" ...\r\n", name);
-    for (uint32_t waited = 0; waited < SHARED_COMMANDS_JOIN_WAIT_MS; waited += 250u)
+    if (rc != 0)
     {
-        if (wifi_station_up())
-        {
-            char ip[20];
-            int rssi = 0;
-
-            wifi_station_address(ip, sizeof ip, &rssi);
-            console_out_printf("Joined. IP %s, signal %d dBm. Stored: it joins again after every reset.\r\n",
-                               ip, rssi);
-            return;
-        }
-        delay(250);
+        console_out_println("Not joined: the password is at most 64 characters.");
+        cli_fail(call);
+        return;
     }
-    console_out_println("Not joined after 15 s. Wrong name or password, or the network is 5 GHz only "
-                        "(the board needs 2.4 GHz). WIFI SCAN lists what it can see; STATUS shows the state.");
-    cli_fail(call);
+    console_out_printf("Joining \"%s\" ... the result comes within %u s, and WIFI STATUS shows it.\r\n"
+                       "What is stored now is kept until this network has joined.\r\n",
+                       name, (unsigned)(WIFI_STATION_TRY_MS / 1000u));
 }

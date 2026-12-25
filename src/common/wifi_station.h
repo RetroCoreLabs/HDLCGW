@@ -74,6 +74,28 @@ void wifi_station_run(uint32_t now);
  */
 void wifi_station_reconnect(void);
 
+/** How long wifi_station_try() gives a network to join, ms. */
+#define WIFI_STATION_TRY_MS 15000u
+
+/**
+ * @brief WIFI JOIN: try another network without giving up the stored one. Returns at once;
+ *        the owning task leaves the network it is on and joins this one. Joined within
+ *        WIFI_STATION_TRY_MS: the name and password are stored (board.h), the switch is set
+ *        on, and the network is reported up as usual. Not joined: nothing is stored and the
+ *        stored network is joined again. Either way the result is said as a line of text
+ *        (console_out, seen by a person in the text console), in the log, and to a program
+ *        as the WIFI_UP event or a WIFI_DOWN event whose text starts "join failed".
+ * @param[in] ssid  Network name, 1 to 32 characters.
+ * @param[in] pass  Password, at most 64 characters; "" for an open network.
+ * @retval 0   The trial has been asked for.
+ * @retval -1  The name or the password is too long, or the name is empty.
+ * @retval -2  A trial is already running.
+ */
+int wifi_station_try(const char *ssid, const char *pass);
+
+/** @brief Whether a wifi_station_try() trial is running. @return true while it is. */
+bool wifi_station_trying(void);
+
 /**
  * @brief Turn the switch on or off and store it. Off takes the radio down
  *        at the next pass; on joins at the next pass. Any task.
@@ -91,14 +113,6 @@ bool wifi_station_stored(void);
 /** @brief Whether the network is joined with an address, as the last pass saw
  *         it. @return true when up. */
 bool wifi_station_up(void);
-
-/**
- * @brief The address and the signal now, for a line of text ("Joined. IP ..., signal ...").
- * @param[out] ip    The IP address as text; "" when not joined.
- * @param[in]  cap   Size of ip; 16 is enough.
- * @param[out] rssi  Signal in dBm; 0 when not joined.
- */
-void wifi_station_address(char *ip, size_t cap, int *rssi);
 
 /** @brief The state as a HOST_WIFI_* word (host_lines.h), for STATE_REPLY.
  *  @return Static text. */

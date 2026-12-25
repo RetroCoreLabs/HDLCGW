@@ -28,8 +28,8 @@ extern char g_ssid[BOARD_SSID_SIZE];
 extern char g_pass[BOARD_PASS_SIZE];
 extern int g_restarts, g_restarts_download;
 extern int g_start, g_stop, g_reach, g_reconnect;
-extern bool g_wifi_join_ok;   /* wifi_station_up() answers true on its third look */
-extern int g_wifi_up_looks;
+extern int g_wifi_try_rc, g_wifi_tries;   /* wifi_station_try(): what it answers, how often it was asked */
+extern char g_wifi_try_ssid[], g_wifi_try_pass[];
 extern int g_node_store_rc;
 extern bool g_wifi_setup_ok;
 extern uint8_t g_console_out_log_level;

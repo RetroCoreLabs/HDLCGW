@@ -103,7 +103,6 @@ wifi_task_stats hd_wifi_stats;
 std::string hd_wifi_calls;
 int hd_wifi_rc = 0;
 int hd_wifi_pass_rc = 0;                       /* what the password alone answers when hd_wifi_rc is 0 */
-bool hd_wifi_join_ok = false;
 extern wifi_task_summary hd_wifi_summary;
 void wifi_task_get_stats(wifi_task_stats *out) { *out = hd_wifi_stats; }
 bool hd_mirror = false, hd_wireless = false;
@@ -125,25 +124,26 @@ wifi_task_summary hd_wifi_summary;
 int hd_wifi_summary_calls = 0;
 void wifi_task_get_summary(wifi_task_summary *out)
 {
-    /* WIFI JOIN waits for the station; the third look at it says "connected" when the test asked. */
     hd_wifi_summary_calls++;
     *out = hd_wifi_summary;
-    if (hd_wifi_summary_calls > 2 && hd_wifi_join_ok && hd_wifi_summary.wifi_on)
-    {
-        out->wifi_connected = true;
-    }
 }
-/* The shared station (common/wifi_station.h), as the shared commands use it. Joined on the
- * third look when the test says the network takes it (hd_wifi_join_ok). */
-int hd_wifi_up_looks = 0;
+/* The shared station (common/wifi_station.h), as the shared commands use it. */
+int hd_wifi_try_rc = 0;   /* what wifi_station_try() answers when the lengths are right */
 void wifi_station_reconnect(void) { hd_wifi_calls += "connect;"; }
 void wifi_station_set_enabled(bool on) { hd_wifi_summary.wifi_on = on; hd_wifi_calls += on ? "enable;" : "disable;"; }
-bool wifi_station_up(void)
+int wifi_station_try(const char *ssid, const char *pass)
 {
-    hd_wifi_up_looks++;
-    return hd_wifi_join_ok && hd_wifi_summary.wifi_on && hd_wifi_up_looks > 2;
+    if (strlen(pass) >= BOARD_PASS_SIZE)
+    {
+        return -1;   /* as the real one */
+    }
+    if (hd_wifi_try_rc != 0)
+    {
+        return hd_wifi_try_rc;
+    }
+    hd_wifi_calls += std::string("try=") + ssid + "," + pass + ";";
+    return 0;
 }
-void wifi_station_address(char *ip, size_t cap, int *rssi) { snprintf(ip, cap, "%s", hd_wifi_summary.ip); *rssi = hd_wifi_summary.rssi; }
 void wifi_task_peer_debug(void) { hd_wifi_calls += "peer-debug;"; }
 
 void hd_stubs_reset(void)
@@ -161,8 +161,7 @@ void hd_stubs_reset(void)
     hd_wifi_pass_rc = 0;
     memset(&hd_wifi_summary, 0, sizeof hd_wifi_summary);
     hd_wifi_summary_calls = 0;
-    hd_wifi_up_looks = 0;
-    hd_wifi_join_ok = false;
+    hd_wifi_try_rc = 0;
     hd_mirror = hd_wireless = false;
     hd_sent_len = hd_sent_count = 0;
     hd_last_len = 0;

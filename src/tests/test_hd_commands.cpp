@@ -326,38 +326,45 @@ static void views_and_status(void)
 static void join_remote_setup(void)
 {
     fresh();
-    /* WIFI JOIN stores name and password, turns WiFi on, connects, and waits for the address. */
+    /* WIFI JOIN asks the station to try the network and answers at once (BUGS.md B9: it used
+     * to wait up to 15 s in this task). It stores nothing and switches nothing itself: the
+     * station does both once the network has joined, so what is stored survives a typo. */
     CHECK(has(run("WIFI JOIN"), "WIFI JOIN <name> <password>"));
     CHECK(hd_wifi_calls.empty());
-    hd_wifi_join_ok = true;
-    hd_wifi_summary.wifi_on = true;
-    snprintf(hd_wifi_summary.ip, sizeof hd_wifi_summary.ip, "10.0.0.9");
-    std::string r = run("WIFI JOIN Home secret pass");
-    CHECK(has(hd_wifi_calls, "enable;connect;"));
+    CHECK_EQ(board_set_wifi_ssid("Old"), 0);
+    CHECK_EQ(board_set_wifi_pass("old pw"), 0);
+    CHECK(carried_out("WIFI JOIN Home secret pass"));
+    std::string r = stub_console_text();
+    CHECK(hd_wifi_calls == "try=Home,secret pass;");   /* all after the name, spaces too */
+    CHECK(has(r, "Joining \"Home\" ... the result comes within 15 s, and WIFI STATUS shows it."));
+    CHECK(has(r, "What is stored now is kept until this network has joined."));
+    CHECK(!has(r, "secret"));
     {
         char ssid[BOARD_SSID_SIZE], pass[BOARD_PASS_SIZE];
         CHECK_EQ(board_wifi(ssid, pass), 0);
-        CHECK_EQ(strcmp(ssid, "Home"), 0);
-        CHECK_EQ(strcmp(pass, "secret pass"), 0);       /* everything after the name, spaces too */
+        CHECK_EQ(strcmp(ssid, "Old"), 0);
+        CHECK_EQ(strcmp(pass, "old pw"), 0);
     }
-    CHECK(has(r, "Joined. IP 10.0.0.9"));
-    /* Never joins: says so after the wait and names the likely causes. */
-    fresh();
-    r = run("WIFI JOIN Home pw");
-    CHECK(has(r, "Not joined after 15 s"));
-    CHECK(has(r, "2.4 GHz"));
-    /* A name that cannot be stored does not turn anything on. */
-    fresh();
-    stub_nvs_refuse_writes = true;
-    r = run("WIFI JOIN Home pw");
-    stub_nvs_refuse_writes = false;
-    CHECK(has(r, "Not stored"));
-    CHECK(!has(hd_wifi_calls, "enable"));
+    /* The name is taken as SSID and SETUP take it; no password is an open network. */
+    hd_wifi_calls.clear();
+    run("WIFI JOIN Open");
+    CHECK(hd_wifi_calls == "try=Open,;");
+    /* One at a time. */
+    hd_wifi_calls.clear();
+    hd_wifi_try_rc = -2;
+    CHECK(!carried_out("WIFI JOIN Home pw"));
+    r = stub_console_text();
+    hd_wifi_try_rc = 0;
+    CHECK(has(r, "Not started: an earlier WIFI JOIN is still trying."));
+    CHECK(hd_wifi_calls.empty());
+    /* A password longer than a password may be. */
+    CHECK(!carried_out("WIFI JOIN Home 01234567890123456789012345678901234567890123456789012345678901234"));
+    CHECK(has(stub_console_text(), "Not joined: the password is at most 64 characters."));
 
     /* A name longer than a name may be is refused whole: its tail must not become the password. */
     fresh();
     r = run("WIFI JOIN ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGH pw");
-    CHECK(has(r, "Not stored: the name must be 1 to 32 characters."));
+    CHECK(has(r, "Not joined: the name must be 1 to 32 characters."));
     CHECK(hd_wifi_calls.empty());
 
     /* REMOTE: plain words for the TCP modes. */
@@ -394,7 +401,7 @@ static void help_and_short_forms(void)
     /* HELP <command>, <command> ? and ? <command> give the same text. */
     std::string w = run("HELP WIFI");
     CHECK(has(w, "WIFI\r\n  The WiFi network"));
-    CHECK(has(w, "  WIFI JOIN <name> <password>  Store both, turn WiFi on, join"));
+    CHECK(has(w, "  WIFI JOIN <name> <password>  Try a network; stored and switched on once it has joined"));
     CHECK(has(w, "  WIFI CLEAR "));
     CHECK(has(w, "Example: WIFI JOIN HomeNet my-password"));
     CHECK(run("WIFI ?") == w);
@@ -621,7 +628,7 @@ static void outcome_of_every_command(void)
         STORE_REFUSED,   /* the WiFi task refuses what it is asked to store */
         PASS_REFUSED,    /* the WiFi task refuses the password only */
         PUSH_REFUSED,    /* the transmit buffer takes nothing */
-        JOINS,           /* the network answers: WIFI JOIN gets an address */
+        JOIN_RUNNING,    /* the station is still trying an earlier WIFI JOIN */
         NO_CONSOLE,      /* the text console is not open: nobody can answer SETUP's questions */
         PROGRAM,         /* the line came in a COMMAND control frame */
         WIFI_UP,         /* WiFi is joined */
@@ -649,12 +656,11 @@ static void outcome_of_every_command(void)
         { "EXIT", true, PLAIN },
         /* WIFI and its sub-commands */
         { "WIFI", true, PLAIN },
-        { "WIFI JOIN Home pw", true, JOINS },
+        { "WIFI JOIN Home pw", true, PLAIN },
         { "WIFI JOIN", false, PLAIN },                                         /* no name */
         { "WIFI JOIN ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGH pw", false, PLAIN },    /* the name is too long */
-        { "WIFI JOIN Home pw", false, STORE_REFUSED },                         /* the name is refused */
-        { "WIFI JOIN Home pw", false, PASS_REFUSED },                          /* the password is refused */
-        { "WIFI JOIN Home pw", false, PLAIN },                                 /* not joined after the wait */
+        { "WIFI JOIN Home pw", false, JOIN_RUNNING },                          /* one at a time */
+        { "WIFI JOIN Home 01234567890123456789012345678901234567890123456789012345678901234", false, PLAIN },
         { "WIFI SETUP", true, PLAIN }, { "WIFI SETUP", false, NO_CONSOLE },
         { "WIFI SCAN", true, PLAIN }, { "WIFI STATUS", true, PLAIN }, { "WIFI ON", true, PLAIN },
         { "WIFI OFF", true, PLAIN }, { "WIFI CONNECT", true, PLAIN }, { "WIFI SHOW", true, PLAIN },
@@ -773,9 +779,8 @@ static void outcome_of_every_command(void)
         case PUSH_REFUSED:
             hd_push_rc = -1;
             break;
-        case JOINS:
-            hd_wifi_join_ok = true;
-            hd_wifi_summary.wifi_on = true;
+        case JOIN_RUNNING:
+            hd_wifi_try_rc = -2;
             break;
         case NO_CONSOLE:
             hd_wifi_setup_ok = false;

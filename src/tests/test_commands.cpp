@@ -86,7 +86,7 @@ static void unknown_and_empty(void)
     CHECK(has(say("HELP ALL"), "PARITY"));
     CHECK(has(say("HELP ALL"), "\r\nNode and link\r\n"));
     CHECK(has(say("HELP BAUD"), "BAUD [<bit/s>|MAX|DEFAULT]\r\n  Show or set the speed"));
-    CHECK(has(say("WIFI ?"), "  WIFI JOIN <name> <password>  Store both, turn WiFi on, join"));
+    CHECK(has(say("WIFI ?"), "  WIFI JOIN <name> <password>  Try a network; stored and switched on once it has joined"));
     CHECK(has(say("TERM ?"), "  TERM CONNECT <system>  Open a session"));
     CHECK(has(say("?"), "First time: SETUP, NODE <n>, RESET, then STATUS."));
     CHECK(has(say("STATSU"), "Did you mean STATUS?"));
@@ -800,19 +800,41 @@ static void status_and_views(void)
     CHECK(has(say("ADVANCED OFF"), "View: short"));
     CHECK(has(say("ADVANCED MAYBE"), "ADVANCED ON or ADVANCED OFF"));
 
-    /* WIFI JOIN stores both and joins; it does not wait. */
+    /* WIFI JOIN asks the station to try the network and answers at once. It stores nothing
+     * itself and switches nothing: the station does that once the network has joined. */
     int before = g_reconnect;
-    s = say("WIFI JOIN Home secret pw ");
-    CHECK(has(s, "Joining \"Home\""));
+    int tries = g_wifi_tries;
+    int switch_sets = g_wifi_switch_sets;
+    snprintf(g_ssid, sizeof g_ssid, "%s", "Old");
+    snprintf(g_pass, sizeof g_pass, "%s", "old pw");
+    CHECK(carried_out("WIFI JOIN Home secret pw "));
+    s = stub_console_text();
+    CHECK(has(s, "Joining \"Home\" ... the result comes within 15 s"));
+    CHECK(has(s, "kept until this network has joined"));
     CHECK(!has(s, "secret"));
-    CHECK_EQ(strcmp(g_ssid, "Home"), 0);
-    CHECK_EQ(strcmp(g_pass, "secret pw "), 0);
-    CHECK_EQ(g_reconnect, before + 1);
+    CHECK_EQ(g_wifi_tries, tries + 1);
+    CHECK_EQ(strcmp(g_wifi_try_ssid, "Home"), 0);
+    CHECK_EQ(strcmp(g_wifi_try_pass, "secret pw "), 0);   /* everything after the name, spaces too */
+    CHECK_EQ(strcmp(g_ssid, "Old"), 0);                   /* what is stored is not touched */
+    CHECK_EQ(strcmp(g_pass, "old pw"), 0);
+    CHECK_EQ(g_reconnect, before);
+    CHECK_EQ(g_wifi_switch_sets, switch_sets);
+    CHECK(carried_out("WIFI JOIN   Open"));               /* no password: an open network */
+    CHECK_EQ(strcmp(g_wifi_try_ssid, "Open"), 0);
+    CHECK_EQ(strcmp(g_wifi_try_pass, ""), 0);
     CHECK(has(say("WIFI JOIN"), "WIFI JOIN <name> <password>"));
     /* A name longer than a name may be is refused whole, not cut with its tail as password. */
     CHECK(has(say("WIFI JOIN ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGH pw"), "the name must be 1 to 32 characters"));
-    CHECK_EQ(strcmp(g_ssid, "Home"), 0);
-    CHECK_EQ(g_reconnect, before + 1);
+    CHECK(has(say("WIFI JOIN Home 01234567890123456789012345678901234567890123456789012345678901234"),
+              "the password is at most 64 characters"));
+    CHECK_EQ(g_wifi_tries, tries + 2);
+    /* One at a time. */
+    g_wifi_try_rc = -2;
+    CHECK(!carried_out("WIFI JOIN Home pw"));
+    CHECK(has(stub_console_text(), "an earlier WIFI JOIN is still trying"));
+    g_wifi_try_rc = 0;
+    CHECK_EQ(strcmp(g_ssid, "Old"), 0);
+    CHECK_EQ(g_reconnect, before);
 
     /* SHOW and SETUP are stopped in a short form whoever asks. */
     CHECK(has(say("WIFI SH"), "Type SHOW in full"));
@@ -920,6 +942,7 @@ static void outcome_of_every_command(void)
         LINK_UP,          /* the link is up and the far end is known */
         CORES_REFUSED,    /* the core setting cannot be stored */
         SSID_REFUSED,     /* the network name cannot be stored */
+        JOIN_RUNNING,     /* the station is still trying an earlier WIFI JOIN */
         SWITCH_REFUSED,   /* the board file refuses to switch firmware */
         SCAN_FAILS,       /* the WiFi radio does not do the scan */
         RATE_NOT_STORED,  /* the board file cannot store the line rate */
@@ -964,7 +987,7 @@ static void outcome_of_every_command(void)
         { "WIFI JOIN Home pw", true, PLAIN },
         { "WIFI JOIN", false, PLAIN },                                      /* no name */
         { "WIFI JOIN ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGH pw", false, PLAIN }, /* the name is too long */
-        { "WIFI JOIN Home pw", false, SSID_REFUSED },                       /* the name is not stored */
+        { "WIFI JOIN Home pw", false, JOIN_RUNNING },                       /* an earlier one still tries */
         { "WIFI JOIN Home 01234567890123456789012345678901234567890123456789012345678901234", false, PLAIN },
         { "WIFI SETUP", true, PLAIN }, { "WIFI SETUP", false, NO_CONSOLE },
         { "WIFI SCAN", true, PLAIN }, { "WIFI STATUS", true, PLAIN }, { "WIFI CONNECT", true, PLAIN },
@@ -1031,8 +1054,7 @@ static void outcome_of_every_command(void)
         g_wifi_ssid_rc = 0;
         g_firmware_switch_rc = 0;
         g_wifi_scan_ok = true;
-        g_wifi_join_ok = true;   /* the network takes the name: WIFI JOIN gets an address */
-        g_wifi_up_looks = 0;
+        g_wifi_try_rc = 0;
         g_board_rate_rc = 0;
         stub_nvs_refuse_writes = false;
         switch (CASES[i].with)
@@ -1058,6 +1080,9 @@ static void outcome_of_every_command(void)
             break;
         case SSID_REFUSED:
             g_wifi_ssid_rc = -1;
+            break;
+        case JOIN_RUNNING:
+            g_wifi_try_rc = -2;
             break;
         case SWITCH_REFUSED:
             g_firmware_switch_rc = -1;

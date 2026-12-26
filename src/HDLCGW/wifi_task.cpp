@@ -410,10 +410,10 @@ void wifi_task_get_summary(wifi_task_summary *out)
     cfg_unlock();
 
     char ssid[BOARD_SSID_SIZE];
-    char pass[BOARD_PASS_SIZE];
 
     memset(out, 0, sizeof *out);
-    (void)board_wifi(ssid, pass);   /* the stored network, shared with XMSGGW */
+    /* The stored network (shared with XMSGGW), or the one WIFI JOIN is trying. */
+    (void)wifi_station_network(ssid, sizeof ssid);
     out->wifi_on = wifi_station_enabled();
     out->wifi_connected = (WiFi.status() == WL_CONNECTED);
     snprintf(out->ssid, sizeof out->ssid, "%s", ssid);
@@ -446,13 +446,13 @@ void wifi_task_print_status(void)
 {
     char ip[20];
     char ssid[BOARD_SSID_SIZE];
-    char pass[BOARD_PASS_SIZE];
     wifi_settings c;
 
     cfg_lock();
     c = g_cfg;
     cfg_unlock();
-    (void)board_wifi(ssid, pass);   /* the stored network, shared with XMSGGW */
+    /* The stored network (shared with XMSGGW), or the one WIFI JOIN is trying. */
+    (void)wifi_station_network(ssid, sizeof ssid);
 
     if (WiFi.status() == WL_CONNECTED)
     {

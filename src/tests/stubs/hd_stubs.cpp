@@ -129,6 +129,8 @@ void wifi_task_get_summary(wifi_task_summary *out)
 }
 /* The shared station (common/wifi_station.h), as the shared commands use it. */
 int hd_wifi_try_rc = 0;   /* what wifi_station_try() answers when the lengths are right */
+bool hd_wifi_trying = false;   /* wifi_station_trying(): a WIFI JOIN trial runs */
+bool wifi_station_trying(void) { return hd_wifi_trying; }
 void wifi_station_reconnect(void) { hd_wifi_calls += "connect;"; }
 void wifi_station_set_enabled(bool on) { hd_wifi_summary.wifi_on = on; hd_wifi_calls += on ? "enable;" : "disable;"; }
 int wifi_station_try(const char *ssid, const char *pass)
@@ -162,6 +164,7 @@ void hd_stubs_reset(void)
     memset(&hd_wifi_summary, 0, sizeof hd_wifi_summary);
     hd_wifi_summary_calls = 0;
     hd_wifi_try_rc = 0;
+    hd_wifi_trying = false;
     hd_mirror = hd_wireless = false;
     hd_sent_len = hd_sent_count = 0;
     hd_last_len = 0;

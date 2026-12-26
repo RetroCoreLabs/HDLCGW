@@ -124,6 +124,15 @@ void console_out_reply_begin(uint8_t id);
 void console_out_reply_end(bool error);
 
 /**
+ * @brief Send what the reply holds so far to the host now, as a chunk that is not the last.
+ *        For a command that is about to be silent for seconds (WIFI SCAN): it says so, calls
+ *        this, and the host knows the answer has begun and waits for the rest
+ *        (control-frames.md, "Replies in chunks"). Nothing happens outside a reply, in the
+ *        text console (text is written there as it is printed) or with nothing collected.
+ */
+void console_out_reply_push(void);
+
+/**
  * @brief Whether a reply is being collected (FRAME sink active).
  * @return true between reply_begin and reply_end.
  */

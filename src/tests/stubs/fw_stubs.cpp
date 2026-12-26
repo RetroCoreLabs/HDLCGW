@@ -76,6 +76,22 @@ int wifi_station_try(const char *ssid, const char *pass)
     snprintf(g_wifi_try_pass, sizeof g_wifi_try_pass, "%s", pass);
     return 0;
 }
+/* The network shown next to a state: the trial's while g_wifi_trying, else the stored one. */
+bool g_wifi_trying = false;
+bool wifi_station_trying(void) { return g_wifi_trying; }
+int board_wifi(char *ssid, char *pass);
+int wifi_station_network(char *ssid, size_t cap)
+{
+    char stored[BOARD_SSID_SIZE], pass[BOARD_PASS_SIZE];
+    int rc = board_wifi(stored, pass);
+    if (g_wifi_trying)
+    {
+        snprintf(ssid, cap, "%s", g_wifi_try_ssid);
+        return 0;
+    }
+    snprintf(ssid, cap, "%s", (rc == 0) ? stored : "");
+    return rc;
+}
 /* As the real one (common/board.cpp, tested in test_board): spaces at the ends dropped. */
 int board_trim_ssid(const char *in, char *out, size_t cap)
 {
@@ -137,7 +153,13 @@ int board_set_wifi_pass(const char *p)
     snprintf(g_pass, sizeof g_pass, "%s", p);
     return 0;
 }
-bool board_wifi_scan(void (*print)(const char *)) { print("SCAN-LIST\r\n"); return g_wifi_scan_ok; }
+bool board_wifi_scan(void (*print)(const char *), void (*waiting)(void))
+{
+    print("SCAN-BEGINS\r\n");
+    waiting();
+    print("SCAN-LIST\r\n");
+    return g_wifi_scan_ok;
+}
 void board_wifi_show(void (*print)(const char *)) { print("SHOW-WIFI\r\n"); }
 void board_print_restart(void (*print)(const char *)) { print("restart-info\r\n"); }
 void board_print_hardware(void (*print)(const char *)) { print("hardware-info\r\n"); }

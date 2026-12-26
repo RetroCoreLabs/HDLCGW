@@ -348,9 +348,34 @@ void shared_commands_firmware(const CliCall *call, const char *args)
 
 /* ------------------------------------------------------ WiFi */
 
+/**
+ * @brief Whether the radio is free for a scan. While WIFI JOIN is trying a network it is not:
+ *        a scan stops the join in progress (board.cpp, scan_wait), so the trial would fail
+ *        for a reason that has nothing to do with the name or the password (seen on the
+ *        bench 2026-12-26: "The WiFi radio stayed busy for 5 s"). Says so and marks the
+ *        command as failed.
+ * @param[in] call  This run.
+ * @return true when a scan may start.
+ */
+static bool wifi_radio_free(const CliCall *call)
+{
+    if (wifi_station_trying())
+    {
+        console_out_printf("WIFI JOIN is trying a network now. Give it up to %u s, then ask again.\r\n",
+                           (unsigned)(WIFI_STATION_TRY_MS / 1000u));
+        cli_fail(call);
+        return false;
+    }
+    return true;
+}
+
 void shared_commands_wifi_setup(const CliCall *call, const char *args)
 {
     (void)args;
+    if (!wifi_radio_free(call))   /* the questions begin with a scan */
+    {
+        return;
+    }
     if (!host_input_wifi_setup())
     {
         console_out_println("WIFI SETUP asks questions: open the USB text console "
@@ -362,7 +387,12 @@ void shared_commands_wifi_setup(const CliCall *call, const char *args)
 void shared_commands_wifi_scan(const CliCall *call, const char *args)
 {
     (void)args;
-    if (!board_wifi_scan(console_out_print))
+    if (!wifi_radio_free(call))
+    {
+        return;
+    }
+    /* The scan takes seconds: its first line goes to the asker before the wait. */
+    if (!board_wifi_scan(console_out_print, console_out_reply_push))
     {
         cli_fail(call);   /* the scan said why it could not be done */
     }

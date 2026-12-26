@@ -666,12 +666,10 @@ static void handle_wifi(const CliCall *, const char *args)
 {
     telnet_task_stats ts;
     char ssid[BOARD_SSID_SIZE];
-    char pass[BOARD_PASS_SIZE];
-    int src = board_wifi(ssid, pass);
+    int src = wifi_station_network(ssid, sizeof ssid);   /* stored, or WIFI JOIN's trial */
 
     (void)args;
     telnet_task_get_stats(&ts);
-    memset(pass, 0, sizeof pass);
     if (!ts.wifi_on)
     {
         console_out_println("WiFi is OFF (WIFI ON turns it on): no telnet, no FTP, no clock "
@@ -943,10 +941,8 @@ static void status_wifi_row(void)
     char text[160];
     telnet_task_stats ts;
     char ssid[BOARD_SSID_SIZE];
-    char pass[BOARD_PASS_SIZE];
-    int src = board_wifi(ssid, pass);
+    int src = wifi_station_network(ssid, sizeof ssid);   /* stored, or WIFI JOIN's trial */
 
-    memset(pass, 0, sizeof pass);
     telnet_task_get_stats(&ts);
     if (!ts.wifi_on)
     {
@@ -1213,12 +1209,10 @@ size_t commands_state_text(char *text, size_t cap)
     node_status st;
     host_state s;
     char ssid[BOARD_SSID_SIZE];
-    char pass[BOARD_PASS_SIZE];
     char ip[20] = "";
     size_t n;
-    int stored = board_wifi(ssid, pass);
+    int stored = wifi_station_network(ssid, sizeof ssid);   /* stored, or WIFI JOIN's trial */
 
-    memset(pass, 0, sizeof pass);   /* the password is not part of the state */
     telnet_task_get_stats(&ts);
     node_task_get_status(&st);
     if (ts.wifi_up)

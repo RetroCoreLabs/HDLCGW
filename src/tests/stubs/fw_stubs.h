@@ -28,6 +28,7 @@ extern char g_ssid[BOARD_SSID_SIZE];
 extern char g_pass[BOARD_PASS_SIZE];
 extern int g_restarts, g_restarts_download;
 extern int g_start, g_stop, g_reach, g_reconnect;
+extern bool g_wifi_trying;                /* wifi_station_network() gives the trial's name */
 extern int g_wifi_try_rc, g_wifi_tries;   /* wifi_station_try(): what it answers, how often it was asked */
 extern char g_wifi_try_ssid[], g_wifi_try_pass[];
 extern int g_node_store_rc;

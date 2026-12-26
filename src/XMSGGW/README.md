@@ -365,7 +365,7 @@ program reads the flag, not the words.
 | `TERM CONNECT <system>\|TYPE <text>\|SHOW\|STATUS\|HANGUP` | a terminal session from the console |
 | `WIFI [STATUS]\|SSID <name>\|PASS <password>\|CONNECT` | the network for telnet |
 | `WIFI ON\|OFF` | use WiFi or not (stored; on unless turned off). OFF typed by a telnet user cuts that user off too |
-| `WIFI SCAN` | list the networks the board can see (a few seconds, 2.4 GHz only); a join attempt in progress is stopped so the scan can run |
+| `WIFI SCAN` | list the networks the board can see (a few seconds, 2.4 GHz only); a join attempt in progress is stopped so the scan can run. Not while `WIFI JOIN` is trying a network: then it says so, ask again within 15 s |
 | `WIFI SETUP` | scan, pick a network by its number, type its password; USB console only |
 | `WIFI SHOW` | show the stored network name and password; USB console only |
 | `TTYP [n]` | terminal type for new sessions (0 default; 93 = TDV 2200) |

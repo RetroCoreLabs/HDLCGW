@@ -24,6 +24,8 @@ static std::string run(const char *line)
     return stub_console_text();
 }
 static bool has(const std::string &s, const char *p) { return s.find(p) != std::string::npos; }
+extern int stub_console_pushes;        /* console_out_reply_push() calls */
+extern size_t stub_console_pushed_len; /* text printed when it was last called */
 
 /* Run one line and say whether it was carried out: what a COMMAND control frame's reply
  * carries as its ERROR flag (commands.h). */
@@ -183,7 +185,21 @@ static void wifi_and_tcp(void)
     /* SCAN and SHOW are the shared board code's (tested in test_board): here only that they
      * are reached. SHOW prints the stored name. */
     CHECK(has(run("WIFI SSID ShowMe"), "stored"));
-    CHECK(has(run("WIFI SCAN"), "Looking for networks"));
+    {
+        /* Its first line goes to the asker before the seconds of listening. */
+        int pushes = stub_console_pushes;
+        CHECK(has(run("WIFI SCAN"), "Looking for networks"));
+        CHECK_EQ(stub_console_pushes, pushes + 1);
+        CHECK_EQ(stub_console_pushed_len, strlen("Looking for networks (a few seconds)...\r\n"));
+        /* Not while WIFI JOIN is trying a network: the scan would stop that join. */
+        hd_wifi_trying = true;
+        CHECK(has(run("WIFI SCAN"), "WIFI JOIN is trying a network now. Give it up to 15 s, then ask again."));
+        CHECK(!has(run("WIFI SCAN"), "Looking for networks"));
+        CHECK(!carried_out("WIFI SCAN"));
+        CHECK(has(run("WIFI SETUP"), "WIFI JOIN is trying a network now."));
+        CHECK(!carried_out("WIFI SETUP"));
+        hd_wifi_trying = false;
+    }
     CHECK(has(run("WIFI SHOW"), "ShowMe"));
     CHECK(has(run("WIFI BOGUS"), "WIFI has no 'BOGUS'. It takes: JOIN, SETUP, SCAN"));
     CHECK(has(run("WIFI SETUP"), ""));                           /* the console task takes it */

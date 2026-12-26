@@ -154,6 +154,35 @@ static void an_answer_goes_out_as_reply_frames(void)
     /* reply_end with no reply open sends nothing. */
     console_out_reply_end(false);
     CHECK(host_frames().empty());
+
+    /* A command that goes quiet for seconds sends what it has said first: a piece that is
+     * not the last, so the host knows the answer has begun. The rest follows numbered on. */
+    console_out_reply_push();                                /* no reply open: nothing */
+    CHECK(host_frames().empty());
+    console_out_reply_begin(12);
+    console_out_reply_push();                                /* nothing said yet: nothing */
+    CHECK(host_frames().empty());
+    console_out_print("Looking ...\r\n");
+    console_out_reply_push();
+    f = host_frames();
+    CHECK(f.size() == 1u);
+    if (f.size() == 1u)
+    {
+        CHECK(f[0].type == CONTROL_FRAME_REPLY && f[0].id == 12);
+        CHECK(f[0].flags == 0);                              /* piece 0, not the last */
+        CHECK(f[0].payload == "Looking ...\r\n");
+    }
+    console_out_reply_push();                                /* already sent: nothing twice */
+    CHECK(host_frames().empty());
+    console_out_print("Net_A\r\n");
+    console_out_reply_end(false);
+    f = host_frames();
+    CHECK(f.size() == 1u);
+    if (f.size() == 1u)
+    {
+        CHECK(f[0].flags == ((1u << CONTROL_FRAME_CHUNK_SHIFT) | CONTROL_FRAME_FLAG_LAST));
+        CHECK(f[0].payload == "Net_A\r\n");
+    }
 }
 
 /* A long answer leaves in pieces of CONSOLE_OUT_CHUNK bytes, numbered in the flags; only

@@ -414,6 +414,9 @@ static void a_network_is_tried_before_it_is_stored(void)
     wifi_station_run(100);
     CHECK(wifi_station_up());
     CHECK(!wifi_station_trying());
+    char shown[BOARD_SSID_SIZE] = "?";
+    CHECK_EQ(wifi_station_network(shown, sizeof shown), 0);      /* no trial: the stored name */
+    CHECK_EQ(strcmp(shown, "Old"), 0);
     s_events.clear();
     s_calls.clear();
     int begins = WiFi.begins;
@@ -427,6 +430,8 @@ static void a_network_is_tried_before_it_is_stored(void)
     CHECK_EQ(wifi_station_try("New", "new pw"), 0);
     CHECK(wifi_station_trying());
     CHECK_EQ(wifi_station_try("Other", "x"), -2);                /* one at a time */
+    CHECK_EQ(wifi_station_network(shown, sizeof shown), 0);      /* the trial's name from now on */
+    CHECK_EQ(strcmp(shown, "New"), 0);
     CHECK_EQ(WiFi.begins, begins);                               /* the asking does nothing itself */
 
     /* First the network it is on is left, and said so. */
@@ -494,6 +499,8 @@ static void a_network_is_tried_before_it_is_stored(void)
     begins = WiFi.begins;
     wifi_station_run(1000 + WIFI_STATION_TRY_MS);
     CHECK(!wifi_station_trying());
+    CHECK_EQ(wifi_station_network(shown, sizeof shown), 0);      /* the trial is over: stored again */
+    CHECK_EQ(strcmp(shown, "Old"), 0);
     CHECK_EQ(s_stores, 0);
     CHECK_EQ(strcmp(s_ssid, "Old"), 0);
     CHECK_EQ(strcmp(s_pass, "old pw"), 0);
@@ -514,7 +521,11 @@ static void a_network_is_tried_before_it_is_stored(void)
     wifi_station_init(&HD);
     wifi_station_run(0);
     CHECK(!wifi_station_enabled());
+    CHECK_EQ(wifi_station_network(shown, sizeof shown), -1);     /* nothing stored, no trial */
+    CHECK_EQ(shown[0], '\0');
     CHECK_EQ(wifi_station_try("Typo", ""), 0);
+    CHECK_EQ(wifi_station_network(shown, sizeof shown), 0);
+    CHECK_EQ(strcmp(shown, "Typo"), 0);
     wifi_station_run(100);
     wifi_station_run(200);
     CHECK_EQ(strcmp(WiFi.begin_ssid, "Typo"), 0);

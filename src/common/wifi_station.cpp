@@ -129,6 +129,24 @@ bool wifi_station_trying(void)
     return g_try != TRY_NONE;
 }
 
+int wifi_station_network(char *ssid, size_t cap)
+{
+    char stored[BOARD_SSID_SIZE];
+    char pass[BOARD_PASS_SIZE];
+    int rc;
+
+    if (g_try != TRY_NONE)
+    {
+        /* g_try_ssid is written before g_try leaves TRY_NONE and not again until it is back. */
+        snprintf(ssid, cap, "%s", g_try_ssid);
+        return 0;
+    }
+    rc = board_wifi(stored, pass);   /* gives "" itself when nothing is stored */
+    memset(pass, 0, sizeof pass);    /* the password is nobody's business here */
+    snprintf(ssid, cap, "%s", stored);
+    return (rc == 0) ? 0 : -1;
+}
+
 /**
  * @brief Turn the radio on as a station and start joining a network. The answer comes
  *        later, in WiFi.status().

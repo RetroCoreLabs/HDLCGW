@@ -343,7 +343,7 @@ name and passphrase are shared with XMSGGW: set them in either firmware. `BAUD` 
 | Command | What it does |
 |---|---|
 | `WIFI` or `WIFI STATUS` | Connection state, SSID, IP address, signal, host name, last disconnect reason; then the TCP mode and MIRROR |
-| `WIFI SCAN` | List the networks the board can see, a few seconds, 2.4 GHz only. If the board is busy joining a network, that attempt is stopped so the scan can run; it joins again by itself |
+| `WIFI SCAN` | List the networks the board can see, a few seconds, 2.4 GHz only. If the board is busy joining a network, that attempt is stopped so the scan can run; it joins again by itself. Not while `WIFI JOIN` is trying a network: then it says so, ask again within 15 s. To a program the first line of the answer comes at once and the list when the scan is done |
 | `WIFI SETUP` | Scan, pick a network by its number, type its password; stored and joined. Text console only (it asks questions) |
 | `WIFI SHOW` | Show the stored network name and password (USB console only: commands do not run over TCP) |
 | `WIFI SSID <name>` | Store the network name (up to 32 characters; spaces inside are kept, spaces at the ends are dropped) |

@@ -36,6 +36,8 @@
 
 const char *stub_console_text(void);
 void stub_console_clear(void);
+extern int stub_console_pushes;        /* console_out_reply_push() calls */
+extern size_t stub_console_pushed_len; /* text printed when it was last called */
 extern bool stub_console_in_reply;   /* true: the command came in a COMMAND control frame */
 
 /* ---------------------------------------------------------------- stand-ins */
@@ -372,7 +374,13 @@ static void wifi_cmd(void)
     CHECK(has(say("WIFI PASS"), "Password stored"));                 /* open network: empty */
     CHECK_EQ(strlen(g_pass), 0u);
     CHECK(has(say("WIFI PASSWORD x"), "WIFI has no 'PASSWORD'"));    /* not PASS + space */
-    CHECK(has(say("WIFI SCAN"), "SCAN-LIST"));
+    /* The scan's first line is sent to the asker before the seconds of listening. */
+    {
+        int pushes = stub_console_pushes;
+        CHECK(has(say("WIFI SCAN"), "SCAN-BEGINS\r\nSCAN-LIST"));
+        CHECK_EQ(stub_console_pushes, pushes + 1);
+        CHECK_EQ(stub_console_pushed_len, strlen("SCAN-BEGINS\r\n"));
+    }
     CHECK(has(say("WIFI SHOW"), "SHOW-WIFI"));
     /* A new name or password is used at once, as in HDLCGW: the station joins again. */
     g_reconnect = 0;
@@ -774,6 +782,31 @@ static void status_and_views(void)
     g_tel.wifi_on = true;
     snprintf(g_ssid, sizeof g_ssid, "Net");
     CHECK(has(say("STATUS"), "WiFi     WAIT     joining Net ..."));
+    /* While WIFI JOIN tries another network, that one is named: in STATUS, in WIFI and in
+     * the state a program reads. */
+    g_wifi_trying = true;
+    snprintf(g_wifi_try_ssid, BOARD_SSID_SIZE, "Trial");
+    CHECK(has(say("STATUS"), "WiFi     WAIT     joining Trial ..."));
+    CHECK(has(say("WIFI"), "WiFi network Trial (shared with HDLCGW), not joined"));
+    {
+        char state[600];
+        (void)commands_state_text(state, sizeof state);
+        CHECK(has(state, "ssid=Trial"));
+    }
+    /* And the radio is the trial's: no scan and no setup questions (they begin with a scan)
+     * until it is over. Both are marked as not carried out. */
+    {
+        int pushes = stub_console_pushes;
+        CHECK(has(say("WIFI SCAN"), "WIFI JOIN is trying a network now. Give it up to 15 s, then ask again."));
+        CHECK(!has(say("WIFI SCAN"), "SCAN-LIST"));
+        CHECK_EQ(stub_console_pushes, pushes);
+        CHECK(!carried_out("WIFI SCAN"));
+        CHECK(has(say("WIFI SETUP"), "WIFI JOIN is trying a network now."));
+        CHECK(!carried_out("WIFI SETUP"));
+    }
+    g_wifi_trying = false;
+    CHECK(carried_out("WIFI SCAN"));
+    CHECK(has(say("WIFI"), "WiFi network Net (shared with HDLCGW), not joined"));
     g_tel.wifi_up = true;
     g_tel.ip = (172u << 24) | (1u << 16) | (168u << 8) | 192u;
     g_tel.rssi = -63;

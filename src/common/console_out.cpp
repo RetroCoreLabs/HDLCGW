@@ -296,6 +296,16 @@ void console_out_reply_end(bool error)
     g_in_reply = false;
 }
 
+void console_out_reply_push(void)
+{
+    /* Text is collected only inside a reply (console_out_write), and reply_end empties it:
+     * something collected means a reply is open. */
+    if (g_chunk_len > 0)
+    {
+        console_out_send_chunk(false, false);
+    }
+}
+
 bool console_out_in_reply(void)
 {
     return g_in_reply;

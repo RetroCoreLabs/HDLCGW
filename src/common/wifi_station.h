@@ -97,6 +97,18 @@ int wifi_station_try(const char *ssid, const char *pass);
 bool wifi_station_trying(void);
 
 /**
+ * @brief The network the station is joining or has joined now: the one WIFI JOIN is trying
+ *        while a trial runs (wifi_station_try), else the stored one. Every text that names
+ *        "the network" next to a joined / joining state reads it here, so a trial is never
+ *        shown under the stored name. The password is not given. Any task.
+ * @param[out] ssid  The name, "" when there is none.
+ * @param[in]  cap   Size of ssid; BOARD_SSID_SIZE holds every name.
+ * @retval 0   A name was given.
+ * @retval -1  No network is stored and no trial runs.
+ */
+int wifi_station_network(char *ssid, size_t cap);
+
+/**
  * @brief Turn the switch on or off and store it. Off takes the radio down
  *        at the next pass; on joins at the next pass. Any task.
  * @param[in] on  The new setting.

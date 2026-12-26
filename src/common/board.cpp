@@ -1856,7 +1856,7 @@ void board_ask_answer(const char *typed)
     }
 }
 
-bool board_wifi_scan(void (*print)(const char *text))
+bool board_wifi_scan(void (*print)(const char *text), void (*waiting)(void))
 {
     char text[96];
     int16_t n;
@@ -1866,6 +1866,10 @@ bool board_wifi_scan(void (*print)(const char *text))
         return false;
     }
     print("Looking for networks (a few seconds)...\r\n");
+    if (waiting != NULL)
+    {
+        waiting();
+    }
     n = scan_wait(print);
     if (n < 0)
     {

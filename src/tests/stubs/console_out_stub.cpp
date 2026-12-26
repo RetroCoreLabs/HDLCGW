@@ -38,6 +38,16 @@ void console_out_log(uint8_t level, const char *fmt, ...)
 bool stub_console_in_reply = false;
 bool console_out_in_reply(void) { return stub_console_in_reply; }
 
+/** console_out_reply_push(): how often it was called, and how much text had been printed
+ *  when it last was (what the asker has in hand before the command goes quiet). */
+int stub_console_pushes = 0;
+size_t stub_console_pushed_len = 0;
+void console_out_reply_push(void)
+{
+    stub_console_pushes++;
+    stub_console_pushed_len = g_len;
+}
+
 /** Test control: what was printed since the last clear. */
 const char *stub_console_text(void) { return g_out; }
 void stub_console_clear(void) { g_len = 0; g_out[0] = '\0'; }

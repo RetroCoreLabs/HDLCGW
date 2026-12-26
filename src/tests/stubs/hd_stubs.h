@@ -35,6 +35,7 @@ extern int hd_wifi_pass_rc;
 extern wifi_task_summary hd_wifi_summary;
 extern int hd_wifi_summary_calls;
 extern int hd_wifi_try_rc;
+extern bool hd_wifi_trying;   /* wifi_station_trying() */
 extern bool hd_mirror, hd_wireless;
 void hd_stubs_reset(void);
 #endif

@@ -667,11 +667,23 @@ static void the_scan_copes_with_a_busy_or_dead_radio(void)
     CHECK(has(g_said, " 1  Short"));
 }
 
+/* board_wifi_scan()'s "about to listen for seconds" call: counted, with what was said by then. */
+static int s_waits = 0;
+static std::string s_said_at_wait;
+static void scan_waits(void)
+{
+    s_waits++;
+    s_said_at_wait = g_said;
+}
+
 static void wifi_scan_and_show_commands(void)
 {
     ask_reset();
     g_said.clear();
-    CHECK(board_wifi_scan(say_text));                        /* the scan ran */
+    s_waits = 0;
+    CHECK(board_wifi_scan(say_text, scan_waits));            /* the scan ran */
+    CHECK_EQ(s_waits, 1);                                    /* told once, before the listening ... */
+    CHECK(s_said_at_wait == "Looking for networks (a few seconds)...\r\n");   /* ... with this said */
     CHECK(has(g_said, "Strong_Net"));
     CHECK(has(g_said, "Open Cafe"));
     CHECK(has(g_said, "open"));
@@ -682,20 +694,22 @@ static void wifi_scan_and_show_commands(void)
     ask_reset();
     g_said.clear();
     WiFi.scan_dies = true;
-    CHECK(!board_wifi_scan(say_text));
+    CHECK(!board_wifi_scan(say_text, NULL));                 /* nobody to tell: fine */
     CHECK(has(g_said, "The scan stopped before it finished. Try again."));
     ask_reset();
     g_said.clear();
     WiFi.mode_value = WIFI_OFF;
     WiFi.enable_sta_ok = 0;
-    CHECK(!board_wifi_scan(say_text));
+    CHECK(!board_wifi_scan(say_text, scan_waits));
     CHECK(has(g_said, "The WiFi radio could not be switched on, so nothing was scanned."));
     ask_reset();
     g_said.clear();
     WiFi.net_count = 0;
-    CHECK(board_wifi_scan(say_text));
+    CHECK(board_wifi_scan(say_text, scan_waits));
     CHECK(has(g_said, "No networks found"));
-    CHECK(!board_wifi_scan(NULL));
+    s_waits = 0;
+    CHECK(!board_wifi_scan(NULL, scan_waits));
+    CHECK_EQ(s_waits, 0);                                    /* nothing printed, nothing to send */
     ask_reset();
     g_said.clear();
     /* WIFI SHOW: name and password; and when none is stored, a line saying so. */

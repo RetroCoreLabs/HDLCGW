@@ -452,6 +452,7 @@ static void start(const CliCall *call, job_kind kind)
 void update_show(const CliCall *call, const char *args)
 {
     const char *other = board_firmware_name(other_firmware());
+    board_update_times times;
 
     (void)args;
     if (g_job.running)
@@ -486,6 +487,13 @@ void update_show(const CliCall *call, const char *args)
         cli_field(call, "Result", "%s %s is in slot %d: %lu bytes in %lu s, SHA-256 right, accepted by the chip",
                   other, g_job.version, other_slot_number(), (unsigned long)g_job.file.size,
                   (unsigned long)(g_job.ms / 1000u));
+        /* What the flash calls cost: while one runs the chip runs nothing that lives in
+         * flash, and the line receiver's task was seen held up (BUGS.md B8). */
+        board_update_get_times(&times);
+        cli_field(call, "Flash", "erase %lu ms, %lu writes in %lu ms (the longest %lu us), check %lu ms",
+                  (unsigned long)times.erase_ms, (unsigned long)times.writes,
+                  (unsigned long)times.write_total_ms, (unsigned long)times.write_longest_us,
+                  (unsigned long)times.check_ms);
     }
     else
     {
@@ -530,10 +538,10 @@ const CliCommand UPDATE_SUBS[] =
       "Starts it; UPDATE a few seconds later shows the answer. Nothing is changed on the board.",
       update_check, NULL, NULL },
     { "GET",   0, CLI_ADMIN, "", "Fetch the other firmware from GitHub into its slot",
-      "The other slot's old firmware is erased first, so a fetch that fails leaves that slot\n"
-      "empty until UPDATE GET works. This firmware keeps running and is not touched; what was\n"
-      "fetched starts only with FIRMWARE SWITCH. The line may lose frames while the flash is\n"
-      "written.",
+      "The other slot's old firmware is erased as the new one is written, so a fetch that\n"
+      "fails leaves that slot empty until UPDATE GET works. This firmware keeps running and is\n"
+      "not touched; what was fetched starts only with FIRMWARE SWITCH. Each erased piece holds\n"
+      "up the line receiver for about 26 ms: within its buffer up to 307200 bit/s.",
       update_get, NULL, NULL },
     CLI_END
 };

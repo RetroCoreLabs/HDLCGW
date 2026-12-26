@@ -155,6 +155,26 @@ int board_update_end(const char *name, char *why, size_t cap);
 void board_update_abort(void);
 
 /**
+ * How long the chip library's flash calls of the last firmware write took. While the flash
+ * is erased or written the chip runs nothing that lives in flash, and the task that empties
+ * the line receiver was seen held up (BUGS.md B8): these numbers say which call is how long.
+ */
+typedef struct
+{
+    uint32_t erase_ms;          /**< board_update_begin(): opening the slot (it is erased piece by piece as it is written) */
+    uint32_t writes;            /**< board_update_write() calls */
+    uint32_t write_longest_us;  /**< the longest single one */
+    uint32_t write_total_ms;    /**< all of them together */
+    uint32_t check_ms;          /**< board_update_end(): the image is read back and checked */
+} board_update_times;
+
+/**
+ * @brief The flash times of the last firmware write (from its board_update_begin() on).
+ * @param[out] out  The times; all 0 when nothing was written since the start.
+ */
+void board_update_get_times(board_update_times *out);
+
+/**
  * @brief The WiFi network both firmwares join.
  * @param[out] ssid  BOARD_SSID_SIZE bytes; "" when none is stored.
  * @param[out] pass  BOARD_PASS_SIZE bytes; "" for an open network. Never print it.

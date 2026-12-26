@@ -98,6 +98,8 @@ typedef struct
     volatile uint8_t wifi_cfg;        /* WIFI_CFG_*, for the WiFi LED (wifi_led_task) */
     bool update_open;                 /* board_update_begin() worked and nothing ended it yet */
     esp_ota_handle_t update;          /* the chip library's handle for that write */
+    board_update_times update_times;  /* how long its flash calls took (BUGS.md B8) */
+    uint64_t update_write_us;         /* all board_update_write() calls together */
 } board_state;
 
 /* What the stored settings say about WiFi, for the on-board LED. */
@@ -617,6 +619,7 @@ int board_update_begin(uint32_t size, char *why, size_t cap)
 {
     const esp_partition_t *part;
     esp_err_t err;
+    int64_t started;
 
     if (S == NULL || S->slot < 0)
     {
@@ -650,7 +653,17 @@ int board_update_begin(uint32_t size, char *why, size_t cap)
                            : "");
         return -1;
     }
-    err = esp_ota_begin(part, size, &S->update);
+    memset(&S->update_times, 0, sizeof S->update_times);
+    S->update_write_us = 0;
+    started = esp_timer_get_time();
+    /* OTA_WITH_SEQUENTIAL_WRITES, not `size`: with the size given the chip library erases the
+     * whole file's room here, in 64 KB blocks, and each block erase held the task that empties
+     * the line receiver about 90 ms (S3 on the PCB, 2026-12-26: 22 blocks in 1971 ms, 22 gaps
+     * over 20 ms, the longest 98 ms; the receive ring is 2048 bytes, 53 ms at 307200 bit/s).
+     * This way each 4 KB piece is erased when the write reaches it (BUGS.md B8). The size was
+     * checked against the slot just above. */
+    err = esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &S->update);
+    S->update_times.erase_ms = (uint32_t)((esp_timer_get_time() - started) / 1000);
     if (err != ESP_OK)
     {
         (void)snprintf(why, cap, "slot %d could not be opened for writing (%s)", 2 - S->slot,
@@ -664,13 +677,24 @@ int board_update_begin(uint32_t size, char *why, size_t cap)
 int board_update_write(const uint8_t *data, size_t len, char *why, size_t cap)
 {
     esp_err_t err;
+    int64_t started;
+    uint32_t took;
 
     if (S == NULL || !S->update_open)
     {
         (void)snprintf(why, cap, "no firmware write is open");
         return -1;
     }
+    started = esp_timer_get_time();
     err = esp_ota_write(S->update, data, len);
+    took = (uint32_t)(esp_timer_get_time() - started);
+    S->update_times.writes++;
+    S->update_write_us += took;
+    S->update_times.write_total_ms = (uint32_t)(S->update_write_us / 1000u);
+    if (took > S->update_times.write_longest_us)
+    {
+        S->update_times.write_longest_us = took;
+    }
     if (err != ESP_OK)
     {
         (void)snprintf(why, cap, "the flash write failed (%s)", esp_err_to_name(err));
@@ -684,6 +708,7 @@ int board_update_end(const char *name, char *why, size_t cap)
     esp_app_desc_t desc;
     esp_err_t err;
     int other;
+    int64_t started;
 
     if (S == NULL || !S->update_open)
     {
@@ -694,7 +719,9 @@ int board_update_end(const char *name, char *why, size_t cap)
     S->update_open = false;
     /* esp_ota_end reads the whole image back and checks it: its magic number, that it is
      * for this chip, every segment, and the SHA-256 the build put at its end. */
+    started = esp_timer_get_time();
     err = esp_ota_end(S->update);
+    S->update_times.check_ms = (uint32_t)((esp_timer_get_time() - started) / 1000);
     if (err != ESP_OK)
     {
         (void)snprintf(why, cap, "the chip does not accept what was written as a firmware for it (%s)",
@@ -706,6 +733,16 @@ int board_update_end(const char *name, char *why, size_t cap)
         record_slot_as(other, name, desc.app_elf_sha256);
     }
     return 0;
+}
+
+void board_update_get_times(board_update_times *out)
+{
+    if (S == NULL)
+    {
+        memset(out, 0, sizeof *out);
+        return;
+    }
+    *out = S->update_times;
 }
 
 void board_update_abort(void)

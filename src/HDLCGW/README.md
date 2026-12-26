@@ -331,7 +331,7 @@ sensitive. `HELP ALL` prints the list on the board, `HELP <command>` explains on
 | `EXIT` | Leave the console, back to forwarding frames |
 | `RESET` | Restart the board |
 | `FIRMWARE [SWITCH]` | Show both firmware slots; `SWITCH` restarts into XMSGGW ([Installing the firmware](../../docs/INSTALL.md)) |
-| `UPDATE` | The other firmware from GitHub over WiFi. `UPDATE CHECK` asks what the newest release is; `UPDATE GET` fetches XMSGGW into slot 2 while HDLCGW keeps running (the line may lose frames while the flash is written); `UPDATE` alone shows how far it is or how it went. `FIRMWARE SWITCH` then starts it. [Installing the firmware](../../docs/INSTALL.md#updating-over-wifi-update) has the checks and what can go wrong |
+| `UPDATE` | The other firmware from GitHub over WiFi. `UPDATE CHECK` asks what the newest release is; `UPDATE GET` fetches XMSGGW into slot 2 while HDLCGW keeps running (the flash is erased 4 KB at a time while the file arrives, which holds the line receiver about 26 ms each time: within its buffer at 307200 bit/s, not yet run with frames on the line, BUGS.md B8); `UPDATE` alone shows how far it is or how it went. `FIRMWARE SWITCH` then starts it. [Installing the firmware](../../docs/INSTALL.md#updating-over-wifi-update) has the checks and what can go wrong |
 | `WIFI ...`, `TCP ...`, `MIRROR ...` | See below |
 
 ## WiFi and TCP

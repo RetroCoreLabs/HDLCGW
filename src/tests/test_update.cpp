@@ -259,6 +259,15 @@ static void get_fetches_the_other_firmware_into_the_other_slot(void)
     CHECK(sub("GET")->flags & CLI_ADMIN);          /* the administrator's */
     CHECK(!(sub("CHECK")->flags & CLI_ADMIN));
 
+    /* Nothing written yet: no flash times. Then each flash call takes its time (BUGS.md B8). */
+    board_update_times none;
+    board_update_get_times(&none);
+    CHECK(none.erase_ms == 0u && none.writes == 0u && none.write_longest_us == 0u
+          && none.write_total_ms == 0u && none.check_ms == 0u);
+    stub_ota.begin_takes_ms = 30;
+    stub_ota.write_takes_ms = 7;
+    stub_ota.end_takes_ms = 12;
+
     std::string first = type("GET");
     CHECK(has(first, "Fetching XMSGGW from GitHub into slot 2; this firmware keeps running.\r\n"));
     CHECK_EQ(g_opened.size(), 2);
@@ -278,7 +287,7 @@ static void get_fetches_the_other_firmware_into_the_other_slot(void)
     CHECK_EQ(stub_ota.begin_calls, 1);
     /* Every byte, in order, into slot 2, and the chip was asked to check it. */
     CHECK_EQ(stub_ota.begin_calls, 1);
-    CHECK_EQ(stub_ota.begin_size, 10000);
+    CHECK_EQ(stub_ota.begin_size, (size_t)OTA_WITH_SEQUENTIAL_WRITES);   /* erased piece by piece, B8 */
     CHECK(stub_ota.written == g_x);
     CHECK_EQ(stub_ota.end_calls, 1);
     CHECK_EQ(stub_ota.abort_calls, 0);
@@ -290,6 +299,9 @@ static void get_fetches_the_other_firmware_into_the_other_slot(void)
 
     std::string s = say();
     CHECK(has(s, "  Result                       XMSGGW 0.4.0 is in slot 2: 10000 bytes in 0 s, SHA-256 right, accepted by the chip\r\n"));
+    /* 10000 bytes arrive in five reads of at most 2048: five writes of 7 ms. */
+    CHECK(has(s, "  Flash                        erase 30 ms, 5 writes in 35 ms (the longest 7000 us), check 12 ms\r\n"));
+    stub_ota.begin_takes_ms = stub_ota.write_takes_ms = stub_ota.end_takes_ms = 0;
     CHECK(has(s, "FIRMWARE SWITCH starts it.\r\n"));
     CHECK(!has(s, "EMPTY"));
     /* FIRMWARE names what is there now. */
@@ -298,6 +310,26 @@ static void get_fetches_the_other_firmware_into_the_other_slot(void)
     char out[256];
     CHECK_EQ(board_firmware_switch(out, sizeof out), 0);
     CHECK_EQ(stub_ota.boot, 1);
+    /* The flash times are those of the LAST write: a new one starts them from nothing. */
+    {
+        char why[80];
+        uint8_t piece[16] = { 0 };
+        board_update_times again;
+        stub_ota.begin_takes_ms = 5;
+        stub_ota.write_takes_ms = 2;
+        stub_ota.end_takes_ms = 1;
+        CHECK_EQ(board_update_begin(16, why, sizeof why), 0);
+        CHECK_EQ(board_update_write(piece, sizeof piece, why, sizeof why), 0);
+        board_update_abort();
+        board_update_get_times(&again);
+        CHECK_EQ(again.erase_ms, 5u);
+        CHECK_EQ(again.writes, 1u);
+        CHECK_EQ(again.write_longest_us, 2000u);
+        CHECK_EQ(again.write_total_ms, 2u);
+        CHECK_EQ(again.check_ms, 0u);                 /* given up before the check */
+        stub_ota.begin_takes_ms = stub_ota.write_takes_ms = stub_ota.end_takes_ms = 0;
+    }
+    CHECK_EQ(board_firmware_switch(out, sizeof out), -1);     /* the slot was emptied by that */
 }
 
 static void xmsggw_fetches_hdlcgw_into_slot_1(void)

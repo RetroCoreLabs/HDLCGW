@@ -99,6 +99,7 @@ esp_err_t esp_ota_begin(const esp_partition_t *p, size_t size, esp_ota_handle_t 
 {
     int i = slot_of(p);
     stub_ota.begin_calls++;
+    stub_set_millis(millis() + stub_ota.begin_takes_ms);
     if (stub_ota.begin_rc != ESP_OK || i < 0) return ESP_FAIL;
     stub_ota.has_fw[i] = false;              /* erased */
     stub_ota.open_slot = i;
@@ -109,6 +110,7 @@ esp_err_t esp_ota_begin(const esp_partition_t *p, size_t size, esp_ota_handle_t 
 }
 esp_err_t esp_ota_write(esp_ota_handle_t h, const void *data, size_t len)
 {
+    stub_set_millis(millis() + stub_ota.write_takes_ms);
     if (h != 77u || stub_ota.open_slot < 0 || stub_ota.write_rc != ESP_OK) return ESP_FAIL;
     stub_ota.written.append((const char *)data, len);
     return ESP_OK;
@@ -117,6 +119,7 @@ esp_err_t esp_ota_end(esp_ota_handle_t h)
 {
     int i = stub_ota.open_slot;
     stub_ota.end_calls++;
+    stub_set_millis(millis() + stub_ota.end_takes_ms);
     if (h != 77u || i < 0) return ESP_FAIL;
     stub_ota.open_slot = -1;
     if (stub_ota.end_rc != ESP_OK) return stub_ota.end_rc;

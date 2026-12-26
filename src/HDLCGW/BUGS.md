@@ -3,14 +3,14 @@
 Every defect that is known and not fixed at its root is listed here by name, with what was
 measured. A defect leaves this file only when the cause is fixed and a bench run shows it gone.
 
-Six open defects: [B8](#b8---update-get-holds-up-the-line-receiver-for-up-to-38-ms-while-the-flash-is-written) (2026-12-24), [B7](#b7---esp32-s3-the-line-clock-cannot-go-below-about-78-kbits) (2026-12-20), [B6](#b6---esp32-s3-the-line-receive-driver-written-2026-12-20-loopback-passes-closed-when-pushed-and-the-nd-link-is-tried) (2026-12-20), [B5](#b5---xmsggw-a-login-with-an-unknown-user-name-stops-the-node-task-for-6-seconds) (2026-12-19), [B1](#b1---a-second-s2-mini-com20-drops-off-usb-under-traffic) (2026-11-14) and [B3](#b3---xmsggw-the-file-command-slot-stayed-busy-after-the-telnet-session-left-not-reproduced) (2026-11-24, not reproduced). One known capacity limit, L1 below, kept by Ronny's
+Six open defects: [B8](#b8---update-get-holds-up-the-line-receiver-about-26-ms-per-flash-piece-not-yet-run-with-frames-on-the-line) (2026-12-24), [B7](#b7---esp32-s3-the-line-clock-cannot-go-below-about-78-kbits) (2026-12-20), [B6](#b6---esp32-s3-the-line-receive-driver-written-2026-12-20-loopback-passes-closed-when-pushed-and-the-nd-link-is-tried) (2026-12-20), [B5](#b5---xmsggw-a-login-with-an-unknown-user-name-stops-the-node-task-for-6-seconds) (2026-12-19), [B1](#b1---a-second-s2-mini-com20-drops-off-usb-under-traffic) (2026-11-14) and [B3](#b3---xmsggw-the-file-command-slot-stayed-busy-after-the-telnet-session-left-not-reproduced) (2026-11-24, not reproduced). One known capacity limit, L1 below, kept by Ronny's
 decision: this phase of the design stops at 307200 bit/s (983000 needs the BUSY signal of the
 PCB 3023 MegaLink, not in this phase), and a dropped COMPLETE frame is resent by the host.
 
 <!-- contents: written by src/tools/gen_toc.py, do not edit by hand -->
 **Contents**
 
-- [B8 - UPDATE GET holds up the line receiver for up to 38 ms while the flash is written](#b8---update-get-holds-up-the-line-receiver-for-up-to-38-ms-while-the-flash-is-written)
+- [B8 - UPDATE GET holds up the line receiver about 26 ms per flash piece; not yet run with frames on the line](#b8---update-get-holds-up-the-line-receiver-about-26-ms-per-flash-piece-not-yet-run-with-frames-on-the-line)
 - [B7 - ESP32-S3: the line clock cannot go below about 78 kbit/s](#b7---esp32-s3-the-line-clock-cannot-go-below-about-78-kbits)
 - [B6 - ESP32-S3: the line receive driver (written 2026-12-20, loopback passes; CLOSED when pushed and the ND link is tried)](#b6---esp32-s3-the-line-receive-driver-written-2026-12-20-loopback-passes-closed-when-pushed-and-the-nd-link-is-tried)
 - [B5 - XMSGGW: a login with an unknown user name stops the node task for 6 seconds](#b5---xmsggw-a-login-with-an-unknown-user-name-stops-the-node-task-for-6-seconds)
@@ -25,36 +25,43 @@ PCB 3023 MegaLink, not in this phase), and a dropped COMPLETE frame is resent by
 
 <!-- /contents -->
 
-## B8 - UPDATE GET holds up the line receiver for up to 38 ms while the flash is written
+## B8 - UPDATE GET holds up the line receiver about 26 ms per flash piece; not yet run with frames on the line
 
-Found 2026-12-24 on the S3 Mini on the PCB, HDLCGW built from the 0.4.0 sources, the first whole
-`UPDATE GET` (XMSGGW 0.4.0, 1392512 bytes into slot 2, 7 s, accepted). MEASURED with `STAT`
-before and after the fetch:
+Found 2026-12-24 on the S3 Mini on the PCB (HDLCGW 0.4.0 sources, `UPDATE GET` of XMSGGW 0.4.0,
+1392512 bytes into slot 2). The task that empties the line receiver does not run while the chip
+erases flash. The cause is found and made smaller; what is still open is a run with frames
+coming in on the line.
 
-| `STAT` line | before | after |
+**Cause, MEASURED 2026-12-26** (same board; `UPDATE` now prints how long the flash calls took,
+`STAT` the gaps of the line receiver's task):
+
+| | slot erased at once (as it was) | erased piece by piece (now) |
 |---|---|---|
-| Line RX passes: longest gap | 2077 us | 38226 us |
-| Line RX passes: gaps over 20000 us | 0 | 4 |
-| Host read gap: longest | 1935 us | 38247 us |
-| Host read gap: over 10 ms | 0 | 4 |
-| Internal heap, lowest since boot | 158656 | 87148 |
+| Opening the slot | 1971 ms: the whole room erased, 22 blocks of 64 KB | 0 ms |
+| 680 writes, together | 2264 ms | 9387 ms (each 4 KB piece is erased when the write reaches it) |
+| Longest single write | 5831 us | 29691 us |
+| Check of the written image | 125 ms | 126 ms |
+| Line RX passes: longest gap | 98531 us | 25802 us |
+| Line RX passes: gaps over 20000 us | 22 | 197 |
+| Whole fetch | 10 s | 14 s |
 
-So four times during the fetch the task that empties the line receiver did not run for more than
-20 ms, the longest time 38 ms. The line was idle (0 frames sent, 0 received, the ND machine was
-off), so **whether frames are lost or damaged is NOT measured**. Arithmetic only: 38 ms of line
-is 1468 bytes at 307200 bit/s and 4697 bytes at 983000 bit/s; `STAT` prints the receive ring as
-512 descriptors of 4-byte words.
+22 blocks and 22 gaps over 20 ms, 1971 ms / 22 = 90 ms a block and a longest gap of 98 ms: one
+64 KB block erase held the task for its whole length. That is longer than the receive ring
+holds: 2048 bytes are 53 ms at 307200 bit/s. So `board_update_begin` (common/board.cpp) now
+opens the slot with `OTA_WITH_SEQUENTIAL_WRITES`: the chip library erases 4 KB at a time as the
+file is written, and the longest gap is 26 ms, 991 bytes at 307200 bit/s, under half the ring.
+The first run on 2026-12-24 showed 38 ms and 4 gaps; why that run was shorter than the 98 ms
+of 2026-12-26 with the same code is NOT known.
 
-GUESS, NOT VALIDATED: the cause is the flash erase and write of `esp_ota_write`, during which the
-chip runs no code that lives in flash. Not read in the SDK and not measured (the gaps are not
-tied to the flash calls by any counter yet).
+**Still open:**
 
-The install guide already says "the line may lose frames while the flash is written"; this entry
-is the number behind it. To close it: run traffic on the line during an `UPDATE GET` (loopback
-at 307200 bit/s, then the ND link) and read ring overflow, FIFO overruns and bad frames in `STAT`;
-a counter of the longest single flash call next to the gap would tie the two together. If frames
-are lost at the design rate, the fix is in how the flash is written (smaller pieces, or erasing
-the slot piece by piece between line passes), not a warning. Not measured on an S2 or in XMSGGW.
+- No frame was on the line in any of these runs (the ND machine was off and the board has no
+  loopback wire), so **that no frame is lost or damaged at 307200 bit/s is arithmetic, not
+  measured**. To close: frames coming in on the line during an `UPDATE GET` (loopback wire, then
+  the ND link), and ring overflow, FIFO overruns and bad frames read in `STAT`.
+- At 983000 bit/s 26 ms is 3170 bytes, more than the ring. That rate is outside this phase.
+- Not measured on an S2. XMSGGW fetching HDLCGW on the same S3 (2026-12-26): 1305072 bytes in
+  15 s, the longest write 29981 us; the gaps of its line receiver were not read.
 
 ## B7 - ESP32-S3: the line clock cannot go below about 78 kbit/s
 

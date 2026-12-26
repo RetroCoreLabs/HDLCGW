@@ -220,11 +220,13 @@ How the board knows the file is the real one:
 The files are not signed with a key of the project's own: whoever can change the GitHub Pages
 site can change both a file and its checksum.
 
-**What can go wrong.** The other slot's old firmware is erased before the new one is written.
-A fetch that fails after that (the connection breaks, a wrong checksum) leaves that slot empty,
+**What can go wrong.** The other slot's old firmware is erased as the new one is written, 4 KB
+at a time. A fetch that fails after it has begun (the connection breaks, a wrong checksum)
+leaves that slot without a firmware that can start,
 `UPDATE` says so, and `UPDATE GET` tries again. The running firmware is never touched. A file
 that does not fit the slot (a board with the old layout) is refused before anything is erased.
-In HDLCGW the line may lose frames while the flash is written.
+In HDLCGW each erased piece holds up the loop that empties the line receiver for about 26 ms,
+which its buffer covers at 307200 bit/s (it holds 53 ms); at 983000 bit/s it does not.
 
 Measured on an S3 Mini running HDLCGW, 2026-12-23: one secure connection to GitHub took 657 ms
 and about 70 KB of internal RAM at its worst (159 KB free before, 89 KB at the lowest). Not
@@ -236,8 +238,11 @@ day: `UPDATE GET` on that board fetched XMSGGW 0.4.0 (1392512 bytes) into slot 2
 SHA-256 was right and the chip accepted it; HDLCGW kept running and answered commands during
 the fetch. Internal RAM at its lowest was 87 KB free, and the task used 4860 of its 12288 bytes
 of stack. While the flash was written the loop that empties the line receiver was held up four
-times, for up to 38 ms (`STAT`, "Line RX passes"); the line was idle then, so whether frames
-are lost is not measured (defect B8 in `src/HDLCGW/BUGS.md`).
+times, for up to 38 ms (`STAT`, "Line RX passes"). On 2026-12-26 the same fetch held it up for
+up to 98 ms, once for each 64 KB block the 0.4.0 firmware erases before it writes; a firmware
+after 0.4.0 erases 4 KB at a time instead, and the longest hold-up measured was 26 ms, the fetch
+14 s. The line was idle in all these runs, so that no frame is lost is not measured (defect B8
+in `src/HDLCGW/BUGS.md`).
 
 ## Building from source
 

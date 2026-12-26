@@ -220,6 +220,7 @@ esp_err_t esp_ota_mark_app_valid_cancel_rollback(void);
 /* Writing a slot. begin empties it; end makes it hold a firmware again (a new image: its mark
  * changes), unless the test says the chip refuses it. */
 typedef uint32_t esp_ota_handle_t;
+#define OTA_WITH_SEQUENTIAL_WRITES 0xfffffffe   /* esp_ota_ops.h: erase as the writes go */
 esp_err_t esp_ota_begin(const esp_partition_t *p, size_t size, esp_ota_handle_t *out);
 esp_err_t esp_ota_write(esp_ota_handle_t h, const void *data, size_t len);
 esp_err_t esp_ota_end(esp_ota_handle_t h);
@@ -245,6 +246,7 @@ struct StubOta
     int open_slot = -1;                      /* slot being written, -1 none */
     size_t begin_size = 0;
     std::string written;                     /* every byte given to esp_ota_write */
+    unsigned long begin_takes_ms = 0, write_takes_ms = 0, end_takes_ms = 0;   /* the clock moves on by this in each call */
 };
 extern StubOta stub_ota;
 

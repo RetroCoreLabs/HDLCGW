@@ -1,5 +1,7 @@
 # HDLCGW
 
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+
 One small board that connects a Norsk Data machine's synchronous HDLC line to the modern world,
 and the two firmwares that run on it.
 
@@ -46,3 +48,8 @@ Each firmware's README explains its commands and how it was tested.
 [Installing the firmware](docs/INSTALL.md) says where each one goes: **an upload from the
 Arduino IDE always writes slot 1**, so XMSGGW goes to slot 2 with esptool. A running firmware
 can also fetch the other one from GitHub over WiFi (`UPDATE`).
+
+## Licence
+
+MIT - see [LICENSE](LICENSE). Copyright Ronny Hansen, 2026. The datasheets in `docs/` (Espressif,
+Maxim) belong to their makers and keep their own terms.

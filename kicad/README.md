@@ -1,21 +1,17 @@
-# HDLC-ESP32-S2 board: everything we know
+# HDLC-ESP32-S2 board: the first design
 
-Written 2026-11-10 so a new person (or a new LLM session) can carry on without the old chat.
-Each line says whether it was **verified** (and how) or is an **assumption / guess**.
+The first board drawing for the gateway: a WEMOS S2 mini (ESP32-S2) with two MAX3490E line
+chips, drawn in KiCad 9. Each line below says whether it is **verified** (and how) or an
+**assumption**.
 
-> **This is the FIRST design, not the board that was ordered (checked 2026-12-14).** It is the S2
-> mini board with two MAX3490E chips, test points TP1 to TP7, two LEDs, a firmware button and no
-> busy signal. It was drawn 2026-11-10 to 2026-11-12 and its schematic is the only KiCad file in this
-> repository. The next design, the **HDLCGateway carrier board** of 2026-11-25, replaced it: S2 or
-> S3 mini, three MAX3490E (data, clock, busy), a 3.3 V regulator for the chips fed from the module's
-> USB 5 V, a 5-way DIP switch for the straps and a 4-way DIP switch for the MEGALINK busy lines, a
-> horizontal DB-25 plug, no test points, no LEDs, no button. Its KiCad project is kept on Ronny's
-> disk and is not in this repository. What is in the repository about it:
-> [the interactive BOM](../docs/ibom/HDLCGateway-ibom.html) (25 Nov 2026, "of the ordered board" in
-> commit 00634e3) and the [S2/S3 brief with its validation](../docs/S2-S3-Dual-Target-Brief.md).
-> Everything below that says "two chips", "no busy", "TP", "LED" or "button" is about the first
-> design only. Whether the BOM is exactly the board that went to JLCPCB was not checked against the
-> order itself.
+> **This is the first design, not the board that was made.** It has two MAX3490E chips, test
+> points TP1 to TP7, two LEDs, a firmware button and no busy signal. The **HDLCGateway carrier
+> board** replaced it: S2 or S3 mini, three MAX3490E (data, clock, busy), a 3.3 V regulator for
+> the chips fed from the module's USB 5 V, a 5-way DIP switch for the straps and a 4-way DIP
+> switch for the MEGALINK busy lines, a horizontal DB-25 plug, no test points, no LEDs, no
+> button. Its KiCad project is not in this repository; its
+> [interactive BOM](../docs/ibom/HDLCGateway-ibom.html) is. Everything below that says "two
+> chips", "no busy", "TP", "LED" or "button" is about the first design only.
 
 <!-- contents: written by src/tools/gen_toc.py, do not edit by hand -->
 **Contents**
@@ -38,10 +34,10 @@ Each line says whether it was **verified** (and how) or is an **assumption / gue
   RS-422, driven by a WEMOS S2 mini (ESP32-S2).
 - It started as a Raspberry Pi Pico on a MAX485 breadboard (Pico firmware repo RC422Dev). The PCB
   replaces that: WEMOS S2 mini + 2 x MAX3490E + a MALE DB-25 plug.
-- Design rule from Ronny: the PCB plugs DIRECTLY into the female DB-25 socket on the back of the ND.
+- Design rule: the PCB plugs DIRECTLY into the female DB-25 socket on the back of the ND.
   No cable.
-- Speed goal: at most 307.2 kbps. No MEGALINK 983 kbps mode, so no busy signals. (Ronny's decision;
-  the 3015 manual recommends 76.8 kbps for a computer link.)
+- Speed goal: at most 307.2 kbps. No MEGALINK 983 kbps mode, so no busy signals. (The 3015
+  manual recommends 76.8 kbps for a computer link.)
 
 ## Files here
 
@@ -54,8 +50,7 @@ Each line says whether it was **verified** (and how) or is an **assumption / gue
 | `HDLC-ESP32-S2/db25-footprint-check.pdf` | 8 stock DB-25 plug footprints printed 1:1 |
 | `HDLC-ESP32-S2/wemos-s2-mini-footprint-check.pdf` | S2 mini footprint printed 1:1 |
 | `../docs/HDLC-PCB-ESP32-Wiring.svg` | wiring diagram for the PCB, real ND pin numbers |
-| `../docs/HDLC-Breadboard-Wiring.svg` | wiring diagram for the old breadboard, numbers as printed on Ronny's board |
-| `../docs/HDLC-Cable-Measurements.md` | the measurement sheet and the measured DB-25 pinout |
+| `../docs/HDLC-Breadboard-Wiring.svg` | wiring diagram for the old breadboard, numbers as printed on its breakout board |
 | `../docs/HDLC-3015-vs-MEGALINK-3023.md` | what differs between the two ND cards |
 
 There is no `.kicad_pcb` yet. The schematic passes ERC except two `lib_symbol_mismatch` warnings
@@ -78,7 +73,7 @@ the ND on 3 (+) and 15 (-); clock into the ND on 18 (+) and 6 (-); ground on 8.
   TP4 = U2 RO (clock in): the 3.3 V logic side of the chips. TP5 and TP6 = ground, TP7 = 3V3.
 - Plug pins 1, 7, 9, 12, 13, 19, 20, 21, 25 are not connected (verified from the exported netlist).
 - The WEMOS 5V pin is not used. No level shifter: the MAX3490E runs on 3.3 V.
-- Firmware select (added 2026-11-12, for the two firmwares in one board): push button SW1 from GPIO5
+- Firmware select (for the two firmwares in one board): push button SW1 from GPIO5
   to GND, no resistor: the firmware turns on GPIO5's internal pull-up, so not pressed reads high and
   pressed reads low. GPIO5 is not a strapping pin (on the ESP32-S2 those are GPIO0, 45 and 46,
   datasheet section 3), so holding the button at power-on does not change how the chip boots.
@@ -100,32 +95,32 @@ the ND on 3 (+) and 15 (-); clock into the ND on 18 (+) and 6 (-); ground on 8.
 
 - Pad grid 2.54 mm pitch, 8 rows, four columns. Columns at x = 0, 2.54, 20.32, 22.86 mm.
 - Board about 25.4 x 34.3 mm. The footprint outline in KiCad is copied from the C3 mini and is not
-  confirmed (todo item 2).
+  confirmed: print it 1:1 and fit a real module before a PCB is made.
 - Pins used: GPIO 7, 9, 11, 12 (the line), GPIO 1, 3, 5 (firmware LEDs and button), 3V3, GND.
   The WEMOS board's own LED is on GPIO15.
 
 ## The cable that confused the measurements
 
-- Ronny's "DB 25 M to M, 100 cm" AliExpress cable has the flat cable flipped at ONE end.
-  Not announced by the seller. Found by Ronny.
-- Measured with jump beeps (not tested pin by pin): printed number to real ND number is
+- A "DB 25 M to M, 100 cm" flat cable can have the flat cable flipped at ONE end, without the
+  seller saying so. The one used on the breadboard had.
+- Measured with a continuity meter (not every pin): printed number to real ND number is
   top row real = 14 - printed (printed 1 to 13), bottom row real = 39 - printed (printed 14 to 25).
 - The breadboard diagram uses printed numbers; the PCB diagram uses real ND numbers.
 - Ground: printed 6 = real 8 follows from the flip and is NOT tested.
-- The ND-side connector is FEMALE (Ronny's statement, not checked by me).
+- The ND-side connector is taken to be FEMALE (assumption, not checked on the machine).
 
 ## ND card facts (from the ND Service Handbook, ND-107300 and ND-107340 sections)
 
 - Data and clock pins are the same on both cards. Only the busy pins (5, 17, 19, 7) differ.
 - 3015 cable plug straps are 3-5, 15-17, 11-24-23, 22-10. Their purpose is NOT documented in the pages
-  read. GUESS (marked as a guess everywhere): 3-5 and 15-17 feed the ND's own clock into its
+  read. ASSUMPTION: 3-5 and 15-17 feed the ND's own clock into its
   "indication" input.
 - Details: `../docs/HDLC-3015-vs-MEGALINK-3023.md`.
 
 ## DB-25 plug: what we know
 
-- The plug must match a real connector 100 %: Ronny was burned before by connectors whose pins or
-  side screw holes did not fit the PCB.
+- The plug must match a real connector 100 %: pins or side screw holes that do not fit the PCB
+  make the board useless. The footprint of J1 is empty on purpose until a real part is matched.
 - Stock KiCad footprints and 3D models are installed with KiCad 9 (verified on disk): footprints
   `Connector_Dsub`, 3D models `Connector_Dsub.3dshapes`. Male = `DSUB-25_Pins_*`, female =
   `DSUB-25_Socket_*`. Right-angle male variants differ in the distance from the board edge to the
@@ -134,12 +129,13 @@ the ND on 3 (+) and 15 (-); clock into the ND on 18 (+) and 6 (-); ground on 8.
 - Maker parts seen in a search (not downloaded, not checked): Amphenol Delta D (D25P13A4PL00LF,
   DB25P564GTXLF), Adam Tech / NorComp 173-E25-113R001. Some SnapMagic footprints are uploaded by
   users and need checking against the maker drawing.
-- Ronny's choice: start with the 3 closest stock variants, compare with the real part.
+- Start with the 3 closest stock variants and compare with the real part
+  (`HDLC-ESP32-S2/db25-footprint-check.pdf` prints 8 stock variants 1:1).
 
 ## Tools
 
-- `kicad-cli` is in the `bin` folder of the KiCad 9 install (it was not on PATH in the Claude shell).
+- `kicad-cli` is in the `bin` folder of the KiCad 9 install.
   `kicad-cli sch erc` and `kicad-cli sch export netlist` were used to check the schematic.
-- The schematic was generated by a throw-away script and then deleted. Further changes are edits to
+- The schematic was generated by a script that is not kept. Further changes are edits to
   the `.kicad_sch` file (KiCad editor or text edit). Net labels sit exactly on pin ends; positions
   are on the 1.27 mm grid.

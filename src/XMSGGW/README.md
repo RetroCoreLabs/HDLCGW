@@ -375,7 +375,7 @@ program reads the flag, not the words.
 | `CLOCK ON\|OFF` | run or stop the transmit clock |
 | `BAUD HELP` | what each form of `BAUD` does and the limits (9600 to 983000) |
 | `TZ [<posix zone>\|DEFAULT]` | the time zone for the date and time (stored, shared with HDLCGW; default CET with summer time). The clock is set from NTP once WiFi has joined; until then the welcome text says "not set" |
-| `CORES [FLOAT\|LINE1\|LINE0\|DEFAULT]` | which CPU core each task is made on, for chips with two cores (stored, used after `RESET`; a one-core chip ignores it). Nothing is measured on an S3 yet: [docs/S3-CORES.md](../../docs/S3-CORES.md) |
+| `CORES [FLOAT\|LINE1\|LINE0\|DEFAULT]` | which CPU core each task is made on, for chips with two cores (stored, used after `RESET`; a one-core chip ignores it). Which setting is best on an S3 is not measured |
 | `DOWNLOAD` | restart into the ROM download mode (USB 303A:0002) so a new firmware can be written with no button; needs RST afterwards to run it (admin on telnet) |
 | `INSPECT [BAD [0..3]]` | the last frame, or the n-th newest bad one |
 | `LOG [0..5]` | 0 off, 1 error, 2 warn, 3 info, 4 debug, 5 trace |

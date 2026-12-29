@@ -51,7 +51,6 @@ GUIDES = [
     ('docs/HDLC-History.md', 'History of HDLC'),
     ('docs/README.md', 'Hardware notes'),
     ('docs/HDLC-3015-vs-MEGALINK-3023.md', 'HDLC 3015 and MegaLink 3023'),
-    ('docs/HDLC-Cable-Measurements.md', 'Cable measurements'),
     ('kicad/README.md', 'Circuit board'),
 ]
 

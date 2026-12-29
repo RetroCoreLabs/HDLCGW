@@ -169,8 +169,8 @@ Per Ronny (2026-11-06, not checked against the manual pages): busy is only neede
 is to run at the special 983 kbps. At the normal maximum of 307.2 kbps it is not needed, so the four
 modules are enough and M5/M6 are optional.
 
-Pin numbers below are REAL ND pins. For the numbers printed on your boards see the table "Measured
-pinout of your female DB-25 connector" in HDLC-Cable-Measurements.md (assumption A1, mirror, not proven).
+Pin numbers below are REAL ND pins. For the numbers printed on a breakout board at the far end of a flipped cable
+see [Testing the DB-25 connection with the Pico](DB25-Pico-Test-Before-KiCad.md).
 
 Evidence: the MEGALINK cable table (section 2-22 page 5 of 5) has TBY+ on 19 and TBY- on 7 (ND
 output), RBY+ on 5 and RBY- on 17 (ND input). The board is the other end, so:

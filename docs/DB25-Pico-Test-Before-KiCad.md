@@ -53,7 +53,7 @@ What that means in practice:
 
 - **Through this cable, pin N at one end is NOT pin N at the other end.** Each row is read
   backwards: the pin that is first in a row at one end is last in that row at the other.
-- The formula, from the beep measurements in `HDLC-Cable-Measurements.md`:
+- The formula, from beep measurements:
   - top row (13 pins, printed 1 to 13): **real pin = 14 - printed pin**
   - bottom row (12 pins, printed 14 to 25): **real pin = 39 - printed pin**
 - "Printed" = the number printed on the breakout board at the far end of the cable.
@@ -376,7 +376,7 @@ capture of the first frames from the ND.
 The connection is proved, and the board can be laid out, when:
 
 - the flip formula and ground are confirmed by beeps (or corrected in
-  `HDLC-Cable-Measurements.md` and `kicad/README.md`);
+  `kicad/README.md`);
 - the loop plug passes at 307200 with 4105-byte frames;
 - the ND's frames arrive with 0 bad and the ND accepts the Pico's answers;
 - the clock edge is measured, and the clock pair's wiring (A4) is confirmed or changed;
@@ -474,8 +474,6 @@ Everything in section 4, and also:
 
 ## Related documents
 
-- `HDLC-Cable-Measurements.md` - every beep measured so far, and the full printed/real table
-  for all 25 pins.
 - `HDLC-3015-vs-MEGALINK-3023.md` - what differs between the two ND cards.
 - `HDLC-PCB-ESP32-Wiring.svg` (real numbers) and `HDLC-Breadboard-Wiring.svg` (printed numbers).
 - `../kicad/README.md` - the board.

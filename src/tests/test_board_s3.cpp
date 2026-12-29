@@ -1,5 +1,5 @@
 /* PC test of the S3 line rate limits in common/board.cpp: built with CONFIG_IDF_TARGET_ESP32S3 so
- * the S3 values apply (see the comment above BOARD_RATE_MIN in common/board.h, BUGS.md B7).
+ * the S3 values apply (see the comment above BOARD_RATE_MIN in common/board.h, defect B7).
  * Same ESP32 stand-ins as test_board. */
 #include <string>
 #include "board.h"

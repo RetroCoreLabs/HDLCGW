@@ -343,7 +343,7 @@ documents.
 | Complete header reference, all 32 positions | **OK** | The S2 and S3 symbols in `HDLCGateway.kicad_sym` give the same name as the brief for every one of the 32 header positions. |
 | Same physical pads for both modules | **OK** | Both symbols (`WEMOS_S2_mini`, `WEMOS_S3_mini`) use the same pad IDs and the same footprint `HDLCGateway:WEMOS_S2_mini`. Pad letters map to the maker's headers: A = J2, B = J5, C = J4, D = J3. |
 | No strapping, USB, JTAG, UART0 or LED pin used | **OK** | S3: 7, 8, 10, 11, 12, 13. S2: 7, 8, 9, 10, 11, 12. None is in the brief's table of special pins. |
-| Footprint row spacing and outline | **OPEN** | The distance between the left and right header groups is not dimensioned in the WEMOS drawings. The footprint outline was copied from the C3 mini. Print 1:1 and fit a real module (`kicad/todo.md` item 2). |
+| Footprint row spacing and outline | **OPEN** | The distance between the left and right header groups is not dimensioned in the WEMOS drawings. The footprint outline was copied from the C3 mini. Print 1:1 and fit a real module. |
 
 ### Electrical (brief section 4)
 

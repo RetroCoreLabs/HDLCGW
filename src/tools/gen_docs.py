@@ -6,7 +6,7 @@
 
 What it writes (OUT is wiped first; it is build output, never committed):
   OUT/docs/index.md             the README
-  OUT/docs/<path>.md            the hand-written guides and BUGS.md, at their own paths, so the
+  OUT/docs/<path>.md            the hand-written guides, at their own paths, so the
                                 relative links between them keep working
   OUT/docs/api/index.md         the API index: every header, every call
   OUT/docs/api/<path>.md        one page per public header, from its comments
@@ -40,8 +40,8 @@ LIBRARIES = [
 ]
 
 # The hand-written pages, in menu order, with their menu titles. Left out on purpose:
-# src/HDLCGW/CLAUDE.md (notes for the AI assistant, not for readers) and kicad/todo.md (a
-# work list). BUGS.md goes in as "Known defects".
+# src/HDLCGW/CLAUDE.md (notes for the AI assistant, not for readers). Plans, to-do lists and
+# the fault list are not in this repository at all.
 GUIDES = [
     ('docs/INSTALL.md', 'Installing the firmware'),
     ('src/HDLCGW/README.md', 'HDLCGW firmware'),
@@ -54,7 +54,6 @@ GUIDES = [
     ('docs/HDLC-Cable-Measurements.md', 'Cable measurements'),
     ('kicad/README.md', 'Circuit board'),
 ]
-BUGS = 'src/HDLCGW/BUGS.md'
 
 # The interactive BOM pages copied to the site from docs/ibom/, with their menu titles. The menu
 # links them by their live address: they are plain HTML files, not pages MkDocs builds.
@@ -469,7 +468,7 @@ def main():
     # own beside every page, and two lists on one page are noise.
     copy_page('README.md', os.path.join(docs, 'index.md'))
     known = set(tracked('*.md'))
-    guides = [p for p, _ in GUIDES if p in known] + ([BUGS] if BUGS in known else [])
+    guides = [p for p, _ in GUIDES if p in known]
     for p in guides:
         dest = os.path.join(docs, p)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
@@ -583,8 +582,6 @@ def main():
         y.append('      - %s:' % label)
         for title, pg in group:
             y.append('          - "%s": %s' % (title, pg))
-    if BUGS in guides:
-        y.append('  - Known defects: %s' % BUGS)
     with open(os.path.join(out, 'mkdocs.yml'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(y) + '\n')
     print('%d header pages, %d calls, %d guide pages -> %s' %

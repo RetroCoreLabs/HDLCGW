@@ -9,7 +9,7 @@
 ** is never held back, because the bytes have already left TinyUSB.      **
 ** Bench, 2026-11-09: those lost bytes went onto the line inside a      **
 ** frame, and the Pico got that frame short by exactly the lost bytes,   **
-** with a bad FCS (BUGS.md B1). The per-byte queue also cost the USB     **
+** with a bad FCS (defect B1). The per-byte queue also cost the USB     **
 ** task 36 to 43 percent of the core (B2).                               **
 **                                                                       **
 ** With USB_RX_DIRECT set, the core's object is detached from TinyUSB's  **
@@ -35,7 +35,7 @@
 #include <stdint.h>
 
 /** 1: read TinyUSB directly, the PC is paced by NAK and nothing is dropped.
- *  0: read through the core's USBCDC queue, which can drop (BUGS.md B1). */
+ *  0: read through the core's USBCDC queue, which can drop (defect B1). */
 #ifndef USB_RX_DIRECT
 #define USB_RX_DIRECT 1
 #endif

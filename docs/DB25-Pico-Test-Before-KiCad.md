@@ -173,7 +173,7 @@ firmware without touching a wire: see step 7.
 15 to 18 and 3 to 6.)
 
 **The straps** (3-5, 15-17, 11-24-23, 22-10) are the 3015 card's computer-link straps in the
-cable plug. What they do is not written in the pages read so far (`kicad/todo.md` item 5).
+cable plug. What they do is not written in the pages read so far.
 Leave them as wire links you can pull out, and run step 6 with and without them.
 
 Nothing else on the plug is connected in this HDLC test: real pins 1, 7, 9, 12, 13, 19, 20, 21,
@@ -382,7 +382,7 @@ The connection is proved, and the board can be laid out, when:
 - the clock edge is measured, and the clock pair's wiring (A4) is confirmed or changed;
 - it is known whether the straps are needed.
 
-Then update `kicad/todo.md` items 4 (clock pins) and 5 (straps) with the results, and carry
+Then carry
 any wiring change into the schematic before the PCB is started.
 
 ## 10. Test 4 - MEGALINK card 3023 with busy signals
@@ -478,6 +478,6 @@ Everything in section 4, and also:
   for all 25 pins.
 - `HDLC-3015-vs-MEGALINK-3023.md` - what differs between the two ND cards.
 - `HDLC-PCB-ESP32-Wiring.svg` (real numbers) and `HDLC-Breadboard-Wiring.svg` (printed numbers).
-- `../kicad/README.md`, `../kicad/todo.md` - the board, and what is open on it.
+- `../kicad/README.md` - the board.
 - `Bench-Setups.md` - the other bench layouts, including the Pico and the ESP board line to line.
 - RC422Dev repository: `CLAUDE.md` and `docs/REQUIREMENTS.md` for the Pico firmware.

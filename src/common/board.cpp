@@ -98,7 +98,7 @@ typedef struct
     volatile uint8_t wifi_cfg;        /* WIFI_CFG_*, for the WiFi LED (wifi_led_task) */
     bool update_open;                 /* board_update_begin() worked and nothing ended it yet */
     esp_ota_handle_t update;          /* the chip library's handle for that write */
-    board_update_times update_times;  /* how long its flash calls took (BUGS.md B8) */
+    board_update_times update_times;  /* how long its flash calls took (defect B8) */
     uint64_t update_write_us;         /* all board_update_write() calls together */
 } board_state;
 
@@ -660,7 +660,7 @@ int board_update_begin(uint32_t size, char *why, size_t cap)
      * whole file's room here, in 64 KB blocks, and each block erase held the task that empties
      * the line receiver about 90 ms (S3 on the PCB, 2026-12-26: 22 blocks in 1971 ms, 22 gaps
      * over 20 ms, the longest 98 ms; the receive ring is 2048 bytes, 53 ms at 307200 bit/s).
-     * This way each 4 KB piece is erased when the write reaches it (BUGS.md B8). The size was
+     * This way each 4 KB piece is erased when the write reaches it (defect B8). The size was
      * checked against the slot just above. */
     err = esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &S->update);
     S->update_times.erase_ms = (uint32_t)((esp_timer_get_time() - started) / 1000);
@@ -1384,7 +1384,7 @@ static int flash_boot_mode(void)
 }
 
 /* What tells one S2 from another (the wafer version is "rev" already), for
- * BUGS.md B1 (WiFi transmit breaks USB on some boards, 2026-11-14..15): eFuse fields (names from esp_efuse_table.h for
+ * defect B1 (WiFi transmit breaks USB on some boards, 2026-11-14..15): eFuse fields (names from esp_efuse_table.h for
  * the ESP32-S2, ESP-IDF in core 3.3.12) and the flash chip's JEDEC ID, which
  * names the flash maker in its top byte. Numbers only: what each value means
  * is in Espressif's ESP32-S2 datasheet and TRM, not checked here. Added
@@ -1536,7 +1536,7 @@ void board_print_memory(void (*print)(const char *text))
                    (unsigned)ESP.getHeapSize());
     print(text);
 
-    /* BUGS.md B2: 1281 bytes of static internal RAM stopped WiFi sending while
+    /* defect B2: 1281 bytes of static internal RAM stopped WiFi sending while
      * the internal free total stayed the same. These split internal RAM by
      * kind, to see which one the WiFi driver runs short of. DMA = memory the
      * chip's transfer hardware (the radio among it) can reach. */
@@ -1553,7 +1553,7 @@ void board_print_memory(void (*print)(const char *text))
     print(text);
     (void)snprintf(text, sizeof text, "DMA margin %u: %s\r\n", BOARD_DMA_MARGIN,
                    (board_dma_least() < BOARD_DMA_MARGIN)
-                       ? "BELOW it since start - WiFi sending can stop (BUGS.md B2)"
+                       ? "BELOW it since start - WiFi sending can stop (docs/MEMORY-MAP.md)"
                        : "kept since start");
     print(text);
 
@@ -1694,7 +1694,7 @@ void board_print_restart(void (*print)(const char *text))
     /* The chip's own reset cause. esp_reset_reason() folds several hardware
      * watchdogs into one "other watchdog"; this says which one. Numbers and
      * names: RESET_REASON in esp_rom/esp32s2/include/esp32s2/rom/rtc.h
-     * (ESP-IDF in core 3.3.12). Added 2026-11-14 to find BUGS.md B1. */
+     * (ESP-IDF in core 3.3.12). Added 2026-11-14 to find defect B1. */
     {
         unsigned raw = (unsigned)esp_rom_get_reset_reason(0);
         const char *name;

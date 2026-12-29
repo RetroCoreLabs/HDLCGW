@@ -143,8 +143,7 @@ flowchart LR
 **Known fault:** on the S2 Mini boards with a version 1.0 chip (`INFO` shows `rev 100`), USB data
 from the PC fails within seconds while the board's WiFi is sending. `WIRELESS ON` is refused on
 such a board unless `FORCE` is added. See
-[Boards with a v1.0 chip](../src/HDLCGW/README.md#boards-with-a-v10-chip) and
-[BUGS.md](../src/HDLCGW/BUGS.md) B1.
+[Boards with a v1.0 chip](../src/HDLCGW/README.md#boards-with-a-v10-chip).
 
 ## 5. XMSGGW as node 101 talking to the D100 emulator through the Pico
 

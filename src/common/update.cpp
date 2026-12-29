@@ -488,7 +488,7 @@ void update_show(const CliCall *call, const char *args)
                   other, g_job.version, other_slot_number(), (unsigned long)g_job.file.size,
                   (unsigned long)(g_job.ms / 1000u));
         /* What the flash calls cost: while one runs the chip runs nothing that lives in
-         * flash, and the line receiver's task was seen held up (BUGS.md B8). */
+         * flash, and the line receiver's task was seen held up (defect B8). */
         board_update_get_times(&times);
         cli_field(call, "Flash", "erase %lu ms, %lu writes in %lu ms (the longest %lu us), check %lu ms",
                   (unsigned long)times.erase_ms, (unsigned long)times.writes,

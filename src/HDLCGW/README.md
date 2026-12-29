@@ -77,8 +77,6 @@ Measured on the bench, 2026-11-09, HDLCGW wired to an RC422Dev Pico at 983000 bi
 The design rate of this phase is 307200 bit/s. 983000 works on the bench but a real link at
 that rate needs the BUSY signal of the PCB 3023 MegaLink, which this phase does not have.
 
-Open defects are listed in [BUGS.md](BUGS.md).
-
 ## Prerequisites
 
 | # | Requirement | Needed for | How to check |
@@ -311,7 +309,7 @@ sensitive. `HELP ALL` prints the list on the board, `HELP <command>` explains on
 | `INFO` | Build date, why the board last started (power on, crash, watchdog, a restart by the firmware...) and how long it has run, the chip's own reset cause (which watchdog, brownout), FreeRTOS and ESP-IDF versions, chip, heap and PSRAM free |
 | `STAT [LINE\|USB\|TCP\|MEM\|ALL\|RAW]` | Frame counts sent and received; one group of counters, or all. `RAW`, and `STAT` in a control frame: the long-standing layout with line and USB byte counters, drops, ring high water, timing |
 | `TASK` | Each FreeRTOS task: state, priority, stack high water, CPU time |
-| `BAUD <rate>\|MAX\|DEFAULT` | Set the transmit clock, 9600..983000 bit/s (default 38400); on the S3 78125..983000 (default 307200, BUGS.md B7). No argument shows it |
+| `BAUD <rate>\|MAX\|DEFAULT` | Set the transmit clock, 9600..983000 bit/s (default 38400); on the S3 78125..983000 (default 307200). No argument shows it |
 | `CLOCK ON\|OFF` | Run or stop the transmit clock; frames wait in the buffer meanwhile |
 | `BAUD ?` (or `BAUD HELP`) | What each form of `BAUD` does and the limits |
 | `TZ [<posix zone>\|DEFAULT]` | Time zone (stored, shared with XMSGGW; default CET with summer time) |
@@ -331,7 +329,7 @@ sensitive. `HELP ALL` prints the list on the board, `HELP <command>` explains on
 | `EXIT` | Leave the console, back to forwarding frames |
 | `RESET` | Restart the board |
 | `FIRMWARE [SWITCH]` | Show both firmware slots; `SWITCH` restarts into XMSGGW ([Installing the firmware](../../docs/INSTALL.md)) |
-| `UPDATE` | The other firmware from GitHub over WiFi. `UPDATE CHECK` asks what the newest release is; `UPDATE GET` fetches XMSGGW into slot 2 while HDLCGW keeps running (the flash is erased 4 KB at a time while the file arrives, which holds the line receiver about 26 ms each time: within its buffer at 307200 bit/s, not yet run with frames on the line, BUGS.md B8); `UPDATE` alone shows how far it is or how it went. `FIRMWARE SWITCH` then starts it. [Installing the firmware](../../docs/INSTALL.md#updating-over-wifi-update) has the checks and what can go wrong |
+| `UPDATE` | The other firmware from GitHub over WiFi. `UPDATE CHECK` asks what the newest release is; `UPDATE GET` fetches XMSGGW into slot 2 while HDLCGW keeps running (the flash is erased 4 KB at a time while the file arrives, which holds the line receiver about 26 ms each time: within its buffer at 307200 bit/s, not yet run with frames on the line); `UPDATE` alone shows how far it is or how it went. `FIRMWARE SWITCH` then starts it. [Installing the firmware](../../docs/INSTALL.md#updating-over-wifi-update) has the checks and what can go wrong |
 | `WIFI ...`, `TCP ...`, `MIRROR ...` | See below |
 
 ## WiFi and TCP
@@ -423,7 +421,6 @@ rates. With 802.11b only, the same test passed 5 of 5 runs (2 of 2 failed before
 So both firmwares join WiFi with 802.11b only, on every board (since 2026-11-23). That gives up
 to 11 Mbit/s on the air, about 5 Mbit/s usable; the gateway needs at most half a megabit. The
 WiFi router must accept 802.11b clients (most do unless "legacy" rates are switched off).
-History and measurements: [BUGS.md](BUGS.md) B1.
 
 ## About HDLC
 
@@ -438,7 +435,6 @@ Where HDLC came from, and how it differs from LAPB and PPP:
 
 - [LOOPBACK-TEST.md](LOOPBACK-TEST.md) - bench testing: wiring, the console test, the traffic
   tool, two-board tests, how to read `STAT`, and every measured result.
-- [BUGS.md](BUGS.md) - open and closed defects, with causes and evidence.
 - `Doxyfile` - `doxygen Doxyfile` writes the source documentation to `docs/html/`.
 - `docs/` at the repository root - the ESP32-S2 datasheet.
 

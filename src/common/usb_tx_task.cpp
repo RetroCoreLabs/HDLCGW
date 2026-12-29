@@ -20,7 +20,7 @@
  * to the host passes through it (hot_path.h); it was 16 KB in PSRAM until
  * 2026-11-09. STAT shows how full it ever got (high water).
  *
- * Tried at 8 KB on 2026-11-09 (BUGS.md B4, 10-byte frames at 983000 dropped
+ * Tried at 8 KB on 2026-11-09 (defect B4, 10-byte frames at 983000 dropped
  * at a full ring): 8 KB filled as well, because the cause was CPU, not ring
  * size. After the line TX chunks were sized by rate (spi_tx_task.cpp) the
  * same runs lost nothing and this ring's high water was 1322 bytes, so it is
@@ -105,10 +105,10 @@ static volatile uint32_t g_written_bytes = 0;
 
 /** A write of one piece (at most 64 bytes) slower than this is counted as a
  *  stall. 4 KB of ring is about 40 ms of 10-byte-frame traffic at 983000,
- *  so a 20 ms stall already uses half of it (bench 2026-11-09, BUGS.md B4). */
+ *  so a 20 ms stall already uses half of it (bench 2026-11-09, defect B4). */
 #define WRITE_SLOW_US 20000u
 /** 1 ms sleeps because a write took 0 bytes, and because the ring was empty,
- *  since boot (2026-11-09, BUGS.md B4: with the ring full the idle task
+ *  since boot (2026-11-09, defect B4: with the ring full the idle task
  *  still got 13.8 percent, so this task was waiting somewhere). */
 static volatile uint32_t g_zero_write_sleeps = 0;
 /** See g_zero_write_sleeps. */
@@ -136,7 +136,7 @@ uint32_t usb_tx_task_empty_sleeps(void)
 #define SLOW_RUN_WRITE_US 1000u
 /** Length of the current run of back-to-back writes over 1 ms each. */
 static uint32_t g_slow_run_us = 0;
-/** Longest such run since boot, microseconds (2026-11-09, BUGS.md B4: tells
+/** Longest such run since boot, microseconds (2026-11-09, defect B4: tells
  *  "the host stopped fetching for a long stretch" from "the console hands
  *  frames over in lumps"). */
 static volatile uint32_t g_slow_run_max_us = 0;

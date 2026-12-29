@@ -161,7 +161,7 @@ static void wifi_station_begin(const char *ssid, const char *pass)
     WiFi.mode(WIFI_STA);
     g_radio_on = true;
     WiFi.setSleep(false);
-    board_wifi_protocol();   /* 802.11b only, BUGS.md B1 */
+    board_wifi_protocol();   /* 802.11b only, defect B1 */
     WiFi.setHostname(g_config->hostname);
     WiFi.begin(ssid, (pass[0] != '\0') ? pass : NULL);
     g_begun = true;

@@ -42,7 +42,7 @@ static bool s_node_ok = false;
 
 static hdlc_decoder s_dec;
 /* PSRAM, allocated in node_task_init: internal RAM that the WiFi radio can
- * send from is scarce (docs/MEMORY-MAP.md, BUGS.md B2). The line tasks copy
+ * send from is scarce (docs/MEMORY-MAP.md, defect B2). The line tasks copy
  * frames in and out of their own rings, so no DMA touches these. */
 static uint8_t *s_rx_frame = NULL;   /* LINE_FRAME_MAX bytes */
 static uint8_t *s_tx_line = NULL;    /* LINE_ENCODED_MAX bytes */

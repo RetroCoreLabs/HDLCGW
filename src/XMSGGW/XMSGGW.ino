@@ -27,7 +27,7 @@
 
 /* Arduino's loop task: 8192 by default, but loop() only calls board_tick once a
  * second and left 6488 bytes untouched (TASK, 2026-11-23). The rest is internal
- * RAM the WiFi radio needs (docs/MEMORY-MAP.md, BUGS.md B2). */
+ * RAM the WiFi radio needs (docs/MEMORY-MAP.md, defect B2). */
 SET_LOOP_TASK_STACK_SIZE(3 * 1024);
 /* arduino-cli finds a library only by a header included from the sketch. */
 #include <libhdlc.h>
@@ -125,11 +125,11 @@ void loop(void)
 
     vTaskDelay(pdMS_TO_TICKS(1000));
     board_tick(millis());
-    /* Once per start: the radio's memory fell under the margin (BUGS.md B2). */
+    /* Once per start: the radio's memory fell under the margin (defect B2). */
     if (!dma_warned && board_dma_least() < BOARD_DMA_MARGIN)
     {
         dma_warned = true;
         console_out_log(CONTROL_FRAME_LOG_WARN, "DMA memory fell to %u bytes, under the %u margin: "
-                        "WiFi sending can stop (BUGS.md B2)", board_dma_least(), BOARD_DMA_MARGIN);
+                        "WiFi sending can stop (docs/MEMORY-MAP.md)", board_dma_least(), BOARD_DMA_MARGIN);
     }
 }

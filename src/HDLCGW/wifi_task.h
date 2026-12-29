@@ -61,11 +61,11 @@ typedef struct
     uint32_t overlong_from_peer; /**< peer frames dropped for being longer than
                                       BYTE_FRAME_MAX */
     uint32_t send_full;         /**< sends the socket refused because its buffer was full
-                                     (BUGS.md T1, 2026-11-09) */
+                                     (defect T1, 2026-11-09) */
     uint32_t line_full_waits;   /**< passes where a peer frame waited for room in the
-                                     line TX ring (BUGS.md T2) */
+                                     line TX ring (defect T2) */
     uint32_t stalled_peers;     /**< peers dropped because nothing moved for
-                                     TCP_STALL_MS while data was waiting (BUGS.md T2) */
+                                     TCP_STALL_MS while data was waiting (defect T2) */
     uint32_t peer_drops;        /**< peers dropped for any reason (WIFI STATUS names the last) */
     uint32_t ring_high_water;   /**< most bytes ever waiting in the TCP output ring */
     uint32_t ring_size;         /**< size of that ring, bytes */

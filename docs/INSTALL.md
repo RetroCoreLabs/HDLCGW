@@ -241,8 +241,7 @@ of stack. While the flash was written the loop that empties the line receiver wa
 times, for up to 38 ms (`STAT`, "Line RX passes"). On 2026-12-26 the same fetch held it up for
 up to 98 ms, once for each 64 KB block the 0.4.0 firmware erases before it writes; a firmware
 after 0.4.0 erases 4 KB at a time instead, and the longest hold-up measured was 26 ms, the fetch
-14 s. The line was idle in all these runs, so that no frame is lost is not measured (defect B8
-in `src/HDLCGW/BUGS.md`).
+14 s. The line was idle in all these runs, so that no frame is lost is not measured.
 
 ## Building from source
 

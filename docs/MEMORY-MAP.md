@@ -1,7 +1,7 @@
 # Memory map: what sits in internal RAM, what sits in PSRAM
 
 Measured 2026-11-23 on HDLCGW (commit 8d27152 plus the INFO line below), LOLIN S2 Mini,
-ESP32-S2 with 2 MB PSRAM, Arduino-ESP32 core 3.3.12. Why it matters: BUGS.md B2.
+ESP32-S2 with 2 MB PSRAM, Arduino-ESP32 core 3.3.12.
 
 <!-- contents: written by src/tools/gen_toc.py, do not edit by hand -->
 **Contents**
@@ -28,7 +28,7 @@ ESP32-S2 with 2 MB PSRAM, Arduino-ESP32 core 3.3.12. Why it matters: BUGS.md B2.
 | PSRAM | 2 MB on a separate chip | CPU only; slower; never for DMA |
 
 **The WiFi driver needs DMA-capable internal RAM for every packet it sends** (roughly 1.6 KB
-each). When that runs out, sending stops and receiving goes on: BUGS.md B2.
+each). When that runs out, sending stops and receiving goes on.
 
 `INFO` prints `Internal RAM by kind: DMA <free> free (least <lowest since start>), largest
 block ...`. **This DMA figure is the one to watch, not the internal total.**
@@ -92,7 +92,7 @@ About 10 KB of stack is never touched.
 1. **A new buffer goes in PSRAM** (`heap_caps_malloc(n, MALLOC_CAP_SPIRAM)`), unless hardware
    DMA reads or writes it. No new `static` array over 64 bytes in internal RAM without an entry
    in this file.
-2. **Every change is checked against the DMA figure**: run the WIRELESS test from BUGS.md B2
+2. **Every change is checked against the DMA figure**: run a traffic test over WiFi
    and read `INFO`; the DMA lowest must stay above the margin below.
 3. Task stacks are sized from the `TASK` high-water numbers plus a margin, not guessed.
 

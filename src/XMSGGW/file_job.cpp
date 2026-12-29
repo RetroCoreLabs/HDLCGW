@@ -189,7 +189,7 @@ static void cb_done(void *ctx, int result, uint16_t sintran_error)
     j->state = j->released ? FILE_JOB_IDLE : FILE_JOB_ENDED;
     j->released = false;
     portEXIT_CRITICAL(&j->mux);
-    /* holes: pages SINTRAN refused as not in the file, sent as zeros (BUGS.md B4, libxmsg
+    /* holes: pages SINTRAN refused as not in the file, sent as zeros (defect B4, libxmsg
      * fa3864a); ignored: messages that did not fit the step, should stay 0. */
     console_out_log(CONTROL_FRAME_LOG_INFO,
                     "%s file job: %s \"%s\" ended, result %d, SINTRAN error %u, holes %lu, ignored %lu", j->name,

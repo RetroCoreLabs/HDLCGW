@@ -707,7 +707,7 @@ static void status_remote_row(const wifi_task_summary *w, const wifi_task_stats 
     status_more(text);
 }
 
-/** @brief The Board row of STATUS: up time and the DMA memory check STAT makes (BUGS.md B2). */
+/** @brief The Board row of STATUS: up time and the DMA memory check STAT makes (defect B2). */
 static void status_board_row(void)
 {
     char text[160];
@@ -715,7 +715,7 @@ static void status_board_row(void)
 
     if (board_dma_least() < BOARD_DMA_MARGIN)
     {
-        cli_status_line(console_out_print, "Board", CLI_STATE_PROBLEM, "DMA memory low (BUGS.md B2; INFO has the detail)");
+        cli_status_line(console_out_print, "Board", CLI_STATE_PROBLEM, "DMA memory low (INFO has the detail; docs/MEMORY-MAP.md)");
     }
     else
     {
@@ -921,7 +921,7 @@ static void handle_wireless(const CliCall *, const char *args)
     else if (strcasecmp(args, "ON") == 0 || strcasecmp(args, "ON FORCE") == 0)
     {
         /* "ON FORCE" is still taken: it was needed on v1.0 chips until the
-         * 802.11b fix of BUGS.md B1 (2026-11-23), and scripts may still send it. */
+         * 802.11b fix of defect B1 (2026-11-23), and scripts may still send it. */
         wifi_task_set_wireless(true);
         console_out_println("WIRELESS ON: frames from USB go to the TCP peer, and the peer's "
                             "frames come out on USB. The line is not used.");
@@ -1003,7 +1003,7 @@ static void stat_raw(const CliCall *, const char *args)
     console_out_printf("DMA memory (WiFi sends from it): %u free, least %u, margin %u%s\r\n",
                        (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA), board_dma_least(),
                        BOARD_DMA_MARGIN,
-                       (board_dma_least() < BOARD_DMA_MARGIN) ? " - BELOW (BUGS.md B2)" : "");
+                       (board_dma_least() < BOARD_DMA_MARGIN) ? " - BELOW (docs/MEMORY-MAP.md)" : "");
     console_out_printf("Rings high water: line RX %d of %d, line TX %d of %d, USB TX %d of %d\r\n",
                   ring_buffer_high_water(&g_rx_buffer), ring_buffer_size(&g_rx_buffer),
                   ring_buffer_high_water(&g_tx_buffer), ring_buffer_size(&g_tx_buffer),
@@ -1167,7 +1167,7 @@ static void stat_mem(const CliCall *, const char *args)
     cli_heading(&OUT_CALL, "Memory");
     cli_field(&OUT_CALL, "DMA memory (WiFi sends)", "%u free, least %u, margin %u%s",
               (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA), board_dma_least(), BOARD_DMA_MARGIN,
-              (board_dma_least() < BOARD_DMA_MARGIN) ? " - BELOW (BUGS.md B2)" : "");
+              (board_dma_least() < BOARD_DMA_MARGIN) ? " - BELOW (docs/MEMORY-MAP.md)" : "");
     cli_field(&OUT_CALL, "Internal heap", "%u free, %u lowest since the start",
               (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
               (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));

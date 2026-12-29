@@ -342,7 +342,7 @@ static void views_and_status(void)
 static void join_remote_setup(void)
 {
     fresh();
-    /* WIFI JOIN asks the station to try the network and answers at once (BUGS.md B9: it used
+    /* WIFI JOIN asks the station to try the network and answers at once (defect B9: it used
      * to wait up to 15 s in this task). It stores nothing and switches nothing itself: the
      * station does both once the network has joined, so what is stored survives a typo. */
     CHECK(has(run("WIFI JOIN"), "WIFI JOIN <name> <password>"));

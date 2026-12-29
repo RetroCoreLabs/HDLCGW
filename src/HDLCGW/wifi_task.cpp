@@ -56,7 +56,7 @@
 #define BUSY_LOOP_MS       1        /* pass interval while bytes wait either way */
 /* With bytes waiting to go to the peer and none accepted by the socket for
  * this long, the peer is dead or stuck: drop it so a new one can connect
- * (BUGS.md T2: a stalled peer was kept for ever). */
+ * (defect T2: a stalled peer was kept for ever). */
 #define TCP_STALL_MS       10000
 /* TCP keepalive on the peer socket: probe after 5 s of silence, every 1 s,
  * give up after 5 unanswered. Finds a peer that vanished while idle. */
@@ -64,12 +64,12 @@
 #define TCP_KEEP_INTVL_S   1
 #define TCP_KEEP_COUNT     5
 /* 0 leaves keepalive off. It was off from 11:15 to 12:10 on 2026-11-09 while
- * BUGS.md T2 was found: lwIP aborted a peer after 14 s because the peer's
+ * defect T2 was found: lwIP aborted a peer after 14 s because the peer's
  * answers could not get in (no free WiFi receive buffer). With WIFI_RX_COPY
  * that cannot happen, and keepalive is what finds a peer that vanished. */
 #define TCP_KEEPALIVE_ON   1
 /* 1: copy every received WiFi frame out of the driver's buffer before lwIP
- * sees it (wifi_rx_copy, BUGS.md T2). 0: ESP-IDF's own zero-copy receive. */
+ * sees it (wifi_rx_copy, defect T2). 0: ESP-IDF's own zero-copy receive. */
 #define WIFI_RX_COPY       1
 #define TCP_RETRY_MS       5000     /* between dial attempts in client mode */
 #define TCP_CONNECT_MS     3000     /* dial timeout */
@@ -248,7 +248,7 @@ void wifi_task_init(void)
     g_ring_ok = ring_buffer_alloc(&g_tcp_tx_buffer, RING_SIZE);
     /* PSRAM: lwIP copies socket data into its own packets, so these need not
      * be internal; internal RAM the radio sends from is scarce (MEMORY-MAP.md,
-     * BUGS.md B2). Internal only on a board without PSRAM. */
+     * defect B2). Internal only on a board without PSRAM. */
     g_in_buf = (uint8_t *)heap_caps_malloc(TCP_READ_CHUNK, MALLOC_CAP_SPIRAM);
     g_out_buf = (uint8_t *)heap_caps_malloc(TCP_WRITE_CHUNK, MALLOC_CAP_SPIRAM);
     if (g_in_buf == NULL)
@@ -495,7 +495,7 @@ void wifi_task_print_status(void)
  * @brief Drop the peer: close the socket, forget half a frame, empty the
  *        ring, report it.
  *
- * Every caller names its reason, shown by WIFI STATUS (2026-11-09, BUGS.md
+ * Every caller names its reason, shown by WIFI STATUS (2026-11-09, defect
  * T2: the ESP closed a peer and nothing said which path did it).
  *
  * @param[in] why  Static text, the reason.
@@ -569,7 +569,7 @@ static volatile uint32_t g_rx_copy_nomem = 0;  /* frames dropped: no memory for 
  * @brief The station's receive callback: copy the frame out of the WiFi
  *        driver's buffer, give the buffer back at once, pass the copy to lwIP.
  *
- * Why (BUGS.md T2, 2026-11-09): the core's ESP-IDF is built without
+ * Why (defect T2, 2026-11-09): the core's ESP-IDF is built without
  * CONFIG_LWIP_L2_TO_L3_COPY, so lwIP keeps the driver's receive buffer for
  * as long as it holds a packet, and TCP's out-of-order queue holds packets
  * without limit. The driver has 32 such buffers (WiFiGeneric.cpp, core
@@ -806,7 +806,7 @@ static bool peer_frame_to_line(void)
  *
  * Until 2026-11-09 this pushed every frame through spi_tx_task_push(), which
  * sleeps 1 ms per try while the line TX ring is full; the task then neither
- * read nor wrote the socket for long stretches (BUGS.md T1, T2). Now a
+ * read nor wrote the socket for long stretches (defect T1, T2). Now a
  * frame that does not fit stays in the decoder, the rest stays in g_in_buf
  * and in lwIP, and TCP's own window holds the PC back.
  *
@@ -936,7 +936,7 @@ void wifi_task_peer_debug(void)
 {
     /* Read from the console task while the WiFi task owns the socket: lwIP
      * socket calls are safe from any task, and MSG_PEEK takes nothing away.
-     * Added 2026-11-09 for BUGS.md T2 (the ESP stops acknowledging a peer
+     * Added 2026-11-09 for defect T2 (the ESP stops acknowledging a peer
      * that only sends to it, while ping still answers). */
     int fd = g_peer_connected ? g_peer.fd() : -1;
     int pending = -1;

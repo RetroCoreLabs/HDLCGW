@@ -41,7 +41,7 @@ static bool g_in_reply = false;
 static uint8_t g_reply_id = 0;
 static uint8_t g_chunk_counter = 0;
 /* PSRAM, allocated at init: internal RAM that the WiFi radio can send from is
- * scarce (docs/MEMORY-MAP.md, BUGS.md B2). */
+ * scarce (docs/MEMORY-MAP.md, defect B2). */
 static uint8_t *g_chunk = NULL;   /* CONSOLE_OUT_CHUNK bytes */
 static int g_chunk_len = 0;
 

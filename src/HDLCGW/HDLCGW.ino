@@ -30,7 +30,7 @@
 
 /* Arduino's loop task: 8192 by default, but loop() only calls board_tick once a
  * second and used about 1.8 KB (TASK, 2026-11-23). The rest is internal RAM
- * the WiFi radio needs (docs/MEMORY-MAP.md, BUGS.md B2). */
+ * the WiFi radio needs (docs/MEMORY-MAP.md, defect B2). */
 SET_LOOP_TASK_STACK_SIZE(3 * 1024);
 /* The shared line code (HDLC framing, host framing, control frames, ring
  * buffer) lives in the libhdlc Arduino library. Included first so the IDE
@@ -131,14 +131,14 @@ void setup(void)
      * during 10-byte two-way TCP traffic at 983000, and the receive DMA ring
      * (2048 bytes, 16.7 ms at that rate) wrapped over unread words: about
      * 5 percent of frames were never seen and 0.3 percent arrived bad
-     * (BUGS.md T3, 2026-11-09). The task takes 5 to 7 percent of the CPU
+     * (defect T3, 2026-11-09). The task takes 5 to 7 percent of the CPU
      * and sleeps 1 ms between passes, so it cannot starve the radio. */
     board_task_create(spi_rx_task_run, "SPI rx", 2048, NULL, 24, CORE_ROLE_LINE_RX);
     board_task_create(spi_tx_task_run, "SPI tx", 2048, NULL, 8, CORE_ROLE_LINE_TX);
     board_task_create(console_task_run, "Console", 4096, NULL, 2, CORE_ROLE_CONSOLE);
     /* Below console_task: the USB write it does can spin while the host is
      * slow, and that must never take time from the line or the console.
-     * Tested at the console's priority 2026-11-09 (BUGS.md B4): USB TX then
+     * Tested at the console's priority 2026-11-09 (defect B4): USB TX then
      * kept up with 10-byte frames at 983000, but the line RX ring overflowed
      * by 1.4 MB a minute and 10195 frames arrived bad, so it went back to 1. */
     board_task_create(usb_tx_task_run, "USB tx", 2048, NULL, 1, CORE_ROLE_USB_TX);
@@ -158,11 +158,11 @@ void loop(void)
 
     vTaskDelay(pdMS_TO_TICKS(1000));
     board_tick(millis());
-    /* Once per start: the radio's memory fell under the margin (BUGS.md B2). */
+    /* Once per start: the radio's memory fell under the margin (defect B2). */
     if (!dma_warned && board_dma_least() < BOARD_DMA_MARGIN)
     {
         dma_warned = true;
         console_out_log(CONTROL_FRAME_LOG_WARN, "DMA memory fell to %u bytes, under the %u margin: "
-                        "WiFi sending can stop (BUGS.md B2)", board_dma_least(), BOARD_DMA_MARGIN);
+                        "WiFi sending can stop (docs/MEMORY-MAP.md)", board_dma_least(), BOARD_DMA_MARGIN);
     }
 }

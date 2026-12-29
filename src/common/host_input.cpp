@@ -49,7 +49,7 @@ static int g_esc_count = 0;     /* ESC presses in a row while idle, 3 = the text
 static volatile uint32_t g_usb_rx_bytes = 0;
 
 /* One command line, from a COMMAND frame or typed in the text console.
- * line_max + 1 bytes, PSRAM (HDLCGW docs/MEMORY-MAP.md, BUGS.md B2). */
+ * line_max + 1 bytes, PSRAM (HDLCGW docs/MEMORY-MAP.md, defect B2). */
 static char *g_input = NULL;
 static int g_input_pos = 0;
 
@@ -132,7 +132,7 @@ static void host_input_hello(const control_frame *cf)
     /* The reply buffers live in PSRAM, allocated on the first HELLO. As static
      * arrays (1281 bytes of internal RAM, HDLCGW commit 1154cae) they made WiFi stop
      * SENDING under WIRELESS traffic within 30 s, 4 runs of 4, although total
-     * free internal RAM stayed the same; in PSRAM 3 of 3 passed. BUGS.md B2.
+     * free internal RAM stayed the same; in PSRAM 3 of 3 passed. defect B2.
      * Keep large buffers out of internal RAM. */
     enum { TEXT_SIZE = 640 };
     static char *text = NULL;

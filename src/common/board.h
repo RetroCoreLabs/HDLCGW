@@ -157,7 +157,7 @@ void board_update_abort(void);
 /**
  * How long the chip library's flash calls of the last firmware write took. While the flash
  * is erased or written the chip runs nothing that lives in flash, and the task that empties
- * the line receiver was seen held up (BUGS.md B8): these numbers say which call is how long.
+ * the line receiver was seen held up (defect B8): these numbers say which call is how long.
  */
 typedef struct
 {
@@ -230,7 +230,7 @@ int board_clear_wifi(void);
 
 /* Line rate limits and start rate. The S3's SPI master cannot make a clock below 78125 Hz (its
  * divider is capped at 16 x 64 from 80 MHz: spi_ll_master_cal_clock in the SDK, MEASURED 2026-12-20
- * as about 74 kbit/s whatever BAUD said, BUGS.md B7), so the S3 refuses lower rates and starts at
+ * as about 74 kbit/s whatever BAUD said, defect B7), so the S3 refuses lower rates and starts at
  * the design rate. The S2 has no such limit. */
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
 #define BOARD_RATE_MIN     78125u
@@ -399,7 +399,7 @@ void board_print_time(void (*print)(const char *text));
  * @brief Limit the WiFi station to 802.11b. Call after WiFi.mode(WIFI_STA)
  *        and before WiFi.begin(), in both firmwares.
  *
- * BUGS.md B1: on ESP32-S2 v1.0 boards USB from the PC failed whenever the
+ * defect B1: on ESP32-S2 v1.0 boards USB from the PC failed whenever the
  * radio sent at the g/n rates (2 of 2 runs), and never with 802.11b only
  * (4 of 4), full send power both times, 2026-11-23. Espressif PCN20230702
  * says v1.0 sends with more power at the fast g/n rates. Ronny chose 802.11b
@@ -410,7 +410,7 @@ void board_wifi_protocol(void);
 
 /** DMA-capable internal RAM that must stay free under full traffic (Ronny,
  *  2026-11-23): the WiFi radio sends only from that kind of memory, and when
- *  it runs out sending stops (BUGS.md B2, docs/MEMORY-MAP.md). */
+ *  it runs out sending stops (defect B2, docs/MEMORY-MAP.md). */
 #define BOARD_DMA_MARGIN 4096u
 
 /** Longest frame the gateways take, FCS included (Ronny, 2026-11-23: "Accept

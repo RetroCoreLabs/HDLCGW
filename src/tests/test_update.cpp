@@ -259,7 +259,7 @@ static void get_fetches_the_other_firmware_into_the_other_slot(void)
     CHECK(sub("GET")->flags & CLI_ADMIN);          /* the administrator's */
     CHECK(!(sub("CHECK")->flags & CLI_ADMIN));
 
-    /* Nothing written yet: no flash times. Then each flash call takes its time (BUGS.md B8). */
+    /* Nothing written yet: no flash times. Then each flash call takes its time (defect B8). */
     board_update_times none;
     board_update_get_times(&none);
     CHECK(none.erase_ms == 0u && none.writes == 0u && none.write_longest_us == 0u

@@ -88,17 +88,17 @@ void stat_fields_fill(uint32_t *fields)
     fields[i++] = host_input_read_gap_max_us();
     fields[i++] = host_input_read_gaps_over_limit();
     /* Fields 42..43 (2026-11-09): longest single USB write (us), and writes
-     * over 20 ms (BUGS.md B4). */
+     * over 20 ms (defect B4). */
     fields[i++] = usb_tx_task_write_max_us();
     fields[i++] = usb_tx_task_writes_slow();
     /* Fields 44..45 (2026-11-09): USB TX task 1 ms sleeps after a write
-     * that took nothing, and with the ring empty (BUGS.md B4). */
+     * that took nothing, and with the ring empty (defect B4). */
     fields[i++] = usb_tx_task_zero_write_sleeps();
     fields[i++] = usb_tx_task_empty_sleeps();
     /* Field 46 (2026-11-09): longest run of back-to-back USB writes over
-     * 1 ms each, us (BUGS.md B4). */
+     * 1 ms each, us (defect B4). */
     fields[i++] = usb_tx_task_slow_run_max_us();
-    /* Appended 2026-11-09 for the TCP path (BUGS.md T1/T2): fields 47..50 are
+    /* Appended 2026-11-09 for the TCP path (defect T1/T2): fields 47..50 are
      * sends the TCP socket refused (full), passes a peer frame waited for
      * line room, peers dropped as stalled, TCP output ring high water. */
     fields[i++] = wf.send_full;

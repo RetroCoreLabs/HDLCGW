@@ -43,7 +43,7 @@ only a guess, and what the firmware can do about it today. Every line is marked 
   hash runs in the node task (`USERS_ITERATIONS` = 2000 rounds). With an ND linked, a login
   would hold LAPB for that time. **Cause (read in the code, not yet shown by removing it):** an
   unknown user name is hashed against a dummy record of 100 000 rounds, real users have 2000
-  (50 times less; 6 s / 50 = 0.12 s fits). Written up as B5 in `src/HDLCGW/BUGS.md`; the fix is
+  (50 times less; 6 s / 50 = 0.12 s fits). The fix is
   in libxmsg and waits for a push.
 
 ## The setting
@@ -93,7 +93,7 @@ WiFi joined, no line traffic, so this is NOT a load result:
 - FLOAT: node task busy 4.8%; idle share core 0 88%, core 1 94%.
 - LINE1: node task busy 5.2%; idle share core 0 94%, core 1 89%.
 - Password hash 2000 rounds: 120 ms (same as the S2).
-NOT done: WiFi, telnet, any traffic, the line receive (BUGS.md B6). Nothing here says which core
+NOT done: WiFi, telnet, any traffic, the line receive. Nothing here says which core
 setting is best.
 
 ## S3 line driver and loopback, 2026-12-20
@@ -104,7 +104,7 @@ built for the S3 with the new receive driver (libxmsg `spi_rx_task_s3.c`, GDMA):
 bit/s (983000: 5001 of 5001, 335 kbit/s). No FIFO overruns, no DMA errors, no ring overflow. The first
 board on the PCB with the MAX3490E chips and a loopback plug received nothing (cause not found, the
 plug wiring was not checked). Caveat: below 115200 the real S3 clock is about 74 kbit/s whatever BAUD
-says (BUGS.md B7), so the 9600 and 38400 passes ran at the wrong clock. Not measured: the ND link, WiFi
+says, so the 9600 and 38400 passes ran at the wrong clock. Not measured: the ND link, WiFi
 and telnet on the S3, the CORES settings under load.
 
 ## Carrier board pins on the S3, and the PCB loopback, 2026-12-21

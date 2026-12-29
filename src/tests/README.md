@@ -28,8 +28,7 @@ Build and run, with w64devkit on the path (gcc, CMake, Ninja):
 | `cores` | `common/cores.h` | which core each task gets for each setting |
 | `hd_commands` | `HDLCGW/commands.cpp` + `common/shared_commands.cpp` + `common/board.cpp` | HDLCGW's text commands, the ones it shares with XMSGGW included (`commands` runs the same shared file with XMSGGW's table) |
 
-Not covered, because the host PC cannot show it: timing on the board (the 6 s login block is
-B5 in `HDLCGW/BUGS.md`), anything with two cores, the line driver, WiFi radio behaviour.
+Not covered, because the host PC cannot show it: timing on the board (the 6 s login block), anything with two cores, the line driver, WiFi radio behaviour.
 Not yet tested: the other HDLCGW files (`console_task.cpp`: the line side and the packet generator; `wifi_task.cpp`, `stat_fields.cpp`), XMSGGW's `console_task.cpp` (its hand-over to the shared console), `common/update_http.cpp` (the HTTPS connection, chip calls only) and the XMSGGW tasks (`node_task.cpp`, `telnet_task.cpp`, `ftp_server.cpp`,
 `file_job.cpp`).
 

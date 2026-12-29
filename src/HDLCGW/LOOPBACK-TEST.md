@@ -21,7 +21,7 @@ means.
   - [8b. Two gateways: HDLCGW and RC422Dev, first fair run](#8b-two-gateways-hdlcgw-and-rc422dev-first-fair-run)
   - [8c. Two gateways, control frames only, after the glitch filter](#8c-two-gateways-control-frames-only-after-the-glitch-filter)
   - [8d. Two gateways, full case sweep at four rates](#8d-two-gateways-full-case-sweep-at-four-rates)
-  - [8e. Two gateways at 983000, where the time goes (2026-11-09 night)](#8e-two-gateways-at-983000-where-the-time-goes-2026-11-09-night)
+  - [8e. Two gateways at 983000, where the time goes](#8e-two-gateways-at-983000-where-the-time-goes)
 - [9. When it does not work](#9-when-it-does-not-work)
 
 <!-- /contents -->
@@ -73,8 +73,8 @@ Nothing in between adds or strips it, so a frame that returns intact proves ever
 - **The receiver gets a clock it did not make.** The receiver is an SPI slave; in loopback the
   transmitter's clock plays the far end's clock. That is the one thing a software test
   cannot do.
-- **It finds timing problems that single frames hide.** The bench found two of them on
-  2026-11-08: a transmit task that starved the console, and frames split by idle bytes when
+- **It finds timing problems that single frames hide.** The bench found two of them:
+  a transmit task that starved the console, and frames split by idle bytes when
   the ring buffer ran dry mid-frame. Both only showed with several frames in flight. A third
   one, phantom one-byte "frames" between back-to-back frames, only showed in the counters
   after thousands of frames.
@@ -287,18 +287,18 @@ Facts about the two ends that matter here (from both firmwares' source):
   Pico's transmit clock idles high and stops between frames. HDLCGW's receiver samples on the
   rising edge and is clocked only by edges, so a stopped clock is fine; the Pico's receiver is
   the same.
-- Frame limit, FCS included: both boards take up to 4105 bytes since libxmsg f83e467
-  (2026-11-16; before that the Pico took 128 and HDLCGW 1024). The Pico refuses 4106 and over;
+- Frame limit, FCS included: both boards take up to 4105 bytes.
+  The Pico refuses 4106 and over;
   HDLCGW forwards a frame from USB up to 4112 bytes and drops anything longer.
 - **A stopped clock leaves the tail of a frame in the ESP's SPI hardware.** Measured
-  2026-11-08 with the `RXDMA` dump: the SPI DMA writes received data to memory in 4-byte words,
+  with the `RXDMA` dump: the SPI DMA writes received data to memory in 4-byte words,
   holds the most recent complete word until one more byte arrives, and never writes a partial
   word. So when the far end stops its clock right after the closing flag, the last 4 to 7 wire
   bytes of that frame stay in the hardware until the next transmission pushes them out, and the
   frame arrives late or, if it was the last one, not at all. The receiver uses 4-byte DMA
   buffers and takes written words before the DMA announces them, which is as far as the ESP
   side can go. The rest is the transmitter's: a far end that stops its clock must send at least
-  4 bytes of fill after every closing flag. Ronny's ruling 2026-11-08 for RC422Dev: the fill
+  4 bytes of fill after every closing flag. RC422Dev does this: the fill
   is ones (0xFF, line held at mark), not flags, and the clock may stop after it. A far end
   with a continuous clock, like HDLCGW itself, never has the problem.
 - The Pico opens its console on ESC ESC ESC only before the first frame has been forwarded.
@@ -361,7 +361,7 @@ collector to drop the bytes.
 
 ## 8. Measured so far
 
-All on 2026-11-08, one LOLIN S2 Mini in loopback, ESP32 Arduino core 3.3.12, Windows host.
+One LOLIN S2 Mini in loopback, ESP32 Arduino core 3.3.12, Windows host.
 
 | Clock bit/s | Frame bytes | Window | Seconds | Sent | OK | Lost | Payload kbit/s | RTT mean/max ms |
 |---|---|---|---|---|---|---|---|---|
@@ -409,7 +409,7 @@ slow line, not a delay in the gateway.
 
 ### 8b. Two gateways: HDLCGW and RC422Dev, first fair run
 
-2026-11-08, wired as in section 6, 19200 bit/s, 126-byte frames, window 3000 bytes each way,
+Wired as in section 6, 19200 bit/s, 126-byte frames, window 3000 bytes each way,
 120 s, both directions at once. "Fair" because both transmitter bugs found during steps A to
 C were fixed first: the Pico sent a 0x7E data byte as a bare flag, and the ESP's word-level DMA
 handling handed a buffer back one lap late.
@@ -438,14 +438,14 @@ three times over, and a control run with the ESP's old padding (no idle byte) al
 the ESP with a TCP peer connected: all forwarded to TCP, and to USB as well with `MIRROR ON`,
 checked on the raw bytes of both channels.
 
-One rule of the Pico firmware cost a reset before every tool run that evening: RC422Dev opens
+One rule of the Pico firmware cost a reset before every tool run: RC422Dev opens
 its text console on ESC ESC ESC only before the first frame it has forwarded. A tool that sends
-any frame first, a HELLO for example, locks it out. Ronny's ruling: programs use the 0xFE
-control frames, never the ESC console, and the Pico gets the same control frames as HDLCGW.
+any frame first, a HELLO for example, locks it out. So programs use the 0xFE
+control frames, never the ESC console, and the Pico has the same control frames as HDLCGW.
 
 ### 8c. Two gateways, control frames only, after the glitch filter
 
-2026-11-08 late evening, same wiring as section 6, no ground wire added yet, 19200 bit/s,
+Same wiring as section 6, no ground wire added yet, 19200 bit/s,
 126-byte frames, 60 s, both directions at once, driven from the Avalonia window through 0xFE
 control frames on both boards (HDLCGW 0.2.0, RC422Dev 0.2.0). Change since 8b on the ESP: the
 IO MUX glitch filter (25 ns) on the receive clock and data pins, `spi_rx_task.cpp`.
@@ -502,16 +502,15 @@ With that option on (RC422Dev build 23:47:05) the confirmation run passed both w
 Zero errors on every counter of all three parties: ESP line receiver (4990 of 4990 since the
 glitch filter), Pico USB (lag events 0, longest write up from 330 us to 1278 us because a
 write now waits for the console task's poll instead of being dropped), PC (0 driver errors,
-0 overflow, 0 decoder drops). First clean two-board run in both directions, 2026-11-08 23:51.
+0 overflow, 0 decoder drops). This was the first clean two-board run in both directions.
 A 5-minute run right after, same builds, 19200: ESP to Pico 4272 of 4272, Pico to ESP 4065
 of 4065, every counter at zero on all three parties, the Pico's USB byte counts equal to the
-byte at every stage. Note: until RC422Dev's next build the Pico's BAUD command only stored the
+byte at every stage. Note: in the RC422Dev build used up to here the Pico's BAUD command only stored the
 number and never changed its transmit clock, so every two-board run up to here was at 19200.
 
 ### 8d. Two gateways, full case sweep at four rates
 
-2026-11-09 00:21 to 00:32, HDLCGW build 00:05:32, RC422Dev build 00:06:15 (Pico console
-feed fix in), driven from the GUI session's window. At each rate: BAUD set on both boards by
+Driven from the PC test window. At each rate: BAUD set on both boards by
 control frame (all four rates accepted by both), STAT and HELP control frames, single frames
 each way (plain, 7E/7D pairs, 60 bytes of FF, 00, 7E and 7D, a 128-byte frame of FF, the
 4-byte minimum), a bad-FCS frame each way followed by a good one, bursts of 20 each way, then
@@ -550,7 +549,7 @@ Payload kbit/s and lost frames, both directions at once:
   set the PC-to-ESP pace before the Pico's USB reading was fixed. Measured with per-port
   write counters.
 
-### 8e. Two gateways at 983000, where the time goes (2026-11-09 night)
+### 8e. Two gateways at 983000, where the time goes
 
 60 s runs, 126-byte frames, window 48000, ESP on COM10, Pico (RC422Dev) on COM18, driven by
 the GUI tool. Measured with STAT and with TASK, which now shows each task's processor time.
@@ -597,7 +596,7 @@ sets DTR and RTS before it opens the port, which avoids the pattern.
 **Nothing answers ESC ESC ESC.** The gateway's byte-frame decoder only looks for the escape
 between frames; any stray byte, even a line feed, starts a "frame" and hides the ESCs. The
 tool sends a flag first for that reason. By hand: send `~` (0x7E) then the three ESCs. If the
-console was already open from an earlier session, just press Enter.
+console was already open from before, just press Enter.
 
 **Every frame is bad, or nothing is received, with a second gateway.** Check the clock edge:
 HDLCGW's receiver is SPI mode 0, data sampled on the rising edge of the receive clock, and the

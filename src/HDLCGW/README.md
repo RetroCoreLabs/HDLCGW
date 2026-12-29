@@ -63,7 +63,7 @@ WiFi so an emulator such as nd100x can reach a real line across the network.
 
 Version 0.4.0 (`HDLCGW_VERSION` in `console_task.h`); releases are on GitHub, see `docs/INSTALL.md`.
 
-Measured on the bench, 2026-11-09, HDLCGW wired to an RC422Dev Pico at 983000 bit/s, 60 s per run:
+Measured on the bench, HDLCGW wired to an RC422Dev Pico at 983000 bit/s, 60 s per run:
 
 - A sweep of every rate from 19200 to 983000 bit/s and frame sizes from 10 to 626 bytes over
   USB: 376 of 376 runs passed, nothing lost or damaged on either board.
@@ -336,7 +336,7 @@ sensitive. `HELP ALL` prints the list on the board, `HELP <command>` explains on
 
 Settings are kept in flash and survive a reset, a re-flash and a switch to XMSGGW. The network
 name and passphrase are shared with XMSGGW: set them in either firmware. `BAUD` is stored too
-(since 2026-11-12) and shared the same way.
+and shared the same way.
 
 | Command | What it does |
 |---|---|
@@ -418,7 +418,7 @@ attached to the system is not functioning" on Windows) while the board's WiFi wa
 802.11g/n rates. Espressif's change notice PCN20230702 says v1.0 sends with more power at those
 rates. With 802.11b only, the same test passed 5 of 5 runs (2 of 2 failed before).
 
-So both firmwares join WiFi with 802.11b only, on every board (since 2026-11-23). That gives up
+So both firmwares join WiFi with 802.11b only, on every board. That gives up
 to 11 Mbit/s on the air, about 5 Mbit/s usable; the gateway needs at most half a megabit. The
 WiFi router must accept 802.11b clients (most do unless "legacy" rates are switched off).
 

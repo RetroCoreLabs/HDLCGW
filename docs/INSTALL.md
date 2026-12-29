@@ -47,7 +47,7 @@ in both layouts and stay.
 The slots are fixed: HDLCGW always goes in slot 1 and XMSGGW in slot 2. The same image would run
 from either slot, but the commands and this page assume that order.
 
-Size on 2026-12-24, of a 1,966,080-byte slot:
+Size, of a 1,966,080-byte slot:
 
 | | S2 Mini | S3 Mini |
 |---|---|---|
@@ -125,7 +125,7 @@ last time". After 10 seconds the LED stays lit and the firmware is kept.
 What `FIRMWARE` calls each slot comes from what the board saw running there. A slot written with
 esptool and never started yet shows as "a firmware that has not run on this board yet".
 
-Tested on the bench board, 2026-11-12: switched from XMSGGW to HDLCGW and restarted HDLCGW 3 s
+Tested on the bench board: switched from XMSGGW to HDLCGW and restarted HDLCGW 3 s
 later; the board came back to XMSGGW by itself, and `FIRMWARE` showed slot 1 as "did not start the
 last time". A later `FIRMWARE SWITCH` chose slot 1 again, and it was kept after its 10 s. Not yet
 tested: the button and the LEDs (not on the board yet).
@@ -228,17 +228,17 @@ that does not fit the slot (a board with the old layout) is refused before anyth
 In HDLCGW each erased piece holds up the loop that empties the line receiver for about 26 ms,
 which its buffer covers at 307200 bit/s (it holds 53 ms); at 983000 bit/s it does not.
 
-Measured on an S3 Mini running HDLCGW, 2026-12-23: one secure connection to GitHub took 657 ms
+Measured on an S3 Mini running HDLCGW: one secure connection to GitHub took 657 ms
 and about 70 KB of internal RAM at its worst (159 KB free before, 89 KB at the lowest). Not
-measured on an S2 Mini, whose HDLCGW had about 17 KB of internal RAM free in November 2026:
-whether `UPDATE` can connect there is not known. On the S3 Mini, 2026-12-24: `UPDATE CHECK`
+measured on an S2 Mini, whose HDLCGW had about 17 KB of internal RAM free:
+whether `UPDATE` can connect there is not known. On the S3 Mini: `UPDATE CHECK`
 reached GitHub over HTTPS and reported what it found (no release with a `firmware.txt` existed
 yet, so the answer was "GitHub answered 404 for firmware.txt"). With release 0.4.0 out, the same
 day: `UPDATE GET` on that board fetched XMSGGW 0.4.0 (1392512 bytes) into slot 2 in 7 s, the
 SHA-256 was right and the chip accepted it; HDLCGW kept running and answered commands during
 the fetch. Internal RAM at its lowest was 87 KB free, and the task used 4860 of its 12288 bytes
 of stack. While the flash was written the loop that empties the line receiver was held up four
-times, for up to 38 ms (`STAT`, "Line RX passes"). On 2026-12-26 the same fetch held it up for
+times, for up to 38 ms (`STAT`, "Line RX passes"). In a later run the same fetch held it up for
 up to 98 ms, once for each 64 KB block the 0.4.0 firmware erases before it writes; a firmware
 after 0.4.0 erases 4 KB at a time instead, and the longest hold-up measured was 26 ms, the fetch
 14 s. The line was idle in all these runs, so that no frame is lost is not measured.

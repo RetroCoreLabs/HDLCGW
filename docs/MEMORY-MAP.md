@@ -1,6 +1,6 @@
 # Memory map: what sits in internal RAM, what sits in PSRAM
 
-Measured 2026-11-23 on HDLCGW (commit 8d27152 plus the INFO line below), LOLIN S2 Mini,
+Measured on HDLCGW on a LOLIN S2 Mini,
 ESP32-S2 with 2 MB PSRAM, Arduino-ESP32 core 3.3.12.
 
 <!-- contents: written by src/tools/gen_toc.py, do not edit by hand -->
@@ -13,9 +13,9 @@ ESP32-S2 with 2 MB PSRAM, Arduino-ESP32 core 3.3.12.
   - [Task stacks (taken from the internal heap at start)](#task-stacks-taken-from-the-internal-heap-at-start)
   - [Run-time allocations (ours)](#run-time-allocations-ours)
 - [Rules](#rules)
-- [Done 2026-11-23](#done-2026-11-23)
-- [XMSGGW, done 2026-11-23](#xmsggw-done-2026-11-23)
-- [Still open](#still-open)
+- [What HDLCGW does about it](#what-hdlcgw-does-about-it)
+- [What XMSGGW does about it](#what-xmsggw-does-about-it)
+- [Not moved](#not-moved)
 
 <!-- /contents -->
 
@@ -96,8 +96,9 @@ About 10 KB of stack is never touched.
    and read `INFO`; the DMA lowest must stay above the margin below.
 3. Task stacks are sized from the `TASK` high-water numbers plus a margin, not guessed.
 
-## Done 2026-11-23
-Ronny chose: margin 4 KB; smaller stacks and our buffers to PSRAM; a rebuilt core without the unused USB buffers maybe later.
+## What HDLCGW does about it
+
+A margin of 4 KB, smaller stacks, and the firmware's own buffers in PSRAM.
 
 - loopTask stack 8192 -> 3072 (`SET_LOOP_TASK_STACK_SIZE`, HDLCGW.ino); WiFi task 8192 -> 4096.
 - To PSRAM: console input line (1025), console output chunk, frame and stuffed buffers (about
@@ -109,13 +110,13 @@ Ronny chose: margin 4 KB; smaller stacks and our buffers to PSRAM; a rebuilt cor
 
 | Same WIRELESS test | DMA free at start | DMA lowest under traffic | Result |
 |---|---|---|---|
-| before (8d27152) | 3,848 | 104 | pass, no margin |
+| before | 3,848 | 104 | pass, no margin |
 | after | 19,300 | 14,724 | pass, 19467/19467, pings 100 % |
 
 Stacks after the change (TASK, never used): WiFi 2,116 of 4,096, loopTask 1,248 of 3,072.
 So the stacks did come out of the DMA-capable part (the open question above is answered).
 
-## XMSGGW, done 2026-11-23
+## What XMSGGW does about it
 
 - loopTask stack 8192 -> 3072, Node task 12288 -> 6144 (Telnet stays 6144: used about 2.7 KB).
 - To PSRAM: console output chunk, frame and stuffed buffers (about 2,070), and the Node task's
@@ -128,7 +129,7 @@ So the stacks did come out of the DMA-capable part (the open question above is a
 | before | 8,456 | 7,572 at rest | 10,212 of 12,288 |
 | after | 24,432 | 20,928 after 31 FTP connection tries (20 refused logins, the rest turned away as a second session) and 10 telnet connects | 4,232 of 6,144 |
 
-Under real use, 2026-11-23 (COM10 board, line through the Pico and the PC window to D100 at
+Under real use (the line through a Pico and a PC to an emulated ND-100 at
 307200 bit/s): a telnet login, CONNECT D100 with a SINTRAN login and commands, FTP listings
 and a 46,516-byte download (13 s):
 
@@ -140,8 +141,9 @@ and a 46,516-byte download (13 s):
 Line: 9,147 frames sent, 5,765 received, 0 bad on either end. Node stays at 6,144: 2.3 KB
 left is the margin for a longer transfer or several sessions at once (not measured).
 
-## Still open
+## Not moved
 
 - The line buffers in the shared HDLC library (`g_peek_fifo`, `g_stuffed`, `g_peeked`,
-  `g_chunk`) belong to the libxmsg session.
-- A rebuilt Arduino core without the unused USB buffers (about 23 KB): later, Ronny's call.
+  `g_chunk`) are still in internal RAM.
+- The Arduino core's unused USB buffers (about 23 KB) are still there; only a rebuilt core
+  would free them.

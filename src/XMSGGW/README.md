@@ -22,8 +22,7 @@ file access.
 
 ## Status
 
-Runs on the board. Tested on the bench against the D100 emulator (node 100), XMSGGW as node 101
-(2026-11-09 and 2026-11-10):
+Runs on the board. Tested on the bench against the D100 emulator (node 100), XMSGGW as node 101:
 
 - the LAPB link comes up, and the reachability ("are you there?") exchange is answered, with 0 bad
   frames;
@@ -32,20 +31,20 @@ Runs on the board. Tested on the bench against the D100 emulator (node 100), XMS
 - 8 telnet users at once, a 9th turned away; two SINTRAN logins at the same time;
 - a client that drops its TCP connection ends its SINTRAN session at once.
 
-On 2026-11-10, after the move to libxmsg's shared console, checked live: login, `HELP`, `LIST`,
+With libxmsg's shared console, checked on the board: login, `HELP`, `LIST`,
 `NAMES`, `INFO`, `WHO`, `CONNECT D100` (the TDV SLUTT and HJELP keys work in S3-CONFIG),
 `CONNECT-TO D101` from D100's own terminal (the same login and prompt), `USERS`, `ADDUSER`,
 `DELUSER`, and `LI-SYS D101` at D100's prompt (the real count: 1 in use, 7 free with one telnet
 user, from libxmsg ef0e53a on).
 
-Last build (2026-11-12): flash 82% of its slot, static RAM 30%. The node and the session buffers live in PSRAM (2 MB);
+Size at that time: flash 82% of its slot, static RAM 30%. The node and the session buffers live in PSRAM (2 MB);
 internal RAM is short.
 
 Line speed: the line runs at whatever `BAUD` stored, and at 38400 when nothing is stored. The bench
-runs at 307200 (both boards set with `BAUD 307200`, 2026-11-10). Long output from SINTRAN is not
+runs at 307200 (both boards set with `BAUD 307200`). Long output from SINTRAN is not
 limited by the line: the same `HELP` listing took 5.8 s through XMSGGW and 7.0 s between D100 and
 D102 with no gateway in the path. SINTRAN sends two 255-byte frames and then waits 200-500 ms.
-A test at 900000 (one `HELP` listing, 2026-11-10) lost no frame and took 4.4 s; the bench went
+A test at 900000 (one `HELP` listing) lost no frame and took 4.4 s; the bench went
 back to 307200 afterwards.
 
 Not yet:
@@ -125,13 +124,12 @@ through libcosmos' COSMOS file client and sent to the client as it arrives, thro
 buffer in PSRAM; there is no size limit. A file SINTRAN refuses gives `550` with SINTRAN's error number.
 A file with no bytes in it (FILE-STATISTICS "1 PAGE , 0 BYTES", such as `RONNY-R:TXT` on D100)
 downloads as an empty file: SINTRAN leaves the length out of its answer when it opens one, which
-libxmsg reads as 0 bytes since c0b0c8b, as SINTRAN's own COPY-FILE does ("SOURCE EMPTY").
-Tested 2026-11-12.
+libxmsg reads as 0 bytes, as SINTRAN's own COPY-FILE does ("SOURCE EMPTY").
 
 An upload (`STOR`) is taken whole into PSRAM (at most 1 MB) and then written to SINTRAN as a new
 file under the folder's SINTRAN user. A file that exists is replaced: the gateway first asks for a
 new file, SINTRAN refuses that with error 62 (octal 76) and leaves the file as it was, and the
-gateway then asks again to write over it. Tested 2026-11-12 with 2000, 3000 and then 500 bytes:
+gateway then asks again to write over it. Tested with 2000, 3000 and then 500 bytes:
 each read back unchanged, and FILE-STATISTICS showed 500 bytes after the last one (SINTRAN keeps
 the 2 pages the larger version used). An empty file is refused, because no capture shows how
 SINTRAN writes one.
@@ -141,8 +139,8 @@ parity on the way in, which is how SINTRAN keeps text (all 4780 bytes of STARTX3
 even parity). `TYPE I` (binary) moves the bytes unchanged both ways. Neither changes line ends:
 SINTRAN text already ends its lines with CR LF.
 
-A folder listing walks SINTRAN's directory one file at a time: 253 files took 60-66 s
-(2026-11-11 and 2026-11-12), about 0.2 s a file. Each file is one request to SINTRAN and its answer;
+A folder listing walks SINTRAN's directory one file at a time: 253 files took 60-66 s,
+about 0.2 s a file. Each file is one request to SINTRAN and its answer;
 SINTRAN's own file client lists at the same rate (libxmsg decoded a capture of its LIST-FILES), so
 the time is SINTRAN's, not the gateway's or FTP's. The listing is sent as it arrives (the first
 line after about 2.4 s), but graphical FTP programs such as WinSCP draw a folder only when the whole
@@ -172,7 +170,7 @@ of the gateway's own:
 
 SINTRAN's own server cannot run a SINTRAN command over FTP: its program (`FTP-SERVER-C07:PROG`)
 only reads, writes, lists and deletes files, logs in and out, and switches `CONV` (checked on the
-program and on a live server, 2026-11-12). The gateway has no such command either.
+program and on a live server). The gateway has no such command either.
 
 SINTRAN's table, as its own server prints it (the file number is 3 wide, `100` and ` 73`):
 
@@ -242,7 +240,7 @@ Not built yet:
 - showing only the machines that are online now: today `/` lists every machine the host knows by
   name.
 
-Tested 2026-11-11: downloads of 255, 5035 and 6835 bytes came back at the sizes SINTRAN's
+Tested: downloads of 255, 5035 and 6835 bytes came back at the sizes SINTRAN's
 FILE-STATISTICS gives, with curl (passive and active), tnftp (passive) and Windows `ftp.exe`
 (active), from D100 and from D102 through D100. A missing file is refused with SINTRAN error 46.
 One curl active-mode download failed once ("server failed to connect to data port") and did not
@@ -264,7 +262,7 @@ SINTRAN writes a file: `machine(user(password)).NAME:TYPE`. `HELP` shows them wi
 
 After the dot comes the filter, passed to SINTRAN exactly as typed: `:MODE` for every MODE file,
 `C` for every file starting with C, `CHATKT:MODE` for one file; no filter means every file. A
-capture of SINTRAN's own LIST-FILES from D100 to D102 (2026-11-11) shows the request carries
+capture of SINTRAN's own LIST-FILES from D100 to D102 shows the request carries
 `(USER)FILTER'` as typed, an abbreviated user such as `SYST` included, and the remote SINTRAN does
 the matching; the gateway sends the same. SINTRAN's own command needs the dot (`D102(SYSTEM)C` is
 refused there); the gateway also takes the filter without it.
@@ -281,7 +279,7 @@ Not shown yet: the file number and version (`;1`) SINTRAN prints, which are not 
 file client hands over. The access lines (`PUBLIC ACCESS : READ`, `FRIEND ACCESS : ...`,
 `OWN ACCESS : ...`) are printed in SINTRAN's own words.
 
-Tested 2026-11-11: LIST-FILES with no filter, `:MODE` (18 files) and `:SYMB` (17), on D100 and on
+Tested: LIST-FILES with no filter, `:MODE` (18 files) and `:SYMB` (17), on D100 and on
 D102 through D100; FILE-STAT for one file and for `:MODE`, its lines matching SINTRAN's own for the
 same files; COPY-TERM of LOAD-MODE:MODE; a missing file; escape during a running command.
 
@@ -293,7 +291,7 @@ frames use HDLCGW's field order; the TCP fields are always 0. As in HDLCGW, no E
 sent before the program on the port has sent HELLO, and text that is not the answer to a
 command is written only while a person has the text console open.
 
-**One command list for USB and telnet** (2026-11-12). The text console is the same console a
+**One command list for USB and telnet.** The text console is the same console a
 telnet user gets, prompt `XMSG>`, with no login: whoever holds the USB cable is the
 administrator, and `WHO` shows the place as `USB cable`. So `WHO`, `LIST`, `NAMES`, `CONNECT`,
 `USERS`, the file commands and the rest of the [telnet commands](#telnet) work here, and the
@@ -307,12 +305,12 @@ commands below work on telnet too:
   (`WIFI SCAN`, a few seconds) does not hold up the line. One runs at a time; a second one from
   another place is answered "try again".
 
-**The same command engine as HDLCGW** (2026-12-22; the engine is part of libxmsg,
+**The same command engine as HDLCGW** (the engine is part of libxmsg,
 `src/libxmsg/cli/cli.h` in that repository). Every command of this console is a row of a table,
 and four tables are joined in one list: the console's own (`CONNECT`, `LIST`, `WHO`, `INFO`,
 `HELP`, `ADVANCED`, `EXIT`, the user commands), the file commands, `NODE` / `RESTART` /
 `FIRMWARE` / `SINTRAN`, and the gateway's commands in `commands.cpp`. The file commands are run
-from their rows like the rest (2026-12-23): the row's function asks SINTRAN and tells the console
+from their rows like the rest: the row's function asks SINTRAN and tells the console
 the answer comes later, so the prompt waits and the escape key stops it. The engine works the
 whole list the same way for every console place:
 
@@ -430,5 +428,5 @@ With no node number stored the link stays down. The USB text console asks for it
 (and for the WiFi network, when none is stored), and so does an admin telnet login. Or send
 `NODE <n>`, then `RESET` (as a COMMAND control frame, or on the text console).
 
-The bench gateway is node **101**, named **D101** (Ronny, 2026-11-09): `NODE 101`, then `RESET`.
+The bench gateway is node **101**, named **D101**: `NODE 101`, then `RESET`.
 The name has no setting yet.

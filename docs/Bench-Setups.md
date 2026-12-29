@@ -1,8 +1,7 @@
 # Bench setups: HDLCGW, XMSGGW and the Pico
 
 The ways the board has been wired and run on the bench, what each setup is for, how to start
-it, and what was measured in it. Each result has its date; nothing here is a promise beyond
-what was run.
+it, and what was measured in it. Nothing here is a promise beyond what was run.
 
 The pieces:
 
@@ -72,11 +71,10 @@ count on the other.
 
 **Measured:**
 
-- 2026-11-09, at 983000 bit/s, 60 s per run: a sweep of every rate from 19200 to 983000 and frame
+- At 983000 bit/s, 60 s per run: a sweep of every rate from 19200 to 983000 and frame
   sizes 10 to 626 bytes over USB, 376 of 376 runs passed. Figures in the
   [HDLCGW README](../src/HDLCGW/README.md#status).
-- 2026-11-16, at 307200, both ways at once, 20 s each, after the move to frames of up to 4105
-  bytes:
+- At 307200, both ways at once, 20 s each, with frames of up to 4105 bytes:
 
   | Frame size | Board to Pico | Pico to board | Bad or lost |
   |---|---|---|---|
@@ -88,18 +86,18 @@ count on the other.
 
   A 4106-byte frame is refused by the Pico (counted as bad and as "over 4105"). The board
   passes a frame from USB of up to 4112 bytes and drops anything longer.
-- 2026-11-16, 16-byte frames at 983000 for 60 s both ways: 211,122 and 56,166 frames, 0 bad.
-- 2026-11-16, Pico to board only, 626-byte frames, 60 s at 307200: 3156 sent, 3156 good, 0 bad,
+- 16-byte frames at 983000 for 60 s both ways: 211,122 and 56,166 frames, 0 bad.
+- Pico to board only, 626-byte frames, 60 s at 307200: 3156 sent, 3156 good, 0 bad,
   0 lost. This was the check for an old fault where the board saw an extra bad frame; it did not
   come back.
 
 The 4103-byte run first lost frames on the way to the PC: the board's USB send buffer (4 KB)
-was smaller than one escaped frame. Since 2026-11-16 that buffer and the TCP one are 16 KB.
+was smaller than one escaped frame. That buffer and the TCP one are 16 KB now.
 
 **The same wiring for RetroX25.** The RetroX25 test suite has eight serial tests and an X.25
 trunk call test that need exactly this setup: board on COM10, Pico on COM18, line at 307200,
-both ports free (close them in the window first). On 2026-11-18 all eight passed, and the trunk
-call test passed 5 of 5 after a fix in RetroX25's own LAPB code.
+both ports free (close them in the window first). In this setup all eight passed, and the trunk
+call test passed 5 of 5.
 
 ## 3. Board over WiFi to an emulator (TCP)
 
@@ -123,7 +121,7 @@ TCP SERVER          (port 1362, found as hdlcgw.local)
 The other program connects to `hdlcgw.local:1362`. `TCP CLIENT <host> <port>` makes the board
 dial out instead. `MIRROR ON` also copies line frames to USB, to watch them.
 
-**Measured** 2026-11-09 (HDLCGW README): at 983000, 626-byte frames both ways over TCP,
+**Measured** (HDLCGW README): at 983000, 626-byte frames both ways over TCP,
 873.9 + 301.0 kbit/s, nothing lost. At 307200 every 626-byte case was clean; 10-byte frames both
 ways (about 7000 a second) lost 0.4 % as whole frames when the processor ran out.
 
@@ -169,14 +167,14 @@ Start it:
 3. Window, pane B: open COM10 (the board) for `STAT`, `INFO`, `WIFI STATUS`.
 4. `STAT` on the board should say the LAPB link is up, peer 100.
 
-**Measured** 2026-11-09 and 2026-11-10 (XMSGGW README):
+**Measured** (XMSGGW README):
 
 - the LAPB link comes up with 0 bad frames;
 - telnet to the board, `CONNECT D100`, a SINTRAN login and `LOGOUT`; 8 telnet users at once, a 9th
   refused;
 - from D100's own terminal, `CONNECT-TO D101` reaches the board's login and prompt, and
   `LI-SYS D101` shows the real count of sessions in use;
-- `NAMES`, `LIST`, `WHO`, `INFO`, and FTP to the board's files (since 2026-11-11).
+- `NAMES`, `LIST`, `WHO`, `INFO`, and FTP to the board's files.
 
 Long output from SINTRAN is not limited by the line: one `HELP` listing took 5.8 s through
 XMSGGW at 307200, 4.4 s at 900000, and 7.0 s between two emulators with no gateway at all.

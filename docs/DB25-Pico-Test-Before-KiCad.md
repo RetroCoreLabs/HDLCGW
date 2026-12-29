@@ -8,7 +8,7 @@ ones before it.
 Every fact below says where it comes from. **Not verified** means nobody has measured it yet,
 and this test is how we find out.
 
-**Order of testing (agreed 2026-12-07).** First the real ND against the Pico (phase A), then the
+**Order of testing.** First the real ND against the Pico (phase A), then the
 same ND against the ESP32-S2 mini with the HDLCGW firmware (phase B). Same cable, same line
 modules, same plug wiring in both; only the four logic wires move (section 3). Anything that
 differs between A and B is then the ESP or its firmware. Whatever A settles (swapped pairs,
@@ -46,7 +46,7 @@ MEGALINK test with busy (section 10) comes after both.
 ## 1. Read this first: the cable flips the pin numbers
 
 The 1-metre "DB 25 M to M" cable used on the bench (bought on AliExpress) has its flat cable
-turned over at ONE end. The seller does not say so. Ronny found it. (Source: `kicad/README.md`,
+turned over at ONE end. The seller does not say so. (Source: `kicad/README.md`,
 "The cable that confused the measurements".)
 
 What that means in practice:
@@ -107,7 +107,7 @@ use the Printed column.** The PCB has no cable, so it has no flip.
 Signal names and signs come from the ND Service Handbook (3023 MegaLink table, section 2-22,
 page 5 of 5). The 3015 HDLC card uses the same data and clock pins (section 2-20, page 7 of 8),
 but its table gives no plus or minus signs; that the signs are the same there is **not verified**.
-The OCR tables of cables 325402 (HDLC) and 325400 (MEGALINK), given by Ronny on 2026-11-25, are in
+The OCR tables of cables 325402 (HDLC) and 325400 (MEGALINK) are in
 `HDLC-3015-vs-MEGALINK-3023.md`. Both cross data and clock on the same pins (14-16, 2-4, 15-18,
 3-6).
 
@@ -125,12 +125,12 @@ whenever you mean the number on the breakout. Mixing the two is how this went wr
   set-ups. Using the MAX3490E proves the board's chip.)
 - A breadboard, jumper wires, a multimeter with a beep mode.
 - Either the flipped cable plus a DB-25 breakout, or a male DB-25 that plugs straight into
-  the ND's female socket (the ND side is female; Ronny's statement, **not verified**).
+  the ND's female socket (the ND side is taken to be female, **not verified**).
 - The HDLC Gateway tool on the PC (`hdlc-gateway-tool.exe`, `hdlc-loopback.exe`, repository
   HdlcGatewayTest) to talk to the Pico.
 - For step 7: a logic analyser or a two-channel scope.
 
-**What is wired on the bench now** (reported by Ronny on 2026-12-07, not inspected): four 5 V
+**The other set-up this guide covers:** four 5 V
 MAX485 modules and a TXS0108E level shifter, with the flipped cable - the set-up drawn in
 `HDLC-Breadboard-Wiring.svg`, not the MAX3490E chips listed above. Both are described in
 section 3. Do not mix them.
@@ -260,8 +260,8 @@ the plug wiring and both chips work. It does not prove the clock edge against a 
 
 ### 6.0 Before the first connection: know the card, then only listen
 
-1. **Which card is behind the socket?** The ND has both a 3015 (HDLC) and a 3023 (MEGALINK)
-   (reported 2026-12-07); which back-panel socket belongs to which is not known. Follow the
+1. **Which card is behind the socket?** An ND can have both a 3015 (HDLC) and a 3023 (MEGALINK);
+   which back-panel socket belongs to which is not known. Follow the
    internal cable. A MEGALINK must have no straps.
 2. **Ground first:** after check 4.2 has shown which breakout terminal really is real pin 8,
    measure the voltage between the ND's ground and the bench ground, DC and AC, before joining
@@ -280,8 +280,8 @@ the plug wiring and both chips work. It does not prove the clock edge against a 
    as the second run.
 
 What the Pico does on its sending side: the clock STOPS between frames and rests high; each
-frame is flag, data, flag, then four bytes of 0xFF (reported by the RC422Dev session; the resting
-level was read in `src/sdlc.pio`). Whether the ND card accepts a stopped clock is not known.
+frame is flag, data, flag, then four bytes of 0xFF (the resting
+level is in RC422Dev's `src/sdlc.pio`). Whether the ND card accepts a stopped clock is not known.
 
 ### 6.1 The run
 
@@ -314,7 +314,7 @@ combinations, and each direction can be tested on its own:
 | Transmit (us to ND) | the ND accepts our frames and stops resending | which edge of the transmit clock the data changes on |
 
 Where the setting is:
-- ESP32-S2 firmware (read 2026-11-25): both directions use SPI mode 0.
+- ESP32-S2 firmware: both directions use SPI mode 0.
   - Receive: `src/external/libxmsg/src/libhdlc/esp32s2/spi_rx_task.c` line 80,
     `#define RX_SPI_MODE 0`, applied at line 292. Data is read on the rising edge of GPIO 12.
     Line 275, `esp_rom_gpio_connect_in_signal(PIN_RX_CLOCK, SPI3_CLK_IN_IDX, false)`: `true`
@@ -324,7 +324,7 @@ Where the setting is:
     that.
 - Pico (RC422Dev): reads on the rising edge of GP17 (section 3 note). Transmit: data changes
   with the falling edge of GP15 and is steady on the rising edge (`sync_tx_with_count` in
-  `src/sdlc.pio`, read 2026-12-07; not checked with a scope). Same as the ESP32-S2.
+  `src/sdlc.pio`; not checked with a scope). Same as the ESP32-S2.
 
 **The rule: "works" must mean "works with margin".** If we read on the same edge on which the
 data changes, we read exactly while the data switches. That can pass at 307200 on a short
@@ -389,7 +389,7 @@ any wiring change into the schematic before the PCB is started.
 
 For the MEGALINK (ND-107340, card 3023) up to about 983 kbit/s. Facts used here, and where they
 come from:
-- No straps on a MEGALINK: cable 325400 is a direct connection (Ronny, 2026-11-25).
+- No straps on a MEGALINK: cable 325400 is a direct connection.
 - Busy pins and directions: cable 325400 OCR table in `HDLC-3015-vs-MEGALINK-3023.md`. TBY
   (19 +, 7 -) is an output of the ND, RBY (5 +, 17 -) is an input. Each machine's TBY goes to
   the other machine's RBY.
@@ -418,7 +418,7 @@ come from:
 | U3 | 1 VCC, 4 GND | 3V3, GND | - | - |
 
 MCU pins for busy:
-- PCB (schematic `HDLCGateway.kicad_sch`, WEMOS S3 mini since 2026-11-25): GPIO 8 -> U3 DI,
+- PCB (schematic `HDLCGateway.kicad_sch`, WEMOS S3 mini): GPIO 8 -> U3 DI,
   U3 RO -> GPIO 7. With an S2 mini in the same holes: GPIO 10 -> U3 DI, U3 RO -> GPIO 8.
   On the PCB, DIP switch SW2 positions 1 to 4 (all ON) connect U3 to plug pins 5, 17, 19 and 7.
 - Pico breadboard: no pins chosen. Whether RC422Dev has any busy support is **not checked**.
@@ -456,7 +456,7 @@ Everything in section 4, and also:
    rate (step 7 rule).
 5. **Same run with busy disabled** (13A = XX XX ON OFF), U3 still connected. Does the link work
    at 307200 without busy? At 983000? This answers whether busy is needed only for the high
-   rate (Ronny's statement, not yet checked).
+   rate (not yet checked).
 
 ### 10.5 Results to fill in
 
@@ -478,4 +478,4 @@ Everything in section 4, and also:
 - `HDLC-PCB-ESP32-Wiring.svg` (real numbers) and `HDLC-Breadboard-Wiring.svg` (printed numbers).
 - `../kicad/README.md` - the board.
 - `Bench-Setups.md` - the other bench layouts, including the Pico and the ESP board line to line.
-- RC422Dev repository: `CLAUDE.md` and `docs/REQUIREMENTS.md` for the Pico firmware.
+- RC422Dev repository: the Pico firmware.

@@ -1,10 +1,9 @@
 # HDLCGateway enclosure - files
 
 3D-printed enclosure (base + lid) for the HDLCGateway carrier board
-(KiCad project `F:\KiCad\ND\HDLCGateway\HDLCGateway-2026\`, board 61.84 x 61.84 mm,
-ordered from JLCPCB 2026-11-25). Built in FreeCAD 1.1.3. Version 1, 2026-11-25; version 2, 2026-12-23:
+(board 61.84 x 61.84 mm). Built in FreeCAD 1.1.3. This is version 2. It differs from version 1 by
 6 mm under the board instead of 2, so the ESP32 module's header pins fit without trimming (see
-[Room under the board](#room-under-the-board)); later the same day a guide rim for the lid, a USB-C
+[Room under the board](#room-under-the-board)); and by a guide rim for the lid, a USB-C
 lip on the base and a lid that prints without supports (see [Lid fit and printing without supports](#lid-fit-and-printing-without-supports)).
 
 ![Enclosure with the board inside](enclosure-isometric.png)
@@ -88,7 +87,7 @@ Its size and place are parameters (`mark_*` in `Params`); it follows the flange 
 
 ## Lid fit and printing without supports
 
-Changed 2026-12-23 after the first two-colour slice:
+Changed after the first two-colour slice:
 
 - **USB-C notch and lip.** The lid wall had a 1.6 mm strip under the USB-C opening. Printed upside
   down that strip was a 12 mm roof over the opening, hanging in the air. The opening in the lid
@@ -151,7 +150,7 @@ Not tested on a print yet: how hard the snap is. Too stiff to close: lower `snap
 
 ## Lid text
 
-Changed 2026-12-24 after the first two-colour print: only "HDLC Gateway" and part of
+Changed after the first two-colour print: only "HDLC Gateway" and part of
 "RetroCoreLabs" stayed; the smaller blue letters fell off. Their strokes were 0.2 to 0.35 mm wide
 (regular Arial, 1.8 to 3 mm), thinner than one 0.4 mm nozzle line, so the slicer printed slivers
 that did not bond. Now:
@@ -221,7 +220,7 @@ only downward faces are the bottoms of the engraved letters, 1.0 mm up, and in t
 project the blue inlay fills those. The USB-C roof and the flat counterbore steps of version 1
 are gone (see above). The base floor-down has no overhang at all. Supports are off on plate 2.
 
-Settings saved in the project (2026-12-23):
+Settings saved in the project:
 
 - Process `0.20mm Standard @BBL X1C` (Bambu's 0.20 mm process for the P1S), printer
   `Bambu Lab P1S 0.4 nozzle`. Heights round to 0.2 mm steps. 0.12 or 0.16 mm for a nicer
@@ -248,11 +247,11 @@ Settings saved in the project (2026-12-23):
 | `flange_top` | 12.45 mm above the PCB top | KiCad stock DB-25 model, not the XUNPU drawing. Sets the lid height. |
 | `usb_zc` | 6.7 mm | Estimate: PCB 1.6 + header spacer 2.5 + module PCB 1.0 + half USB-C 1.6. |
 | `usb_w`, `usb_h` | 12 x 7 mm | Typical USB-C cable plug overmould. Check your cable. |
-| `under` | 6.0 mm | Module header pins, measured on Ronny's photo of a module (2026-12-23): about 5.8 to 6.0 mm below the plastic spacer, i.e. a standard 6.0 mm header. Raise it for longer headers. |
+| `under` | 6.0 mm | Module header pins, measured on a photo of a module: about 5.8 to 6.0 mm below the plastic spacer, i.e. a standard 6.0 mm header. Raise it for longer headers. |
 | Module block (dummy only) | 34.3 x 25.4 x 1.0 mm board, 2.5 mm spacer, USB-C 8.94 x 7.35 x 3.16 mm | WEMOS S3 mini nominal size and a standard USB-C receptacle; not measured. |
 | DIP switch height (board STEP and dummy) | 8.6 mm above the PCB | KiCad stock look-alike model, not the YE DSIC switch. The real switch is probably lower; the lid window only needs to give access. |
 
-Checked in FreeCAD (2026-11-25, again 2026-12-23 for version 2 and the lid-fit changes): Base and
+Checked in FreeCAD (again for version 2 and the lid-fit changes): Base and
 Lid each one valid solid; no overlap with the board STEP or the print dummy; rim, lip and lid
 walls do not overlap; STLs watertight (no open or non-manifold
 edges). Version 2: the header pin tips, modelled 4.6 mm below the PCB, are 1.4 mm above the floor.
@@ -260,4 +259,3 @@ edges). Version 2: the header pin tips, modelled 4.6 mm below the PCB, are 1.4 m
 ## Not in version 1
 
 - No holes for the module's BOOT/RESET buttons or LED (positions not measured).
-- The requirements behind this design: `F:\KiCad\ND\HDLCGateway\HDLCGateway-2026\Enclosure-Spec.md`.
